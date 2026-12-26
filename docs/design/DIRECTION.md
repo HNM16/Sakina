@@ -68,7 +68,9 @@ fourth thing, take it off. The active tab is a filled icon in ink, not firuza,
 and links are ink too.
 
 **6. Distance is information.** When someone's clock differs from yours, their
-local time shows under their name (`там 23:40`). Photos, videos and files all show
+local time shows in their chat and on their page (`там 23:40`), first in the line
+when it is night there. In lists it shows only when it is night: the same hour
+on every row tells nobody anything. A group has no clock. Photos, videos and files all show
 their size before they are downloaded. When the app is offline it says how old
 the screen is. Telegram shows the size of files and videos but not photos, and
 does the other two not at all.
@@ -97,6 +99,13 @@ subscriber counts, awards, partners or legal text. Sample people are samples.
 in the chat list left archives it. Dragging right goes back. Tapping a row opens
 it and never rings, sends or deletes. All three Telegram clients agree on the
 first, and the shipping app currently does the reverse.
+
+**13. Night is 22:00 to 7:00** wherever the app asks about it, and it asks before
+anything that would wake someone: a text, a voice message, a photo, a call. It
+does not ask about somebody who was here in the last half hour.
+
+**14. The app starts the way the phone is set:** its theme, its text size, its
+language if it is one of ours. A choice made inside Sakina wins from then on.
 
 ## Both platforms
 
