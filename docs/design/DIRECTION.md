@@ -15,6 +15,10 @@ roughly how many megabytes are left this month. They already use Telegram and
 WhatsApp and will not learn a new app; they will only notice whether this one
 is easier on them.
 
+[`docs/telegram/LESSONS.md`](../telegram/LESSONS.md) says what people coming from
+Telegram will reach for, checked against its own clips and source. Departments
+read their section before starting.
+
 Every screen gets judged by one question: **does it help these four people, on
 those phones, right now?**
 
@@ -37,6 +41,9 @@ It worked and it was tidy, and it could have been any app. Specifically:
 group or a channel is a rounded square. You can tell which you are about to
 write to before reading the name, and writing to the wrong one is the most
 expensive mistake in a messenger. This holds everywhere a picture appears.
+Telegram draws ordinary groups round and keeps the square for groups with
+topics, so nobody arrives knowing our sign: a group's member count always stands
+near its name.
 
 **2. Pictures carry the colour; the interface does not.** Someone without a
 photo gets their initial on one of six glazes (cobalt, firuza, ochre,
@@ -46,30 +53,33 @@ to be recognised at a glance and are never used for buttons, states or
 decoration. **PROPOSAL** (extends "one accent": this is content, not chrome).
 
 **3. Separate with tone and space, never with outlines.** Ground, surface and
-raised are three steps of one colour. A border appears only on a focused field
-and on a day-theme bubble if tone alone cannot carry it. No shadows except under
-a menu or a sheet.
+raised are three steps of one colour. A border appears only on a focused field.
+No shadows except under a menu or a sheet.
 
 **4. Corners say what a thing is.** Bubbles 18 with one 6px corner on the
 sender's side; fields and buttons 14; sheets 22 at the top only; room pictures
 30% of their size. Rows, headers and sections have no corners because they are
-not objects.
+not objects. Messages from one person within five minutes are one group: 2
+apart inside it, 10 between groups. Corners without rhythm are a stack of boxes.
 
 **5. One filled button per screen, or none.** Firuza means one of three things:
 the main action, something unread, or something switched on. If it is on a
-fourth thing, take it off.
+fourth thing, take it off. The active tab is a filled icon in ink, not firuza,
+and links are ink too.
 
 **6. Distance is information.** When someone's clock differs from yours, their
-local time shows under their name (`у неё 23:40`). Files show their size before
-they are downloaded, never after. When the app is offline it says when it last
-heard from the server. These come from who uses it, and they are the parts
-nobody else has.
+local time shows under their name (`там 23:40`). Photos, videos and files all show
+their size before they are downloaded. When the app is offline it says how old
+the screen is. Telegram shows the size of files and videos but not photos, and
+does the other two not at all.
 
 **7. The mark appears in three places:** signing in, About, and while something
 app-wide is working. Not on forms, empty states or headers.
 
 **8. Type does the hierarchy.** IBM Plex Sans, five sizes, three weights, sentence
-case. Message text is 16. Times and counts use tabular figures. If a screen
+case. Message text, names and the preview in the chat list are 16; the text size
+setting reaches about 24, because grandfather will use it. Times and counts use
+tabular figures. If a screen
 needs a box to explain what matters, fix the type first.
 
 **9. Tajik sets the widths.** Design each screen in Tajik first, at 360 wide,
@@ -83,22 +93,34 @@ gives the one action that fills it.
 server that does not exist yet, leave it out or say so in the row. No invented
 subscriber counts, awards, partners or legal text. Sample people are samples.
 
+**12. A gesture means one thing.** Dragging a message left replies. Dragging a row
+in the chat list left archives it. Dragging right goes back. Tapping a row opens
+it and never rings, sends or deletes. All three Telegram clients agree on the
+first, and the shipping app currently does the reverse.
+
 ## Both platforms
 
 Android is the phone in the tester's hand; iOS has equal priority. The layout is
 the same. What changes: the back control (`arrow_back` or `arrow_back_ios_new`),
 title alignment (start, or centred on iOS for pages under the root), switches,
 the bottom inset, and that iOS has no hardware back, so every page and sheet
-needs a visible way out.
+needs a visible way out. The paperclip sits inside the field at its right end on
+Android and to the left of the field on iOS. New message is a button at the
+bottom right on Android and at the top right on iOS.
+
+Pages slide in from the right on both. Telegram for Android uses a shorter fade
+now, but the owner asked for the slide.
 
 ## Never
 
 These are what make an interface read as machine-made. A department head rejects
 a screen that has any of them.
 
-Gradients, glows, blur or glass. A card around something that is not an object.
+Gradients, glows, blur or glass (a photo's own tiny preview is content, not
+blur). A card around something that is not an object.
 Cards inside cards. A grid of icon tiles. A floating pill-shaped tab bar. An
-icon in a tinted circle beside every settings row. Small uppercase labels over
+icon in a tinted circle or tile beside settings rows (a bare icon on the first
+level of settings is fine). Small uppercase labels over
 sections. Dots or bullets between words (`·`). Emoji as interface icons.
 Sparkles. A coloured bar on the left edge of a block. Illustrations of happy
 people. Stat tiles. Decorative arrows on buttons. Zero-padded numbers. Pulsing
