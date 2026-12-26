@@ -29,17 +29,20 @@
  *  header({title,subtitle,back,actions:[{icon,label,go,act,only:'ios'}],large,lead,go})
  *                                             kit.header({back:true,lead:kit.avatar(p,{size:40}),title:p.name,go:'people/profile'})
  *                                             a banner goes after it: header: kit.header(…) + kit.banner()
- *  tabbar(c,active)                           runtime only; set `tab:'chats'` on the screen instead
+ *  tabbar(c,active)                           runtime only; set `tab:'chats'` on the screen instead. The Chats number
+ *                                             leaves out muted and archived chats, the first load and a new person.
  *  fab({icon:'edit',label,go,act})            Android only ('' on iOS: repeat it in header with only:'ios')
  *
  * PEOPLE AND TEXT
- *  avatar(entity,{size:48})                   kit.avatar(c.world.get('ocha'),{size:40})  // kind person|group|channel|saved, deleted:true
+ *  avatar(entity,{size:48,photo})             kit.avatar(c.world.get('ocha'),{size:40})  // kind person|group|channel|saved, deleted:true
+ *                                             photo: a URL, entity.photo if not given; the letter shows if it cannot load
  *  identity({entity,title,sub,children})      top of a profile, group or channel page, under header({back:true}) with no title
  *                                             kit.identity({entity:p,sub:[p.handle&&'@'+p.handle,[kit.seen(p),kit.clock(p)].filter(Boolean).join(', ')]})
  *                                             picture 96, name as the page's h1, sub: a string or an array of lines
  *  glaze(id) -> name                          kit.glaze('ocha') // 'clay'
  *  seen(person) clock(person) -> text         subtitle: [kit.seen(p),kit.clock(p)].filter(Boolean).join(', ')
  *  when(v) size(s) -> text                    kit.when('mon')  kit.size('240 КБ')   (text, not escaped)
+ *                                             units and decimals follow the language: '3,1 МБ', en '3.1 MB'
  *
  * LISTS
  *  row({lead,leadIcon,title,sub,who,pre:{icon,tone,label},meta,trail,go,act,unread,muted,pinned,strong=!!lead,disabled,danger,swipe})
@@ -82,6 +85,7 @@
  *                                             with art, a photo not yet here shows its own softened preview under the size
  *  voice({seconds,size,state:'away'|'loading'|'here'|'playing',played,progress,time,mine,id})    plays by itself
  *  file({name,size,state:'away'|'loading'|'here',time,mine,id,go,act})
+ *                                             one line: a long name is cut in the middle, the extension stays
  *  dayLine('today'|'yesterday'|text)  unreadLine(text?)  systemLine(text)
  *  composer({value,reply:{author,text},state:'idle'|'recording'|'closed',seconds,note})
  *                                             paperclip: inside the field on Android, left of it on iOS
@@ -92,6 +96,9 @@
  *  menu({items:[{icon,label,act,go,danger}]})
  *  openMenu(anchor,items,onPick(act,item)) / closeMenu()      kit.on(el,{more(e,b){ kit.openMenu(b,items,(a)=>{}) }})
  *  snackbar({text,action})  static;  snack({text,undo})  live, 6 s:  kit.snack({text:'…',undo:()=>{}})
+ *                                             It takes its own room above the foot, so it covers nothing. It goes, undo
+ *                                             unused, when the page changes or a sheet, dialog or menu opens. So navigate
+ *                                             first (c.back(), c.closeOverlay()), then call snack.
  *
  * WAITING, NOTHING, OFFLINE
  *  empty({title,body,action:html|{label,go,act,kind}})     kit.empty({title:'…',body:'…',action:{label:'…',go:'…'}})
@@ -217,7 +224,9 @@
 
   const TABS = [['chats', 'chat_bubble'], ['calls', 'call'], ['explore', 'explore'], ['profile', 'account_circle']];
   K.tabbar = (c, active) => {
-    const waiting = c?.state === 'empty' ? 0 : (S.world.chats ?? []).filter((x) => x.unread > 0 && !x.muted).length;
+    // Nothing to count while the list first loads, or for someone who has only just arrived.
+    const none = c?.state === 'empty' || (active === 'chats' && c?.state === 'loading') || Array.isArray(S.arrival?.started);
+    const waiting = none ? 0 : (S.world.chats ?? []).filter((x) => x.unread > 0 && !x.muted && !x.archived).length;
     const items = TABS.map(([tab, icon]) => {
       const on = tab === active;
       const label = t(`kit.tab.${tab}`);
@@ -239,16 +248,18 @@
     return GLAZES[(h >>> 8) % 6];
   };
 
-  K.avatar = (entity, { size = 48 } = {}) => {
+  K.avatar = (entity, { size = 48, photo = entity?.photo } = {}) => {
     const e = entity ?? {};
+    // The picture lies over the letter; one that cannot load is taken away and the letter is there.
+    const img = photo && !e.deleted ? `<img class="av-photo" src="${esc(photo)}" alt="" draggable="false">` : '';
     const box = `style="--av:${size}px" aria-hidden="true"`;
     const half = Math.round(size / 2);
     if (e.kind === 'saved') return `<span class="av saved" ${box}>${K.icon('bookmark', { fill: true, size: half })}</span>`;
     const name = String(e.name ?? '').trim();
     const room = e.kind === 'group' || e.kind === 'channel';
-    if (e.deleted || !name) return `<span class="${cls('av gone', room && 'room')}" ${box}>${K.icon('person_off', { size: half })}</span>`;
+    if (e.deleted || !name) return `<span class="${cls('av gone', room && 'room')}" ${box}>${K.icon('person_off', { size: half })}${img}</span>`;
     const initial = (name.match(/\p{L}/u)?.[0] ?? [...name][0]).toLocaleUpperCase();
-    return `<span class="${cls('av', K.glaze(e.id), room && 'room')}" ${box}>${esc(initial)}</span>`;
+    return `<span class="${cls('av', K.glaze(e.id), room && 'room')}" ${box}>${esc(initial)}${img}</span>`;
   };
 
   K.identity = ({ entity, title, sub, children = '' } = {}) =>
@@ -271,7 +282,13 @@
   const DAYS = ['today', 'yesterday', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
   K.when = (v) => (DAYS.includes(v) ? t(`kit.${v}`) : str(v, ''));
   const UNITS = { 'Б': 'B', 'КБ': 'KB', 'МБ': 'MB', 'ГБ': 'GB' };
-  K.size = (v) => str(v, '').replace(/\s*(КБ|МБ|ГБ|Б)(?!\p{L})/gu, (_, u) => `\u00a0${S.state.lang === 'en' ? UNITS[u] : u}`);
+  K.size = (v) => {
+    const en = S.state.lang === 'en';
+    return str(v, '')
+      // a decimal that belongs to a size, also the first one in '1,5 / 3,1 МБ'
+      .replace(/(\d)[.,](?=\d+(?:\s*\/\s*\d+(?:[.,]\d+)?)?\s*(?:КБ|МБ|ГБ|Б)(?!\p{L}))/gu, `$1${en ? '.' : ','}`)
+      .replace(/\s*(КБ|МБ|ГБ|Б)(?!\p{L})/gu, (_, u) => `\u00a0${en ? UNITS[u] : u}`);
+  };
 
   /* ---- lists ------------------------------------------------------------ */
   const PRE_LABEL = { error: 'kit.not_sent', mic: 'kit.voice', photo: 'kit.photo', description: 'kit.file', check: 'kit.tick.sent', done_all: 'kit.tick.read', schedule: 'kit.tick.sending' };
@@ -381,7 +398,7 @@
 
   K.quote = ({ author = '', text = '', icon, go, mine } = {}) => {
     const tag = go ? 'a' : 'div';
-    return `<${tag} class="${cls('quote', mine && 'mine')}"${go ? ` href="#${esc(go)}" data-go="${esc(go)}"` : ''}><span class="author t-label one">${esc(author)}</span><span class="quote-body t-sub">${icon ? K.icon(icon, { size: 16 }) : ''}<span class="one">${esc(text)}</span></span></${tag}>`;
+    return `<${tag} class="${cls('quote', mine && 'mine')}"${go ? ` href="#${esc(go)}" data-go="${esc(go)}"` : ''}><span class="author t-label one">${esc(author)}</span><span class="quote-body t-sub">${icon ? K.icon(icon, { size: 16 }) : ''}${icon === 'description' && EXT.test(text) ? `<span class="fn">${fileName(text)}</span>` : `<span class="one">${esc(text)}</span>`}</span></${tag}>`;
   };
 
   /* downloads and playback keep their results across repaints */
@@ -419,7 +436,8 @@
     if (o.state === 'failed') return tile('error', t('kit.not_downloaded'), `${t('kit.not_downloaded')}. ${t('kit.retry')}`);
     if (o.state === 'loading') {
       const [num, unit] = String(o.size).split(/\s+/);
-      const words = K.size(`${Math.round(Number(num.replace(',', '.')) / 2) || 0} / ${num} ${unit ?? ''}`.trim());
+      const half = (Number(num.replace(',', '.')) || 0) / 2;
+      const words = K.size(`${/[.,]/.test(num) ? half.toFixed(1) : Math.round(half)} / ${num} ${unit ?? ''}`.trim());
       return tile('close', words, `${t('kit.cancel')}. ${words}`, ' aria-busy="true"');
     }
     const tag = o.go || o.act ? 'button' : 'div';
@@ -442,7 +460,14 @@
     return `<div class="voice" ${pack('voice', o)}><button type="button" class="${cls('ctl', o.state === 'loading' && 'loading')}" data-act="play" aria-label="${esc(t(playing ? 'kit.pause' : 'kit.play'))}"${o.state === 'loading' ? ' aria-busy="true"' : ''}>${K.icon(playing ? 'pause' : 'play_arrow', { fill: true })}</button><span class="voice-body"><span class="track" aria-hidden="true"><i style="width:${Math.round(Math.min(1, o.progress) * 100)}%"></i></span><span class="meta t-num"><span>${esc(facts)}</span>${unheard ? `<span class="dot" role="img" aria-label="${esc(t('kit.unheard'))}"></span>` : ''}${tail(o)}</span></span></div>`;
   };
 
-  const midCut = (name, max = 36) => (name.length <= max ? name : `${name.slice(0, max - 13)}…${name.slice(-12)}`);
+  /* A file name on one line: the start gives way, the last letters and the extension never do. */
+  const EXT = /\.[\p{L}\p{N}]{1,8}$/u;
+  const fileName = (name) => {
+    const ext = EXT.exec(name)?.[0] ?? '';
+    const stem = [...name.slice(0, name.length - ext.length)];
+    const cut = Math.max(0, stem.length - 3);
+    return `<span class="fn-head">${esc(stem.slice(0, cut).join(''))}</span><span class="fn-tail">${esc(stem.slice(cut).join('') + ext)}</span>`;
+  };
   K.file = (opts = {}) => {
     const o = { name: t('kit.file'), size: '', state: 'away', ...opts };
     o.key = o.key ?? o.id ?? `f|${o.name}|${o.size}`;
@@ -454,7 +479,7 @@
     else if (o.go || o.act) ctl = `<button type="button" class="ctl" aria-label="${esc(o.name)}"${nav({ go: o.go, act: o.act })}>${K.icon(icon)}</button>`;
     else ctl = `<span class="ctl">${K.icon(icon)}</span>`;
     const facts = o.state === 'here' ? '' : K.size(o.size);
-    return `<div class="file" ${pack('file', o)}>${ctl}<span class="file-body"><span class="file-name t-body" title="${esc(o.name)}">${esc(midCut(o.name))}</span>${facts || o.time ? `<span class="meta t-num"><span>${esc(facts)}</span>${tail(o)}</span>` : ''}</span></div>`;
+    return `<div class="file" ${pack('file', o)}>${ctl}<span class="file-body"><span class="file-name fn t-body" title="${esc(o.name)}">${fileName(o.name)}</span>${facts || o.time ? `<span class="meta t-num"><span>${esc(facts)}</span>${tail(o)}</span>` : ''}</span></div>`;
   };
 
   K.bubble = ({ id, mine = false, chain = 'only', author, picture, reply, photo, voice, file, text, time, state, edited, offline, swipe } = {}) => {
@@ -536,6 +561,7 @@
   };
   K.openMenu = (anchor, items = [], onPick) => {
     K.closeMenu();
+    dropSnack();
     const host = phone();
     if (!host) return;
     const list = ordered(items.map((i) => (i.go || i.act ? i : { ...i, act: 'menu' })));
@@ -580,22 +606,48 @@
   K.snackbar = ({ text, action } = {}) =>
     `<div class="snack" role="status"><span class="snack-text t-body">${esc(text ?? t('kit.not_sent'))}</span>${action ? `<button type="button" class="t-row" data-act="undo">${esc(action)}</button>` : ''}</div>`;
 
+  /* A snack never lies on anything: kit.css gives it --snack-room above the foot, or under the body. */
   let snacking = null;
-  const dropSnack = () => { if (!snacking) return; clearTimeout(snacking.timer); snacking.host.remove(); snacking = null; };
+  let front = null; // the stack entry of the page in front; a repaint keeps it, moving replaces it
+  const dropSnack = () => {
+    if (!snacking) return;
+    clearTimeout(snacking.timer);
+    snacking.watch.disconnect();
+    snacking.host.remove();
+    snacking = null;
+  };
   const placeSnack = () => {
     const root = phone();
     if (!snacking || !root) return;
-    const bar = root.dataset.tabbar === 'on' ? root.querySelector(':scope > .tabbar') : root.querySelector(':scope > .page:not(.leaving) > .foot');
-    const fab = root.querySelector(':scope > .page:not(.leaving) > .fab');
-    snacking.host.style.bottom = `${(bar?.offsetHeight ?? 0) + (fab ? fab.offsetHeight + 16 : 0) + 12}px`;
+    const { host, watch } = snacking;
+    if (!host.isConnected) { dropSnack(); return; }
+    const page = root.querySelector(':scope > .page:not(.leaving)');
+    const thread = page?.querySelector(':scope > .body.chat');
+    const atEnd = !!thread && thread.scrollHeight - thread.scrollTop - thread.clientHeight < 8;
+    // Said from inside a sheet or dialog: at the top, on the scrim, away from its buttons.
+    const over = !!root.querySelector(':scope > .overlay');
+    host.classList.toggle('over', over);
+    const room = over ? 0 : host.offsetHeight + 16;
+    root.style.setProperty('--snack-room', `${room}px`);
+    const foot = page?.querySelector(':scope > .foot');
+    const tabs = root.dataset.tabbar === 'on' ? root.querySelector(':scope > .tabbar') : null;
+    const under = tabs?.offsetHeight ?? 0;
+    host.style.top = over ? 'calc(var(--inset-top) + 8px)' : 'auto';
+    host.style.bottom = over ? 'auto' : foot ? `${under + foot.offsetHeight - room + 8}px` : tabs ? `${under + 8}px` : 'calc(var(--inset-bottom) + 8px)';
+    if (atEnd) thread.scrollTop = thread.scrollHeight;
+    // The composer grows and the foot changes under it.
+    if (foot && foot !== snacking.foot) { snacking.foot = foot; watch.observe(foot); }
   };
   K.snack = ({ text, undo, action } = {}) => {
     dropSnack();
     const host = el(`<div class="snack-host">${K.snackbar({ text, action: undo ? action ?? t('kit.undo') : undefined })}</div>`);
     phone().append(host);
-    snacking = { host, undo, timer: setTimeout(dropSnack, 6000) };
+    snacking = { host, undo, at: front, watch: new ResizeObserver(placeSnack), timer: setTimeout(dropSnack, 6000) };
     placeSnack();
+    snacking.watch.observe(host);
   };
+  // A sheet or a dialog opened: the word goes, and what it offered to undo stays done.
+  document.addEventListener('covered', dropSnack);
 
   /* ---- waiting, nothing, offline ---------------------------------------- */
   K.empty = ({ title = '', body = '', action } = {}) => {
@@ -718,6 +770,8 @@
     else console.error(`Sakina: nobody handles data-act="${act}"; bind it with kit.on(el, { '${act}'() {} })`);
   });
 
+  document.addEventListener('error', (e) => { if (e.target.matches?.('.av > .av-photo')) e.target.remove(); }, true);
+
   document.addEventListener('change', (e) => {
     const input = e.target;
     const type = input.dataset?.pref;
@@ -762,9 +816,14 @@
     input.dispatchEvent(new Event('input', { bubbles: true }));
   });
 
-  document.addEventListener('painted', () => {
+  document.addEventListener('painted', (e) => {
     K.closeMenu();
     const root = phone();
+    const entry = e.detail;
+    if (!['sheet', 'dialog'].includes(S.screens.get(entry?.id)?.kind)) {
+      if (snacking && snacking.at !== entry) dropSnack(); // another page
+      front = entry;
+    }
     for (const area of root.querySelectorAll('.composer textarea')) if (area.value) grow(area);
     const settle = () => { for (const body of root.querySelectorAll('.page:not(.leaving) > .body.chat')) body.scrollTop = body.scrollHeight; };
     for (const page of root.querySelectorAll(':scope > .page:not(.leaving)')) page.classList.toggle('has-tabbar', root.dataset.tabbar === 'on');

@@ -135,6 +135,7 @@
     el.setAttribute('role', 'dialog');
     if (entering) { scrim.classList.add('enter'); el.classList.add('enter'); returnTo = document.activeElement; }
     host.append(scrim, el);
+    if (entering) host.dispatchEvent(new CustomEvent('covered', { bubbles: true })); // the kit's snack steps aside
     if (entering && def) focusIn(el);
   }
 
