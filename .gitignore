@@ -63,3 +63,5 @@ docs/design/app/kit/icons.js
 
 # The design prototype as one file, built by tools/design-lab/build.mjs --bundle
 docs/design/sakina-prototype.html
+docs/design/mac/dev*.html
+docs/design/sakina-mac.html
