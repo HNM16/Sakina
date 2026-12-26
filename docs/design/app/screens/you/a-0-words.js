@@ -69,7 +69,7 @@
   'you.theme.day': w('Светлая', 'Равшан', 'Light'),
   // sign out
   'you.out.title': w('Выйти на этом телефоне?', 'Дар ин телефон аз ҳисоб мебароед?', 'Sign out on this phone?'),
-  'you.out.body': w('Чаты останутся в аккаунте, а {size} фото, голосовых и файлов потом придётся скачать снова.', 'Сӯҳбатҳо дар ҳисоб мемонанд, аммо {size} аксу овоз ва файлро баъд аз нав боргирӣ кардан лозим мешавад.', 'Your chats stay in your account, but {size} of photos, voice messages and files will have to be downloaded again.'),
+  'you.out.body': w('Чаты останутся в аккаунте, а {size} фото, видео, голосовых и файлов потом придётся скачать снова.', 'Сӯҳбатҳо дар ҳисоб мемонанд, аммо {size} акс, видео, овоз ва файлро баъд аз нав боргирӣ кардан лозим мешавад.', 'Your chats stay in your account, but {size} of photos, videos, voice messages and files will have to be downloaded again.'),
   'you.out.body_none': w('Чаты останутся в аккаунте.', 'Сӯҳбатҳо дар ҳисоб мемонанд.', 'Your chats stay in your account.'),
   'you.out.back': w('Чтобы вернуться, понадобится код из почты {email}.', 'Барои баргаштан рамз аз почтаи {email} лозим мешавад.', 'To come back you will need a code from {email}.'),
   'you.out.do': w('Выйти', 'Баромадан', 'Sign out'),

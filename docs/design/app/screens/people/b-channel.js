@@ -44,7 +44,7 @@
           posts.length ? k.dayLine(room.last && !room.last.includes(':') ? room.last : 'today') : '',
           ...posts.map((m, i) => k.bubble({ text: m.text, photo: m.photo, time: m.time, chain: chain[i], swipe: false })),
           // Nobody reports their own channel.
-          away === 'loading' || P.role(room) === 'owner' ? '' : `<div class="people-report">${k.row({ title: t('people.report.do'), danger: true, go: `people/report?id=${room.id}`, disabled: away === 'offline' })}</div>`,
+          away === 'loading' || P.role(room) === 'owner' ? '' : `<div class="people-report">${k.row({ title: t('people.report.do'), go: `people/report?id=${room.id}`, disabled: away === 'offline' })}</div>`,
         ],
         foot: P.foot(joined
           ? k.button({ label: t('people.channel.open'), go: `conversations/chat?id=${room.id}` })

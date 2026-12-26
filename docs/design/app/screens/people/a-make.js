@@ -17,6 +17,17 @@
     let last = '';
     return (html) => { if (html !== last) { last = html; el.querySelector('.foot').innerHTML = html; } };
   };
+  // Leaving an edit unsaved: let them go, then offer to save after all. The same as on their own page (you/edit).
+  let editing = null; // { el, commit }
+  document.addEventListener('painted', () => {
+    if (!editing || (editing.el.isConnected && !editing.el.closest('.leaving'))) return;
+    const { el, commit } = editing;
+    editing = null;
+    // The button is live only when something changed and all of it can be kept.
+    if (el.querySelector('.foot [data-act=save]')?.matches(':disabled, [aria-disabled=true]') !== false) return;
+    S.kit.snack({ text: S.t('you.edit.unsaved'), action: S.t('people.save'), undo: () => { commit(); S.paint('none'); } });
+  });
+
   /** Enter in a one-line field does what the button does. */
   const enter = (el) => el.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && e.target.matches('input[type=text]')) el.querySelector('.foot .btn:not(:disabled)')?.click();
@@ -229,14 +240,15 @@
           S.peopleA.openChat(c, id);
           if (no) c.go(`people/add?room=${id}&refused=${no}`);
         },
-        save() {
-          const title = name.value.trim();
-          const renamed = title !== W.get(room.id).name;
-          Object.assign(W.get(room.id), { name: title, about: about.value.trim() || undefined });
-          if (renamed) S.conversationsB?.note(room.id, { system: 'renamed', title });
-          c.back();
-        },
+        save() { editing = null; commit(); c.back(); },
       });
+      const commit = () => {
+        const title = name.value.trim();
+        const renamed = title !== W.get(room.id).name;
+        Object.assign(W.get(room.id), { name: title, about: about.value.trim() || undefined });
+        if (renamed) S.conversationsB?.note(room.id, { system: 'renamed', title });
+      };
+      if (edit) editing = { el, commit };
     },
   });
 
@@ -333,16 +345,17 @@
         draw(channelFoot(c, v, room, wait));
       };
       enter(el);
+      const commit = () => {
+        const v = read();
+        Object.assign(W.get(room.id), { name: v.name.trim(), about: v.about.trim() || undefined, handle: v.link || undefined });
+      };
+      if (room) editing = { el, commit };
       c.kit.on(el, {
         create() {
           const v = read();
           S.peopleA.openChat(c, P.make({ kind: 'channel', name: v.name.trim(), about: v.about.trim() || undefined, handle: v.link || undefined }));
         },
-        save() {
-          const v = read();
-          Object.assign(W.get(room.id), { name: v.name.trim(), about: v.about.trim() || undefined, handle: v.link || undefined });
-          c.back();
-        },
+        save() { editing = null; commit(); c.back(); },
       });
     },
   });

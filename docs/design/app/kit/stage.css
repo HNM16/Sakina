@@ -42,3 +42,12 @@ html, body, #phone { overscroll-behavior-x: none; }
 /* On a phone, or when bare: the app and nothing else. */
 @media (max-width: 760px) { #stage { display: block; } #gallery { display: none; } #phone { width: 100vw; height: 100dvh; border-radius: 0; margin: 0; } }
 body.bare #stage { display: block; } body.bare #gallery { display: none; } body.bare #phone { width: 100vw; height: 100dvh; border-radius: 0; margin: 0; }
+
+/* The bundled file's own first page (start.js). Bench, in the app's colours. */
+.bench-start { position: absolute; inset: 0; z-index: 90; display: flex; flex-direction: column; justify-content: space-between; gap: 32px; overflow: auto; background: var(--ground); color: var(--ink); padding: calc(var(--inset-top) + 40px) var(--gutter) calc(var(--inset-bottom) + 24px); }
+.bench-start h1 { margin: 0 0 12px; outline: none; }
+.bench-start p { margin: 0; color: var(--ink-2); text-wrap: pretty; }
+.bench-start h2 { margin: 32px 0 8px; }
+.bench-look, .bench-go { display: grid; gap: 8px; }
+.bench-look { grid-template-columns: 1fr 1fr; }
+.bench-go p { padding-top: 4px; }

@@ -18,5 +18,6 @@
     draw();
   });
   S.boot(); draw();
+  document.addEventListener('sakina:set', draw); // changed from inside the phone
   addEventListener('hashchange', S.boot);
 })();

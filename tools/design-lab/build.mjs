@@ -44,7 +44,14 @@ export function bundle(target) {
   const all = JSON.parse(readFileSync(join(app, "kit/icons.js"), "utf8").replace("window.Sakina.icons=", "").replace(/;\s*$/, ""));
   for (const k of Object.keys(all)) if (everything.includes(k.replace("-fill", ""))) used.add(k);
   const slim = Object.fromEntries([...used].map((k) => [k, all[k]]));
+  const about = "A tappable design prototype of Sakina, a messenger for Tajikistan in the shape of Telegram. "
+    + "Open it with sample chats or start as a new person, look at it as on Android or on an iPhone, in Russian, Tajik or English. "
+    + "Every person and message in it is made up, and nothing typed is sent anywhere.";
   const page = html
+    // The bench's own page goes in; the specimens of buttons and colours stay with the team.
+    .replace("</title>", `</title>\n<meta name="claude:search" content="${about}">`)
+    .replace(/<(script src|link rel="stylesheet" href)="screens\/systems\/[^>]+>(<\/script>)?\n?/g, "")
+    .replace("</body>", '<script src="kit/start.js"></script>\n</body>')
     .replace(/<link rel="stylesheet" href="([^"]+)">/g, (_, h) => {
       let css = readFileSync(join(app, h), "utf8");
       css = css.replace(/url\('([^']+\.ttf)'\)/g, (_, u) =>

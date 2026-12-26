@@ -83,9 +83,9 @@
       if (m.text) add('content_copy', t('conversations.copy'), 'copy');
       if (channel || kind === 'mine' || kind === 'theirs') add('forward', t('conversations.forward'), 'forward');
       if (!channel && own && m.text) add('edit', t('conversations.edit'), 'edit');
-      if (e.kind !== 'channel') add('delete', t('conversations.delete'), 'delete', true);
       // Where strangers can write to me: a group, a channel, someone I do not know. As on their pages.
-      if (kind === 'theirs' && (e.kind !== 'person' || e.stranger) && S.people.role(e) !== 'owner') rows.push(K.row({ leadIcon: 'flag', title: t('people.report.do'), go: `people/report?id=${x.chat}-${x.n}`, danger: true }));
+      if (kind === 'theirs' && (e.kind !== 'person' || e.stranger) && S.people.role(e) !== 'owner') rows.push(K.row({ leadIcon: 'flag', title: t('people.report.do'), go: `people/report?id=${x.chat}-${x.n}` }));
+      if (e.kind !== 'channel') add('delete', t('conversations.delete'), 'delete', true);
       return K.sheet({
         title: own ? t('conversations.your_message') : V.name(C, m.from),
         children: [`<div class="conversations-said">${said}<p class="t-sub ink-2">${esc(facts(c, x))}</p></div>`, ...rows],

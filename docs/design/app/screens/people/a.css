@@ -5,6 +5,8 @@
 .people-media { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(calc(88px * var(--ts)), calc((100% - 8px) / 3)), 1fr)); gap: 4px; padding: 0 var(--gutter); }
 .people-media > .photo { width: 100%; }
 /* A third of a phone is too narrow for the arrow and the size side by side. */
+/* Too small for two chips: the size until it is downloaded, the length after. */
+.people-media > .photo:not(.here) > .chip.length { display: none; }
 #phone .people-media .chip.get { flex-direction: column; gap: 2px; max-width: calc(100% - 4px); padding: 4px 6px; white-space: nowrap; }
 
 /* What is known about a stranger, one thought: the lines sit close. */

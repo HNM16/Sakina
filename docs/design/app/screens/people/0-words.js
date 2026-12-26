@@ -53,7 +53,7 @@
     'people.scan.other': w('Этот код не из Сакины. Нужен код человека, группы или канала.', 'Ин QR-коди Сакина нест. Коде лозим, ки дар профил, гурӯҳ ё канал нишон дода мешавад.', 'This code is not from Sakina. You need the QR code of a person, group or channel.'),
     'people.scan.mine': w('Показать мой QR-код', 'QR-коди маро нишон додан', 'Show my QR code'),
     'people.scan.denied_title': w('Нет доступа к камере', 'Дастрасӣ ба камера нест', 'No access to the camera'),
-    'people.scan.denied_body': w('Разрешите доступ к камере в настройках телефона или найдите человека по имени.', 'Дар танзимоти телефон ба камера иҷозат диҳед ё одамро бо @ном ёбед.', 'Allow the camera in your phone settings, or find the person by @name.'),
+    'people.scan.denied_body': w('Разрешите доступ к камере в настройках телефона или найдите человека по @имени.', 'Дар танзимоти телефон ба камера иҷозат диҳед ё одамро бо @ном ёбед.', 'Allow the camera in your phone settings, or find the person by @name.'),
     'people.scan.settings': w('Открыть настройки', 'Танзимотро кушодан', 'Open settings'),
     'people.scan.by_name': w('Найти человека', 'Бо @ном ёфтан', 'Find by @name'),
 

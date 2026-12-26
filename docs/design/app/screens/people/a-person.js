@@ -59,7 +59,7 @@
       const hasChat = !!S.conversations.chat(p.id);
 
       // A stranger, or somebody blocked, can also be reported.
-      const report = k.row({ title: c.t('people.report.do'), danger: true, go: `people/report?id=${p.id}`, disabled: offline });
+      const report = k.row({ title: c.t('people.report.do'), go: `people/report?id=${p.id}`, disabled: offline });
 
       if (blocked) {
         return k.page({
