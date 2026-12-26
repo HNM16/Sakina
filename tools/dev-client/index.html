@@ -45,6 +45,7 @@
   .msg.pending { opacity: .6; }
   .msg.failed { background: var(--err); }
   form { display: flex; gap: 8px; padding: 10px; border-top: 1px solid var(--line); }
+  form input { min-width: 0; } /* or the field pushes its button out of the column */
   input, button, select {
     font: inherit; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line);
     background: var(--panel); color: var(--text);
