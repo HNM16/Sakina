@@ -1,7 +1,8 @@
-import { and, eq, gt, inArray, isNull, lt } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, lt, sql } from "drizzle-orm";
 import { createHmac } from "node:crypto";
 import type { Database } from "@sakina/db";
 import { devices, sessions, users } from "@sakina/db";
+import type { SessionEndReason } from "@sakina/protocol";
 import { DomainError } from "../errors.js";
 import { generateRefreshToken, hashToken, refreshTokenExpiry } from "../tokens.js";
 import { banOnUser, bannedUserIds } from "./bans.js";
@@ -41,12 +42,18 @@ export async function createSession(
 
   // One install holds one session: signing in ends whatever it held before.
   await db.transaction(async (tx) => {
-    // Held until the commit, so a ban is either seen here or sees this session.
+    // Held until the commit, so a ban or a sign-out of all others is either over
+    // by now or sees this session.
     await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for("share");
     if (await banOnUser(tx, userId)) {
       throw new DomainError("forbidden", "this account has been suspended");
     }
     await holdDevice(tx, deviceId);
+    // Signed out between the device being saved and this session: it is in again.
+    await tx
+      .update(devices)
+      .set({ revokedAt: null })
+      .where(and(eq(devices.id, deviceId), eq(devices.userId, userId)));
     await tx
       .update(sessions)
       .set({ revokedAt: new Date() })
@@ -111,7 +118,11 @@ export async function rotateSession(
       .returning({ userId: sessions.userId, deviceId: sessions.deviceId });
 
     const row = spent[0];
-    if (!row || (await banOnUser(tx, row.userId))) return null;
+    if (!row) return null;
+    if (await banOnUser(tx, row.userId)) {
+      await tx.update(sessions).set({ endReason: "banned" }).where(eq(sessions.refreshTokenHash, hash));
+      return null;
+    }
 
     await tx.insert(sessions).values({
       userId: row.userId,
@@ -132,6 +143,80 @@ export async function rotateSession(
   }
 
   return { userId: session.userId, deviceId: session.deviceId, refreshToken: next };
+}
+
+/** What a phone whose refresh was refused may be told about it. */
+export interface SessionEnd {
+  reason: SessionEndReason;
+  /** Epoch ms. */
+  at: number;
+  /** Only with `other_device`; null when that device gave no name. */
+  device_name?: string | null;
+}
+
+/**
+ * Why the session this token belongs to is over, or null when nothing is said.
+ *
+ * Only the session's own last token has an answer: one never issued, one that
+ * was exchanged for a newer one, and one from before the phone signed in again
+ * get null. So does every end that has no reason of its own.
+ */
+export async function whyEnded(db: Database, refreshToken: string): Promise<SessionEnd | null> {
+  const [row] = await db
+    .select({
+      userId: sessions.userId,
+      expiresAt: sessions.expiresAt,
+      revokedAt: sessions.revokedAt,
+      endReason: sessions.endReason,
+      endedByDeviceId: sessions.endedByDeviceId,
+      // Written out in full: a bare column name here would mean the inner row.
+      signedInSince: sql<boolean>`EXISTS (
+        SELECT 1 FROM sessions AS later
+        WHERE later.device_id = sessions.device_id AND later.created_at > sessions.created_at)`,
+    })
+    .from(sessions)
+    .where(eq(sessions.refreshTokenHash, hashToken(refreshToken)))
+    .limit(1);
+  if (!row || row.signedInSince) return null;
+
+  // Whatever touched it afterwards, a session that ran out first has expired.
+  if (row.expiresAt <= (row.revokedAt ?? new Date())) {
+    return { reason: "expired", at: row.expiresAt.getTime() };
+  }
+  if (!row.revokedAt) return null;
+  const at = row.revokedAt.getTime();
+
+  switch (row.endReason) {
+    case "you":
+      return { reason: "you", at };
+    case "banned":
+      // Said only while the ban stands, and never why or for how long.
+      return (await banOnUser(db, row.userId)) ? { reason: "banned", at } : null;
+    case "other_device":
+      return {
+        reason: "other_device",
+        at,
+        device_name: await deviceName(db, row.userId, row.endedByDeviceId),
+      };
+    default:
+      return null;
+  }
+}
+
+/** The name of one of the account's own devices. */
+async function deviceName(
+  db: Database,
+  userId: string,
+  deviceId: string | null,
+): Promise<string | null> {
+  if (!deviceId) return null;
+  const [device] = await db
+    .select({ name: devices.name })
+    .from(devices)
+    .where(and(eq(devices.id, deviceId), eq(devices.userId, userId)))
+    .limit(1);
+  // "unknown" is what a device that sent no name is stored as.
+  return device && device.name !== "" && device.name !== "unknown" ? device.name : null;
 }
 
 /** Whose refresh this is a repeat of, or null if it may not be repeated. */

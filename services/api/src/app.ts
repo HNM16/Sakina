@@ -16,6 +16,7 @@ import {
   HttpSmsProvider,
   HTTP_STATUS,
   isOwnProxy,
+  loadBlockedWords,
   networkForLog,
   parseTestIdentities,
   ResendEmailProvider,
@@ -24,6 +25,8 @@ import {
   StubSmsProvider,
   TelegramGatewaySmsProvider,
   UnavailableSmsProvider,
+  urlForLog,
+  type BlockedWords,
   type EmailProvider,
   type SmsProvider,
   type StorageProvider,
@@ -34,6 +37,8 @@ import type { Env } from "./env.js";
 import { registerAuthRoutes } from "./routes/auth.js";
 import { registerLimits } from "./limits.js";
 import { registerMeRoutes } from "./routes/me.js";
+import { registerPeopleRoutes } from "./routes/people.js";
+import { registerSafetyRoutes } from "./routes/safety.js";
 import { registerChatRoutes } from "./routes/chats.js";
 import { registerDeviceRoutes } from "./routes/devices.js";
 import { registerMediaRoutes } from "./routes/media.js";
@@ -52,6 +57,8 @@ export interface AppContext {
   disposableDomains: Set<string> | undefined;
   allowedEmailDomains: Set<string> | undefined;
   signupLimits: signupRepo.SignupLimits;
+  /** Words that names may not contain. Empty unless BLOCKED_WORDS_FILE is set. */
+  blockedWords: BlockedWords;
 }
 
 function parseDomains(raw: string): Set<string> | undefined {
@@ -123,7 +130,14 @@ declare module "fastify" {
   }
 }
 
-export async function buildApp(env: Env, overrides: Partial<AppContext> = {}) {
+export async function buildApp(
+  env: Env,
+  overrides: Partial<AppContext> = {},
+  /** Where the log lines go instead of standard output, for a test to read. */
+  logStream?: { write(line: string): void },
+) {
+  // Read before anything is opened: a list that cannot be read stops the start.
+  const blockedWords = overrides.blockedWords ?? loadBlockedWords(env.BLOCKED_WORDS_FILE);
   const { db, sql } = createDb(env.DATABASE_URL);
 
   const testIdentities = overrides.testIdentities ?? parseTestIdentities(env.TEST_IDENTITIES);
@@ -145,6 +159,7 @@ export async function buildApp(env: Env, overrides: Partial<AppContext> = {}) {
       windowHours: env.SIGNUP_WINDOW_HOURS,
       requireInvite: env.REQUIRE_INVITE,
     },
+    blockedWords,
   };
 
   const app: FastifyInstance = Fastify({
@@ -153,16 +168,16 @@ export async function buildApp(env: Env, overrides: Partial<AppContext> = {}) {
     trustProxy: (address: string, hop: number) => isOwnProxy(address, hop, env.TRUST_PROXY),
     logger: {
       level: env.NODE_ENV === "production" ? "info" : "debug",
-      // A signed media URL is a credential for as long as it lives, so its
-      // signature stays out of the logs. A caller is logged as a network, not
-      // as an address.
+      // What opens something stays out of the logs, and a caller is logged as a
+      // network, not as an address.
       serializers: {
         req: (req: FastifyRequest) => ({
           method: req.method,
-          url: req.url.replace(/([?&]sig=)[^&]*/g, "$1-"),
+          url: urlForLog(req.url),
           remoteAddress: req.ip ? networkForLog(req.ip) : undefined,
         }),
       },
+      ...(logStream ? { stream: logStream } : {}),
     },
     // Tight, because the write path is the socket, not HTTP. Media uploads go
     // straight to object storage with a presigned URL and never touch this.
@@ -174,10 +189,24 @@ export async function buildApp(env: Env, overrides: Partial<AppContext> = {}) {
 
   await app.register(cors, { origin: env.CORS_ORIGIN === "*" ? true : env.CORS_ORIGIN.split(",") });
 
+  // Fastify's own handler writes the whole address of an unknown route into the
+  // log, and an address may carry the token of a person's link.
+  app.setNotFoundHandler((_req, reply) =>
+    reply.status(404).send({ error: { code: "not_found", message: "not found" } }),
+  );
+
+  // A client may name JSON on a request that has nothing to send.
+  const parseJson = app.getDefaultJsonParser("error", "error");
+  app.addContentTypeParser("application/json", { parseAs: "string" }, (req, body: string, done) =>
+    body === "" ? done(null, undefined) : parseJson(req, body, done),
+  );
+
   app.setErrorHandler((err: unknown, _req, reply) => {
     if (err instanceof DomainError) {
+      const retryAfter = err.extra?.retry_after;
+      if (retryAfter !== undefined) reply.header("retry-after", String(retryAfter));
       return reply.status(HTTP_STATUS[err.code]).send({
-        error: { code: err.code, message: err.message },
+        error: { ...err.extra, code: err.code, message: err.message },
       });
     }
     // Routes validate with zod's `.parse()`, so a malformed body surfaces here
@@ -217,6 +246,11 @@ export async function buildApp(env: Env, overrides: Partial<AppContext> = {}) {
     );
   }
 
+  // How many, never which.
+  if (env.BLOCKED_WORDS_FILE) {
+    app.log.info({ entries: blockedWords.count }, "blocked words loaded");
+  }
+
   app.get("/health", async () => ({
     ok: true,
     service: "api",
@@ -231,6 +265,8 @@ export async function buildApp(env: Env, overrides: Partial<AppContext> = {}) {
   await app.register(async (instance) => registerAuthRoutes(instance, ctx), { prefix: "/v1/auth" });
   await app.register(async (instance) => registerMeRoutes(instance, ctx), { prefix: "/v1" });
   await app.register(async (instance) => registerChatRoutes(instance, ctx), { prefix: "/v1" });
+  await app.register(async (instance) => registerPeopleRoutes(instance, ctx), { prefix: "/v1" });
+  await app.register(async (instance) => registerSafetyRoutes(instance, ctx), { prefix: "/v1" });
   await app.register(async (instance) => registerDeviceRoutes(instance, ctx), { prefix: "/v1" });
   await app.register(async (instance) => registerMediaRoutes(instance, ctx), { prefix: "/v1" });
 

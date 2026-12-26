@@ -318,14 +318,21 @@ export async function banUserAndDevices(
 
     const now = new Date();
     // Retired devices get no notifications either. Their rows first, which is
-    // what every change to their sessions waits for.
+    // what every change to their sessions waits for, in the order of their ids
+    // like everything else that takes several.
+    await tx
+      .select({ id: devices.id })
+      .from(devices)
+      .where(inArray(devices.userId, [...userIds]))
+      .orderBy(devices.id)
+      .for("no key update");
     await tx
       .update(devices)
       .set({ revokedAt: now, pushToken: null, pushProvider: "none" })
       .where(inArray(devices.userId, [...userIds]));
     await tx
       .update(sessions)
-      .set({ revokedAt: now })
+      .set({ revokedAt: now, endReason: "banned" })
       .where(and(inArray(sessions.userId, [...userIds]), isNull(sessions.revokedAt)));
 
     return { users: [...userIds], devices: deviceIds };

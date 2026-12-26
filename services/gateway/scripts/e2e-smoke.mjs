@@ -674,6 +674,172 @@ check(
 );
 for (const ws of [editorWs, fanOneWs, fanTwoWs]) ws.close();
 
+// --- the other side's read point --------------------------------------------
+console.log("\nread point");
+
+const chatsOf = async (session) => (await call(session, "GET", "/v1/chats")).chats;
+const theirs = async (session, chatId) =>
+  (await chatsOf(session)).find((c) => c.id === chatId)?.others_read_up_to_seq;
+const readyChat = (client, chatId) => client.ready.d.chats.find((c) => c.id === chatId);
+const markRead = (session, chatId, seq) =>
+  call(session, "POST", `/v1/chats/${chatId}/read`, { up_to_seq: seq });
+
+const teller = await person("teller");
+const listener = await person("listener");
+const pair = await directChat(teller, listener);
+let tellerWs = await connect(teller);
+for (const text of ["як", "ду", "се"]) await acked(tellerWs, post(tellerWs, pair.id, words(text)));
+const unreadYet = await theirs(teller, pair.id);
+const listenerWs = await connect(listener);
+// The same account on a second phone.
+const listenerDeskWs = await connect(await person("listener"));
+listenerWs.send({ t: "read", d: { chat_id: pair.id, up_to_seq: 2 } });
+await awaited(tellerWs, "read", (f) => f.d.up_to_seq === 2);
+tellerWs.close();
+tellerWs = await connect(teller);
+const afterRestart = readyChat(tellerWs, pair.id)?.others_read_up_to_seq;
+const inList = await theirs(teller, pair.id);
+check(
+  "the other person's read point is in the chat list after a restart",
+  unreadYet === 0 && afterRestart === 2 && inList === 2,
+  `before ${unreadYet}, ready ${afterRestart}, list ${inList}`,
+);
+
+await markRead(listener, pair.id, 3);
+const overHttp = await awaited(tellerWs, "read", (f) => f.d.up_to_seq === 3);
+await sleep(400);
+check(
+  "a read sent over HTTP reaches the other side's socket",
+  overHttp?.d.chat_id === pair.id && overHttp.d.user_id === listener.user.id &&
+    listenerDeskWs.of("read").some((f) => f.d.up_to_seq === 3) && listenerWs.of("read").length === 0,
+  `${listenerDeskWs.of("read").length} on the reader's other phone, ${listenerWs.of("read").length} on the one that read`,
+);
+tellerWs.inbox.length = 0;
+await markRead(listener, pair.id, 3);
+await markRead(listener, pair.id, 1);
+await sleep(500);
+check(
+  "a read that moves nothing is told to nobody",
+  tellerWs.of("read").length === 0 && (await theirs(teller, pair.id)) === 3,
+);
+for (const ws of [tellerWs, listenerWs, listenerDeskWs]) ws.close();
+
+const chair = await person("chair");
+const keen = await person("keen");
+const slow = await person("slow");
+const newcomer = await person("newcomer");
+const club = await call(chair, "POST", "/v1/chats", {
+  kind: "group",
+  title: "Клуб",
+  member_ids: [keen.user.id, slow.user.id],
+});
+const chairWs = await connect(chair);
+for (const text of ["як", "ду", "се"]) await acked(chairWs, post(chairWs, club.id, words(text)));
+await markRead(keen, club.id, 3);
+await markRead(slow, club.id, 2);
+const furthest = await theirs(chair, club.id);
+const forKeen = await theirs(keen, club.id);
+check(
+  "in a group it is the furthest of the others",
+  furthest === 3 && forKeen === 2,
+  `the chair sees ${furthest}, the furthest reader sees ${forKeen}`,
+);
+chairWs.inbox.length = 0;
+await call(chair, "POST", `/v1/chats/${club.id}/members`, { user_ids: [newcomer.user.id] });
+const notice = await awaited(chairWs, "message", (f) => f.d.payload.type === "system");
+const afterJoin = await theirs(chair, club.id);
+// Up to where they joined, or short of it: nothing for anyone else to hear.
+await markRead(newcomer, club.id, 1);
+const newcomerWs = await connect(newcomer);
+newcomerWs.send({ t: "read", d: { chat_id: club.id, up_to_seq: 2 } });
+await sleep(700);
+check(
+  "somebody who has just joined has read nothing",
+  !!notice && afterJoin === furthest && (await theirs(chair, club.id)) === furthest &&
+    !chairWs.of("read").some((f) => f.d.user_id === newcomer.user.id),
+  `${furthest} before, ${afterJoin} after`,
+);
+newcomerWs.send({ t: "read", d: { chat_id: club.id, up_to_seq: notice?.d.seq ?? 0 } });
+const counted = await awaited(chairWs, "read", (f) => f.d.user_id === newcomer.user.id);
+check(
+  "and counts once they read further",
+  !!counted && (await theirs(chair, club.id)) === notice?.d.seq,
+);
+for (const ws of [chairWs, newcomerWs]) ws.close();
+
+const herald = await person("herald");
+const subOne = await person("subone");
+const subTwo = await person("subtwo");
+const wire = await call(herald, "POST", "/v1/chats", {
+  kind: "channel",
+  title: "Эълонҳо",
+  member_ids: [subOne.user.id, subTwo.user.id],
+});
+const heraldWs = await connect(herald);
+const subTwoWs = await connect(subTwo);
+const bulletin = await acked(heraldWs, post(heraldWs, wire.id, words("эълон")));
+await markRead(subOne, wire.id, bulletin?.d.seq ?? 0);
+const heraldHeard = await awaited(heraldWs, "read", (f) => f.d.user_id === subOne.user.id);
+await sleep(500);
+check(
+  "in a channel a read reaches its admins and no other subscriber",
+  !!heraldHeard && !subTwoWs.of("read").some((f) => f.d.user_id === subOne.user.id),
+);
+const channelPoints = [await theirs(herald, wire.id), await theirs(subTwo, wire.id)];
+check("a channel has no read point", channelPoints.every((p) => p === null), JSON.stringify(channelPoints));
+for (const ws of [heraldWs, subTwoWs]) ws.close();
+
+// --- a frame that cannot be read --------------------------------------------
+console.log("\nrefused frames and old apps");
+
+const longWinded = await person("longwinded");
+const audience = await directChat(longWinded, await person("audience"));
+const longWs = await connect(longWinded);
+const tooLong = post(longWs, audience.id, words("а".repeat(4097)));
+const marked = await refused(longWs, tooLong);
+longWs.send({ t: "send", d: { client_id: "not-a-number", chat_id: audience.id, payload: words("x") } });
+const unmarked = await awaited(longWs, "error", (f) => f.d.code === "bad_frame" && !f.d.ref);
+check(
+  "a refused message comes back with its number",
+  marked?.d.code === "bad_frame" && !!unmarked,
+  marked ? `ref ${marked.d.ref === tooLong}` : "no ref",
+);
+longWs.close();
+
+/** Says hello as `extra` has it and reports the first answer, and whether the line closed. */
+async function greet(extra) {
+  const who = await person("greeter");
+  const socket = new WebSocket(WS_URL);
+  const answer = new Promise((resolve) =>
+    socket.once("message", (raw) => resolve(JSON.parse(raw.toString()))),
+  );
+  const ended = new Promise((resolve) => socket.once("close", () => resolve(true)));
+  await new Promise((resolve) => socket.once("open", resolve));
+  socket.send(JSON.stringify({
+    t: "hello",
+    d: { ...extra, token: who.tokens.access_token, device_id: who.deviceId },
+  }));
+  const first = await Promise.race([answer, sleep(3000).then(() => null)]);
+  const closed = await Promise.race([ended, sleep(500).then(() => false)]);
+  socket.close();
+  return { t: first?.t, code: first?.d.code, closed };
+}
+
+const tooOld = await greet({ v: 0 });
+check(
+  "an app too old is told to update, and closed",
+  tooOld.code === "update_required" && tooOld.closed,
+  `${tooOld.code ?? tooOld.t}`,
+);
+const unsaid = await greet({});
+const present = await greet({ v: 1 });
+const ahead = await greet({ v: 2 });
+check(
+  "the present version works, said or not",
+  unsaid.t === "ready" && present.t === "ready" && ahead.code === "bad_frame" && ahead.closed,
+  `${unsaid.t} ${present.t} ${ahead.code}`,
+);
+
 // --- the door ---------------------------------------------------------------
 // Last: it fills the doorway for this address.
 console.log("\nstrangers");

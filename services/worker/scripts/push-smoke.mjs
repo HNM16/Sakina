@@ -15,17 +15,23 @@
  *   - does the sender get pushed for their own message? (it must not)
  *   - is message text kept out of the payload?
  *   - is a dead token retired instead of retried forever?
+ *   - does a muted chat stay quiet?
+ *   - is the notification in the language of the phone it goes to?
  *
  *   node services/worker/scripts/push-smoke.mjs
  *
- * Needs api :4000, gateway :4001, worker :4003 with PUSH_PROVIDER=console.
+ * Needs api :4000, gateway :4001, worker :4003 with PUSH_PROVIDER=console, and
+ * the servers' REDIS_URL here.
  */
 import WebSocket from "ws";
 import { randomUUID } from "node:crypto";
+import { enqueuePush } from "@sakina/core";
+import { Redis } from "ioredis";
 
 const API = process.env.API_URL ?? "http://127.0.0.1:4000";
 const WS_URL = process.env.WS_URL ?? "ws://127.0.0.1:4001/ws";
 const WORKER = process.env.WORKER_URL ?? "http://127.0.0.1:4003";
+const REDIS_URL = process.env.REDIS_URL ?? "redis://127.0.0.1:6379";
 
 let failures = 0;
 function check(label, condition, detail = "") {
@@ -43,7 +49,11 @@ async function api(path, options = {}) {
   return text ? JSON.parse(text) : null;
 }
 
-async function register(email, pushToken) {
+/**
+ * `signIn` and `token` are the language named at sign-in and with the push
+ * token. Left out, the phone never names one there.
+ */
+async function register(email, pushToken, { signIn, token: withToken } = {}) {
   const deviceId = randomUUID();
   const identity = { kind: "email", value: email };
 
@@ -57,7 +67,12 @@ async function register(email, pushToken) {
     body: JSON.stringify({
       identity,
       code: dev_code,
-      device: { device_id: deviceId, platform: "android", name: "Test handset" },
+      device: {
+        device_id: deviceId,
+        platform: "android",
+        name: "Test handset",
+        ...(signIn ? { locale: signIn } : {}),
+      },
     }),
   });
 
@@ -65,14 +80,19 @@ async function register(email, pushToken) {
     await api("/v1/devices/push-token", {
       method: "POST",
       headers: { authorization: `Bearer ${tokens.access_token}` },
-      body: JSON.stringify({ device_id: deviceId, token: pushToken, provider: "fcm" }),
+      body: JSON.stringify({
+        device_id: deviceId,
+        token: pushToken,
+        provider: "fcm",
+        ...(withToken ? { locale: withToken } : {}),
+      }),
     });
   }
 
   return { user, tokens, deviceId, pushToken };
 }
 
-function connect(session) {
+function connect(session, locale) {
   const socket = new WebSocket(WS_URL);
   return new Promise((resolve, reject) => {
     socket.on("error", reject);
@@ -84,7 +104,12 @@ function connect(session) {
       socket.send(
         JSON.stringify({
           t: "hello",
-          d: { v: 1, token: session.tokens.access_token, device_id: session.deviceId },
+          d: {
+            v: 1,
+            token: session.tokens.access_token,
+            device_id: session.deviceId,
+            ...(locale === undefined ? {} : { locale }),
+          },
         }),
       );
     });
@@ -113,7 +138,7 @@ const aliceToken = `fcm-alice-${stamp}`;
 const bobToken = `fcm-bob-${stamp}`;
 
 const alice = await register(`alice${stamp}@example.com`, aliceToken);
-const bob = await register(`bob${stamp}@example.com`, bobToken);
+const bob = await register(`bob${stamp}@example.com`, bobToken, { signIn: "tg" });
 check("two users with push tokens registered", !!alice.user.id && !!bob.user.id);
 
 const me = await api("/v1/me", {
@@ -248,8 +273,8 @@ check(
 console.log("\nwhose phone it is");
 
 /** A new account with a push token, and a direct chat from Alice to it. */
-async function contact(name, token = `fcm-${name}-${stamp}`) {
-  const who = await register(`${name}${stamp}@example.com`, token);
+async function contact(name, token = `fcm-${name}-${stamp}`, languages = {}) {
+  const who = await register(`${name}${stamp}@example.com`, token, languages);
   const thread = await api("/v1/chats", {
     method: "POST",
     headers: { authorization: `Bearer ${alice.tokens.access_token}` },
@@ -310,6 +335,116 @@ check(
   whileIn === 1 && onceOut === 0,
   `${whileIn} signed in, ${onceOut} after`,
 );
+
+// --- the reader's language ----------------------------------------------------
+console.log("\nlanguage");
+
+/** The body of the next notification a closed phone gets. */
+async function heard(who) {
+  const earlier = await sentTo(who.pushToken);
+  await tell(who, "салом");
+  return forToken(await pushes(), who.pushToken)[earlier]?.body;
+}
+
+const silent = await contact("silent");
+const english = await contact("english", undefined, { signIn: "en" });
+const byToken = await contact("bytoken", undefined, { token: "tg" });
+const bodies = [await heard(silent), await heard(english), await heard(byToken)];
+check(
+  "each phone is told in its own language, Russian when it named none",
+  bodies.join(" | ") === "Новое сообщение | New message | Паёми нав",
+  bodies.join(" | "),
+);
+
+/** Opens the app, saying `locale` or nothing, and closes it again. */
+async function visit(who, locale) {
+  const line = await connect(who, locale);
+  line.socket.close();
+  await settle(600);
+}
+await visit(silent, "en");
+const afterHello = await heard(silent);
+await visit(silent, undefined);
+const afterSilence = await heard(silent);
+check(
+  "hello names it too, and saying nothing keeps it",
+  afterHello === "New message" && afterSilence === "New message",
+  `${afterHello} | ${afterSilence}`,
+);
+
+const refusedLine = await Promise.race([
+  visit(silent, "uz").then(() => false),
+  settle(4000).then(() => true),
+]);
+const afterStrange = await heard(silent);
+const unknownAtSignIn = await register(`uzbek${stamp}@example.com`, `fcm-uzbek-${stamp}`, {
+  signIn: "uz",
+  token: "uz",
+});
+check(
+  "a language we do not speak is ignored, never refused",
+  !refusedLine && afterStrange === "New message" && !!unknownAtSignIn.user.id,
+  `${afterStrange}`,
+);
+
+// --- mute ---------------------------------------------------------------------
+console.log("\nmute");
+
+const muter = await register(`muter${stamp}@example.com`, `fcm-muter-${stamp}`, { signIn: "en" });
+const other = await register(`other${stamp}@example.com`, `fcm-other-${stamp}`);
+const choir = await api("/v1/chats", {
+  method: "POST",
+  headers: { authorization: `Bearer ${alice.tokens.access_token}` },
+  body: JSON.stringify({ kind: "group", title: "Choir", member_ids: [muter.user.id, other.user.id] }),
+});
+const mute = (muted) =>
+  api(`/v1/chats/${choir.id}/settings`, {
+    method: "PATCH",
+    headers: { authorization: `Bearer ${muter.tokens.access_token}` },
+    body: JSON.stringify({ muted }),
+  });
+const counts = async () => [await sentTo(muter.pushToken), await sentTo(other.pushToken)];
+const gained = async (tallies) => (await counts()).map((n, i) => n - tallies[i]).join(" and ");
+const say = () => tell({ chatId: choir.id }, "суруд");
+
+let tallies = await counts();
+await mute(true);
+await say();
+const whileMuted = await gained(tallies);
+check("a muted chat is quiet for that person only", whileMuted === "0 and 1", whileMuted);
+
+tallies = await counts();
+await mute(false);
+await say();
+const onceUnmuted = await gained(tallies);
+check("and speaks again once unmuted", onceUnmuted === "1 and 1", onceUnmuted);
+const groupBodies = [
+  forToken(await pushes(), muter.pushToken).at(-1)?.body,
+  forToken(await pushes(), other.pushToken).at(-1)?.body,
+];
+check(
+  "a group notification is in each language too",
+  groupBodies.join(" | ") === "New message in a group | Новое сообщение в группе",
+  groupBodies.join(" | "),
+);
+
+// A job as the gateway would have queued it before the chat was muted.
+const queue = new Redis(REDIS_URL);
+await mute(true);
+tallies = await counts();
+await enqueuePush(queue, {
+  chat_id: choir.id,
+  seq: 1,
+  message_id: randomUUID(),
+  sender_id: alice.user.id,
+  recipient_ids: [muter.user.id, other.user.id],
+  is_group: true,
+  queued_at: Date.now() - 60_000,
+});
+await settle();
+const queued = await gained(tallies);
+await queue.quit();
+check("mute is looked at when the push is sent", queued === "0 and 1", queued);
 
 aliceWs.socket.close();
 

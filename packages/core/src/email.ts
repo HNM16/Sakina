@@ -47,19 +47,19 @@ interface OtpCopy {
 /** Russian first, then Tajik, then English — the same order as the app. */
 const COPY: Record<string, OtpCopy> = {
   ru: {
-    subject: "Код входа в Сакина",
+    subject: "Код входа в Сакину",
     body: (code) =>
-      `Ваш код подтверждения: ${code}\n\nКод действителен 10 минут.\nЕсли вы его не запрашивали, просто проигнорируйте это письмо.`,
+      `Ваш код подтверждения: ${code}\nНикому не говорите этот код, даже если пишут от имени Сакины.\n\nКод действителен 10 минут.\nЕсли вы его не запрашивали, просто проигнорируйте это письмо.`,
   },
   tg: {
     subject: "Рамзи вуруд ба Сакина",
     body: (code) =>
-      `Рамзи тасдиқи шумо: ${code}\n\nИн рамз 10 дақиқа эътибор дорад.\nАгар шумо онро дархост накарда бошед, ин номаро нодида гиред.`,
+      `Рамзи тасдиқи шумо: ${code}\nИн рамзро ба ҳеҷ кас нагӯед, ҳатто агар аз номи Сакина нависанд.\n\nИн рамз 10 дақиқа эътибор дорад.\nАгар шумо онро дархост накарда бошед, ин номаро нодида гиред.`,
   },
   en: {
     subject: "Your Sakina sign-in code",
     body: (code) =>
-      `Your verification code is ${code}\n\nIt expires in 10 minutes.\nIf you did not request it, you can ignore this email.`,
+      `Your verification code is ${code}\nDo not tell anyone this code, even if they say they are from Sakina.\n\nIt expires in 10 minutes.\nIf you did not request it, you can ignore this email.`,
   },
 };
 

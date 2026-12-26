@@ -43,6 +43,12 @@ const Env = z.object({
   /** When set, ONLY these domains may register. Empty means any domain. */
   ALLOWED_EMAIL_DOMAINS: z.string().default(""),
 
+  /**
+   * A file outside the repository with the words names may not contain, one word
+   * or phrase per line. Unset, the default, means no list.
+   */
+  BLOCKED_WORDS_FILE: z.string().optional(),
+
   /** Invite-only is the strongest anti-abuse lever and the growth loop. */
   REQUIRE_INVITE: z
     .string()

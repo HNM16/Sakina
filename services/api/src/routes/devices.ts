@@ -28,8 +28,19 @@ export function registerDeviceRoutes(app: FastifyInstance, ctx: AppContext): voi
       userId,
       token: body.token,
       provider: body.provider,
+      locale: body.locale,
     });
 
+    return reply.status(204).send();
+  });
+
+  /** Signs out every device of the account but this one. */
+  app.delete("/devices/others", async (req, reply) => {
+    const { userId, deviceId } = await requireAuth(ctx, req);
+    await usersRepo.retireOtherDevices(ctx.db, userId, deviceId);
+    void publishSessionsChanged(ctx.redis, [userId]).catch((err: unknown) => {
+      req.log.error({ err }, "could not announce ended sessions");
+    });
     return reply.status(204).send();
   });
 
@@ -38,9 +49,9 @@ export function registerDeviceRoutes(app: FastifyInstance, ctx: AppContext): voi
    * working at once. The ids are the ones `GET /v1/me` lists.
    */
   app.delete("/devices/:id", async (req, reply) => {
-    const { userId } = await requireAuth(ctx, req);
+    const { userId, deviceId } = await requireAuth(ctx, req);
     const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
-    if (!(await usersRepo.retireDevice(ctx.db, userId, id))) {
+    if (!(await usersRepo.retireDevice(ctx.db, userId, id, deviceId))) {
       throw new DomainError("not_found", "device not found");
     }
     // Closes that phone's socket now; the heartbeat is the fallback, so the

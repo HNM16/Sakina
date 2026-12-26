@@ -1,15 +1,30 @@
-import { and, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 import type { Database } from "@sakina/db";
 import { devices, identities, sessions, users } from "@sakina/db";
-import type { Platform, PublicUser } from "@sakina/protocol";
+import type { Locale, Platform, PublicUser } from "@sakina/protocol";
 import { DomainError } from "../errors.js";
 import type { IdentityKind } from "../otp.js";
 
-export function toPublicUser(row: typeof users.$inferSelect): PublicUser {
+/**
+ * What others are told a person is called: "" until they have given a name. An
+ * account without `name_set_at` may still hold a name made from its sign-in
+ * address, which is shown to nobody.
+ */
+export function shownName(displayName: string, nameSetAt: Date | string | null): string {
+  return nameSetAt === null ? "" : displayName;
+}
+
+/** The one way a user row becomes a `PublicUser`. */
+export function toPublicUser(
+  row: Pick<typeof users.$inferSelect, "id" | "username" | "displayName" | "avatarKey" | "kind"> & {
+    /** A string when the row came from a query written by hand. */
+    nameSetAt: Date | string | null;
+  },
+): PublicUser {
   return {
     id: row.id,
     username: row.username,
-    display_name: row.displayName,
+    display_name: shownName(row.displayName, row.nameSetAt),
     avatar_key: row.avatarKey,
     kind: row.kind,
   };
@@ -38,8 +53,6 @@ export interface ResolveIdentityInput {
   value: string;
   /** Normalised, for uniqueness. */
   canonical: string;
-  /** Placeholder display name for a brand-new account. */
-  displayName: string;
 }
 
 /** The transaction an account is being created in. */
@@ -75,7 +88,8 @@ export async function resolveIdentity(
     return await db.transaction(async (tx) => {
       const created = await tx
         .insert(users)
-        .values({ displayName: input.displayName })
+        // No name until the person gives one.
+        .values({ displayName: "" })
         .returning();
 
       const user = created[0];
@@ -107,7 +121,7 @@ export async function resolveIdentity(
 export async function linkIdentity(
   db: Database,
   userId: string,
-  input: Omit<ResolveIdentityInput, "displayName">,
+  input: ResolveIdentityInput,
 ): Promise<void> {
   const owner = await findByIdentity(db, input.kind, input.canonical);
   if (owner && owner.id !== userId) {
@@ -134,6 +148,8 @@ export interface UpsertDeviceInput {
   platform: Platform;
   name: string;
   pushToken?: string | undefined;
+  /** Left out keeps what the phone named before. */
+  locale?: Locale | undefined;
 }
 
 /**
@@ -143,6 +159,13 @@ export interface UpsertDeviceInput {
  */
 async function releasePushToken(tx: AccountTx, token: string, deviceId: string): Promise<void> {
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`push:${token}`}))`);
+  // Every row this will touch, in the order a sign-out of several takes them.
+  await tx
+    .select({ id: devices.id })
+    .from(devices)
+    .where(or(eq(devices.pushToken, token), eq(devices.id, deviceId)))
+    .orderBy(devices.id)
+    .for("no key update");
   await tx
     .update(devices)
     .set({ pushToken: null, pushProvider: "none" })
@@ -160,6 +183,7 @@ export async function upsertDevice(db: Database, input: UpsertDeviceInput) {
         platform: input.platform,
         name: input.name,
         pushToken: input.pushToken ?? null,
+        locale: input.locale ?? null,
         lastSeenAt: new Date(),
       })
       .onConflictDoUpdate({
@@ -169,6 +193,7 @@ export async function upsertDevice(db: Database, input: UpsertDeviceInput) {
           platform: input.platform,
           name: input.name,
           pushToken: input.pushToken ?? null,
+          ...(input.locale ? { locale: input.locale } : {}),
           lastSeenAt: new Date(),
           revokedAt: null,
         },
@@ -189,12 +214,15 @@ export async function listDevices(db: Database, userId: string) {
 /**
  * Signs one of the caller's own devices out: its sessions end, its push token is
  * dropped and it leaves the device list. Returns false if it is not theirs.
+ * `byDeviceId` is the device that asked, which is what the other is told.
  */
 export async function retireDevice(
   db: Database,
   userId: string,
   deviceId: string,
+  byDeviceId: string,
 ): Promise<boolean> {
+  const itself = deviceId.toLowerCase() === byDeviceId.toLowerCase();
   return db.transaction(async (tx) => {
     const now = new Date();
     // The device row first, which is what every change to its sessions waits for.
@@ -205,7 +233,11 @@ export async function retireDevice(
       .returning({ id: devices.id });
     await tx
       .update(sessions)
-      .set({ revokedAt: now })
+      .set({
+        revokedAt: now,
+        endReason: itself ? "you" : "other_device",
+        endedByDeviceId: itself ? null : byDeviceId,
+      })
       .where(
         and(
           eq(sessions.userId, userId),
@@ -217,8 +249,78 @@ export async function retireDevice(
   });
 }
 
-export async function touchDevice(db: Database, deviceId: string): Promise<void> {
-  await db.update(devices).set({ lastSeenAt: new Date() }).where(eq(devices.id, deviceId));
+/**
+ * Signs out every device of the account but the calling one, all or none.
+ *
+ * The account is held first, so sign-ins, bans and another of these wait: a phone
+ * is signed in wholly before this, and ended here, or wholly after, and stays.
+ * Then its devices, in the order of their ids. Of two phones that ask together
+ * the second finds its own session ended and is refused: one stays signed in.
+ */
+export async function retireOtherDevices(
+  db: Database,
+  userId: string,
+  callerDeviceId: string,
+): Promise<void> {
+  await db.transaction(async (tx) => {
+    await tx
+      .select({ id: users.id })
+      .from(users)
+      .where(eq(users.id, userId))
+      .for("no key update");
+    await tx
+      .select({ id: devices.id })
+      .from(devices)
+      .where(eq(devices.userId, userId))
+      .orderBy(devices.id)
+      .for("no key update");
+    const [caller] = await tx
+      .select({ id: sessions.id })
+      .from(sessions)
+      .where(
+        and(
+          eq(sessions.userId, userId),
+          eq(sessions.deviceId, callerDeviceId),
+          isNull(sessions.revokedAt),
+          gt(sessions.expiresAt, new Date()),
+        ),
+      )
+      .limit(1);
+    if (!caller) throw new DomainError("unauthorized", "invalid or expired token");
+
+    const now = new Date();
+    await tx
+      .update(devices)
+      .set({ revokedAt: now, pushToken: null, pushProvider: "none" })
+      .where(
+        and(
+          eq(devices.userId, userId),
+          ne(devices.id, callerDeviceId),
+          isNull(devices.revokedAt),
+        ),
+      );
+    await tx
+      .update(sessions)
+      .set({ revokedAt: now, endReason: "other_device", endedByDeviceId: callerDeviceId })
+      .where(
+        and(
+          eq(sessions.userId, userId),
+          ne(sessions.deviceId, callerDeviceId),
+          isNull(sessions.revokedAt),
+        ),
+      );
+  });
+}
+
+export async function touchDevice(
+  db: Database,
+  deviceId: string,
+  locale?: Locale,
+): Promise<void> {
+  await db
+    .update(devices)
+    .set({ lastSeenAt: new Date(), ...(locale ? { locale } : {}) })
+    .where(eq(devices.id, deviceId));
 }
 
 // ---------------------------------------------------------------------------
@@ -241,6 +343,7 @@ export async function pushTargetsForUsers(db: Database, userIds: string[]) {
       platform: devices.platform,
       pushToken: devices.pushToken,
       pushProvider: devices.pushProvider,
+      locale: devices.locale,
     })
     .from(devices)
     .where(
@@ -259,6 +362,7 @@ export interface SetPushTokenInput {
   userId: string;
   token: string;
   provider: PushProviderKind;
+  locale?: Locale | undefined;
 }
 
 /** Registering a token clears any previous failure state — it is a new token. */
@@ -272,6 +376,7 @@ export async function setPushToken(db: Database, input: SetPushTokenInput): Prom
         pushProvider: input.provider,
         pushFailures: 0,
         pushDisabledAt: null,
+        ...(input.locale ? { locale: input.locale } : {}),
       })
       .where(and(eq(devices.id, input.deviceId), eq(devices.userId, input.userId)));
   });

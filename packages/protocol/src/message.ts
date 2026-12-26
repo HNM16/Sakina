@@ -38,6 +38,9 @@ export type Locale = z.infer<typeof Locale>;
 
 export const DEFAULT_LOCALE: Locale = "ru";
 
+/** The language a phone names for itself. One we do not speak is read as not said. */
+export const SentLocale = Locale.optional().catch(undefined);
+
 /** Tajikistani somoni. Money is ALWAYS integer minor units (diram, 1/100 TJS). Never a float. */
 export const Currency = z.literal("TJS");
 
@@ -178,11 +181,26 @@ export type UserKind = z.infer<typeof UserKind>;
 export const PublicUser = z.object({
   id: Uuid,
   username: z.string().nullable(),
+  /** "" means no name yet: show the @name, or the client's own words. */
   display_name: z.string(),
   avatar_key: z.string().nullable(),
   kind: UserKind,
 });
 export type PublicUser = z.infer<typeof PublicUser>;
+
+/**
+ * One person as found by @name or by their link, or opened from a shared chat.
+ * These four and nothing else of theirs.
+ */
+export const PersonCard = z.object({
+  id: Uuid,
+  display_name: z.string(),
+  username: z.string().nullable(),
+  about: z.string().nullable(),
+  /** Present, and true, only for a viewer who has blocked this person. */
+  blocked: z.boolean().optional(),
+});
+export type PersonCard = z.infer<typeof PersonCard>;
 
 export const MemberRole = z.enum(["owner", "admin", "member"]);
 export type MemberRole = z.infer<typeof MemberRole>;
@@ -216,5 +234,20 @@ export const ChatSummary = z.object({
   username: z.string().nullable(),
   description: z.string().nullable(),
   last_message: Message.nullable(),
+  /**
+   * Present, and true, only in a direct chat and only for the one who blocked:
+   * the composer gives way to "Unblock". The other person's summary never has it.
+   */
+  blocked: z.boolean().optional(),
+  /**
+   * How far the other side has read: in a direct chat the other person, in a
+   * group whoever of the others has read furthest. Null in a channel. Somebody
+   * counts only once they have read past where they joined.
+   */
+  others_read_up_to_seq: z.number().int().nonnegative().nullable().optional(),
+  /** The viewer's own settings for this chat. Nobody else is told them. */
+  muted: z.boolean().optional(),
+  pinned: z.boolean().optional(),
+  archived: z.boolean().optional(),
 });
 export type ChatSummary = z.infer<typeof ChatSummary>;

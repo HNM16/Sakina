@@ -125,8 +125,28 @@ export async function issueOtp(
       return rows[0]?.n ?? 0;
     };
 
-    if (cooldown > 0 && (await sentSince(cooldown)) > 0) {
-      throw new DomainError("rate_limited", "a code was already sent; wait before requesting another");
+    if (cooldown > 0) {
+      const [latest] = await tx
+        .select({ sentAt: otpCodes.createdAt })
+        .from(otpCodes)
+        .where(
+          and(
+            eq(otpCodes.kind, kind),
+            eq(otpCodes.canonical, canonical),
+            gt(otpCodes.createdAt, new Date(Date.now() - cooldown * 1000)),
+          ),
+        )
+        .orderBy(desc(otpCodes.createdAt))
+        .limit(1);
+      if (latest) {
+        // The two clocks may differ a little, so the answer is kept in range.
+        const left = Math.ceil((latest.sentAt.getTime() + cooldown * 1000 - Date.now()) / 1000);
+        throw new DomainError(
+          "rate_limited",
+          "a code was already sent; wait before requesting another",
+          { retry_after: Math.min(cooldown, Math.max(1, left)) },
+        );
+      }
     }
     if (
       (await sentSince(60 * 60)) >= OTP_MAX_CODES_PER_HOUR ||

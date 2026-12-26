@@ -3,6 +3,7 @@ import type { Database } from "@sakina/db";
 import { chatMembers, chats, messages } from "@sakina/db";
 import type { Message, MessagePayload } from "@sakina/protocol";
 import { DomainError } from "../errors.js";
+import { noBlockInChat } from "./blocks.js";
 
 type MessageRow = typeof messages.$inferSelect;
 
@@ -91,14 +92,17 @@ export async function insertMessage(
                           AND ${chatMembers.leftAt} IS NULL
                           AND (${chats.kind} <> 'channel'
                                OR ${chatMembers.role} IN ('owner', 'admin')))`,
+            // A direct chat with a block between its two takes no message from
+            // either. In this statement, so no way of writing can leave it out.
+            noBlockInChat(input.senderId),
           ),
         )
         .returning({ lastSeq: chats.lastSeq });
 
       const seq = bumped[0]?.lastSeq;
       if (seq === undefined) {
-        // No row means one of three things: no such chat, not a member, or a
-        // member of a channel without the right to post. Telling them apart
+        // No row means one of four things: no such chat, not a member, a member
+        // of a channel without the right to post, or a block. Telling them apart
         // costs a query, which is fine here because this is the error path and
         // it runs rarely — and "only admins can post in this channel" is a
         // message someone can act on, where "forbidden" is not.
@@ -122,9 +126,16 @@ export async function insertMessage(
           )
           .limit(1);
 
-        throw membership[0]
-          ? new DomainError("forbidden", "only admins can post in this channel")
-          : new DomainError("forbidden", "sender is not a member of this chat");
+        if (!membership[0]) {
+          throw new DomainError("forbidden", "sender is not a member of this chat");
+        }
+        // A block is answered without saying that there is one.
+        throw new DomainError(
+          "forbidden",
+          chatRow[0].kind === "channel"
+            ? "only admins can post in this channel"
+            : "this message cannot be sent",
+        );
       }
 
       const inserted = await tx

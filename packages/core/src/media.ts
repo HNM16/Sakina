@@ -4,6 +4,7 @@ import type { Redis } from "ioredis";
 import { DomainError } from "./errors.js";
 import { giveBack } from "./limits.js";
 import { isValidKey } from "./storage.js";
+import { dropControls, dropUnstorable } from "./text.js";
 
 /**
  * What may be sent, how big, and what it counts as.
@@ -112,11 +113,6 @@ export function assertWithinLimit(kind: MediaKind, size: number, isThumbnail: bo
   }
 }
 
-/** Takes out NUL and lone surrogates, which the database cannot hold. */
-function dropUnstorable(value: string): string {
-  return value.replace(/\u0000|\p{Surrogate}/gu, "");
-}
-
 /**
  * A filename safe to put in a Content-Disposition header and to write to a
  * phone's downloads folder.
@@ -128,8 +124,7 @@ function dropUnstorable(value: string): string {
  * feel foreign.
  */
 export function safeFilename(name: string): string {
-  const cleaned = name
-    .replace(/[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "")
+  const cleaned = dropControls(name)
     .replace(/[/\\]/g, "_")
     .replace(/^\.+/, "")
     .trim();

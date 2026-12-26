@@ -11,6 +11,8 @@ export class DomainError extends Error {
   constructor(
     readonly code: DomainErrorCode,
     message: string,
+    /** Further fields the API puts in `error`, beside the code and message. */
+    readonly extra?: Readonly<Record<string, string | number | null>>,
   ) {
     super(message);
     this.name = "DomainError";

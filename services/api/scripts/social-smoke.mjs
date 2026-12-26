@@ -6,7 +6,8 @@
  *
  *   node services/api/scripts/social-smoke.mjs
  *
- * Needs api :4000 with STORAGE_PROVIDER=local. Postgres and Redis up.
+ * Needs api :4000 with STORAGE_PROVIDER=local, and the gateway :4001. Postgres
+ * and Redis up.
  *
  * The questions that matter:
  *   - can a subscriber post in a channel? (they must not, at every entry point)
@@ -14,11 +15,15 @@
  *   - can a member of chat A fetch chat B's photo with a stolen key?
  *   - does the mime allowlist hold, and does the size limit hold?
  *   - does a full upload round trip return the same bytes?
+ *   - are mute, pin and archive the member's own, on all their devices?
+ *   - does somebody who joins start with the history read?
  */
 import { randomUUID } from "node:crypto";
 import http from "node:http";
+import WebSocket from "ws";
 
 const API = process.env.API_URL ?? "http://127.0.0.1:4000";
+const GATEWAY = process.env.WS_URL ?? "ws://127.0.0.1:4001/ws";
 
 let failures = 0;
 function check(label, condition, detail = "") {
@@ -458,6 +463,34 @@ check("a handle goes to one channel, even claimed at once",
   claimed === 1 && claims.filter((c) => c.status === 409).length === 7,
   claims.map((c) => c.status).join(" "));
 
+const typed = "  Китобхона\n\u202e \u0007 нав \u2066 ";
+const typedAbout = "Якум\r\nдуюм\u202e\u0000 ";
+const tidy = await post("/v1/chats", first, {
+  kind: "channel", title: typed, description: typedAbout, username: `tidy_${stamp}`,
+});
+const tidyGroup = await post("/v1/chats", first, {
+  kind: "group", title: "X", member_ids: [second.user.id],
+});
+const retitled = await patch(`/v1/chats/${tidyGroup.body.id}`, first, {
+  title: typed, description: typedAbout,
+});
+const written = (await raw(`/v1/chats/${tidyGroup.body.id}/messages`, { headers: auth(first) })).body;
+check("a title is kept on one line and a description in lines, with nothing that cannot be seen",
+  [tidy.body, retitled.body].every(
+    (c) => c?.title === "Китобхона нав" && c.description === "Якум\nдуюм",
+  ) && written.messages.at(-1).payload.meta.title === "Китобхона нав",
+  JSON.stringify([tidy.body?.title, retitled.body?.title, retitled.body?.description]));
+
+const unseen = [];
+for (const title of [" ", "\u200b", "\u202e\n", "\u3164\u2800"]) {
+  unseen.push(await post("/v1/chats", first, { kind: "channel", title }));
+  unseen.push(await patch(`/v1/chats/${tidyGroup.body.id}`, first, { title }));
+}
+const loud = await patch(`/v1/chats/${tidyGroup.body.id}`, first, { title: "!!!" });
+check("a title in which nothing can be seen is refused; punctuation is enough",
+  unseen.every((r) => r.status === 400) && loud.body?.title === "!!!",
+  `${unseen.map((r) => r.status).join(" ")}, then ${loud.status}`);
+
 const history = await raw(`/v1/chats/${group.id}/messages?after_seq=1e300`, { headers: auth(owner) });
 const page = await raw(`/v1/chats/${group.id}/members?offset=1e300`, { headers: auth(owner) });
 const cursor = await post(`/v1/chats/${group.id}/read`, owner, { up_to_seq: 1e300 });
@@ -562,6 +595,209 @@ const badPut = await putTo(badPath, {}, "x");
 const badGet = (await fetch(badPath)).status;
 check("a malformed link is refused", badPut === 403 && badGet === 403,
   `put ${badPut}, get ${badGet}`);
+
+// ---------------------------------------------------------------------------
+console.log("\nas the installed app sends it");
+
+/** JSON named, a length of zero and no body. `fetch` leaves the length off a DELETE. */
+const emptyDelete = (path, session) =>
+  new Promise((resolve, reject) => {
+    const headers = { ...auth(session), "content-type": "application/json", "content-length": "0" };
+    http
+      .request(`${API}${path}`, { method: "DELETE", headers }, (res) => {
+        res.resume().on("end", () => resolve(res.statusCode));
+      })
+      .on("error", reject)
+      .end();
+  });
+const isIn = async (chatId, userId) =>
+  (await api(`/v1/chats/${chatId}/members`, { headers: auth(owner) })).members.some(
+    (m) => m.id === userId,
+  );
+
+const leaving = (
+  await post("/v1/chats", owner, { kind: "group", title: "Leaving", member_ids: [member.user.id] })
+).body;
+const wasIn = await isIn(leaving.id, member.user.id);
+const leftStatus = await emptyDelete(`/v1/chats/${leaving.id}/members/${member.user.id}`, member);
+check("a member leaves a group, with JSON named and nothing sent",
+  wasIn && leftStatus === 204 && !(await isIn(leaving.id, member.user.id)),
+  `status ${leftStatus}`);
+const tokenStatus = await emptyDelete("/v1/devices/push-token", member);
+check("and turns notifications off the same way", tokenStatus !== 400, `status ${tokenStatus}`);
+
+// ---------------------------------------------------------------------------
+console.log("\nmute, pin and archive");
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** A signed-in socket that keeps every frame it is sent. */
+async function connect(session) {
+  const socket = new WebSocket(GATEWAY);
+  const frames = [];
+  socket.on("message", (raw) => frames.push(JSON.parse(raw.toString())));
+  await new Promise((resolve, reject) => socket.once("open", resolve).once("error", reject));
+  socket.send(JSON.stringify({
+    t: "hello",
+    d: { v: 1, token: session.tokens.access_token, device_id: session.deviceId },
+  }));
+  /** The first frame that fits, or null when none came in time. */
+  const next = async (fits, ms = 3000) => {
+    for (const deadline = Date.now() + ms; Date.now() < deadline; await sleep(20)) {
+      const found = frames.find(fits);
+      if (found) return found.d;
+    }
+    return null;
+  };
+  const ready = await next((f) => f.t === "ready");
+  return {
+    frames,
+    ready,
+    next,
+    close: () => socket.close(),
+    /** Sends a message and waits until the server has it. */
+    async say(chatId, text) {
+      const clientId = randomUUID();
+      socket.send(JSON.stringify({
+        t: "send",
+        d: { client_id: clientId, chat_id: chatId, payload: { type: "text", text } },
+      }));
+      return next((f) => f.t === "sent" && f.d.client_id === clientId);
+    },
+  };
+}
+
+const set = (chatId, session, body) => patch(`/v1/chats/${chatId}/settings`, session, body);
+/** The three settings as one word, such as "muted+pinned" or "". */
+const marks = (chat) => ["muted", "pinned", "archived"].filter((k) => chat?.[k] === true).join("+");
+const marksOf = async (session, chatId) => marks(await summaryOf(session, chatId));
+
+const phone = await register(`twin${stamp}@example.com`);
+const tablet = await register(`twin${stamp}@example.com`);
+const friend = await register(`friend${stamp}@example.com`);
+const den = await api("/v1/chats", {
+  method: "POST",
+  headers: auth(phone),
+  body: JSON.stringify({ kind: "group", title: "Den", member_ids: [friend.user.id] }),
+});
+
+const fresh = await summaryOf(phone, den.id);
+check("a chat starts with all three off",
+  fresh.muted === false && fresh.pinned === false && fresh.archived === false);
+
+const phoneWs = await connect(phone);
+const tabletWs = await connect(tablet);
+const friendWs = await connect(friend);
+const answered = await set(den.id, phone, { muted: true, pinned: true, archived: true });
+const told = await tabletWs.next((f) => f.t === "chat" && f.d.id === den.id);
+await sleep(400);
+check("a setting made on one device is on the other",
+  answered.status === 200 && marks(answered.body) === "muted+pinned+archived" &&
+    marks(told) === "muted+pinned+archived" &&
+    (await marksOf(tablet, den.id)) === "muted+pinned+archived",
+  `answer ${answered.status}, frame "${marks(told)}"`);
+check("the device that made it is not sent it again",
+  !phoneWs.frames.some((f) => f.t === "chat" && f.d.id === den.id));
+check("the other members hear and see nothing",
+  !friendWs.frames.some((f) => f.t === "chat" && f.d.id === den.id) &&
+    (await marksOf(friend, den.id)) === "");
+
+const stranger = await set(den.id, outsider, { muted: true });
+const nothing = await set(den.id, phone, {});
+const notBoolean = await set(den.id, phone, { muted: "yes" });
+check("only a member, and only booleans",
+  stranger.status === 403 && nothing.status === 400 && notBoolean.status === 400,
+  `${stranger.status} ${nothing.status} ${notBoolean.status}`);
+
+await set(den.id, phone, { muted: false, pinned: false, archived: false });
+check("each can be turned off again", (await marksOf(tablet, den.id)) === "");
+
+await set(den.id, phone, { pinned: true, archived: true });
+const putAway = await marksOf(phone, den.id);
+await friendWs.say(den.id, "салом");
+const broughtBack = await marksOf(phone, den.id);
+check("an archived chat comes back with the next message, still pinned",
+  putAway === "pinned+archived" && broughtBack === "pinned",
+  `"${putAway}" then "${broughtBack}"`);
+
+await set(den.id, phone, { muted: true });
+check("muting one that has come back leaves it in the list",
+  (await marksOf(phone, den.id)) === "muted+pinned");
+
+await set(den.id, phone, { pinned: false, archived: true });
+await friendWs.say(den.id, "боз");
+const stayed = await marksOf(phone, den.id);
+check("a muted chat stays in the archive", stayed === "muted+archived", `"${stayed}"`);
+const unmuted = await set(den.id, phone, { muted: false });
+const afterUnmute = await marksOf(phone, den.id);
+await friendWs.say(den.id, "ва боз");
+const afterNext = await marksOf(phone, den.id);
+check("unmuted, it stays there until the next message",
+  marks(unmuted.body) === "archived" && afterUnmute === "archived" && afterNext === "",
+  `"${afterUnmute}" then "${afterNext}"`);
+for (const ws of [phoneWs, tabletWs, friendWs]) ws.close();
+
+const fidget = await register(`fidget${stamp}@example.com`);
+const toys = (await post("/v1/chats", fidget, { kind: "channel", title: "Toys" })).body;
+const flips = [];
+for (let i = 0; i < 601; i += 1) {
+  flips.push((await set(toys.id, fidget, { pinned: i % 2 === 0 })).status);
+}
+check("six hundred changes an hour",
+  flips.slice(0, 600).every((status) => status === 200) && flips[600] === 429,
+  `${flips.filter((status) => status === 200).length} taken, then ${flips[600]}`);
+
+// ---------------------------------------------------------------------------
+console.log("\njoining a room with a history");
+
+const keeper = await register(`keeper${stamp}@example.com`);
+const regular = await register(`regular${stamp}@example.com`);
+const joiner = await register(`joiner${stamp}@example.com`);
+const hall = await api("/v1/chats", {
+  method: "POST",
+  headers: auth(keeper),
+  body: JSON.stringify({ kind: "group", title: "Hall", member_ids: [regular.user.id] }),
+});
+const keeperWs = await connect(keeper);
+for (const text of ["як", "ду", "се"]) await keeperWs.say(hall.id, text);
+
+const unreadOf = (chat) => chat.last_seq - chat.read_up_to_seq;
+const add = (who) => post(`/v1/chats/${hall.id}/members`, keeper, { user_ids: [who.user.id] });
+await add(joiner);
+const arrivedAt = await summaryOf(joiner, hall.id);
+check("somebody added has only the notice of it unread",
+  unreadOf(arrivedAt) <= 1 && arrivedAt.last_seq >= 5 && arrivedAt.others_read_up_to_seq === 0,
+  `${unreadOf(arrivedAt)} unread of ${arrivedAt.last_seq}`);
+
+await post(`/v1/chats/${hall.id}/read`, regular, { up_to_seq: 2 });
+await add(regular);
+const unmoved = await summaryOf(regular, hall.id);
+check("adding somebody already in does not move their place",
+  unmoved.read_up_to_seq === 2, `read ${unmoved.read_up_to_seq}`);
+
+await set(hall.id, joiner, { muted: true, pinned: true, archived: true });
+await remove(hall.id, keeper, joiner.user.id);
+for (const text of ["чор", "панҷ"]) await keeperWs.say(hall.id, text);
+// Refused, and not written: the mute is kept for when they return.
+const away = await set(hall.id, joiner, { muted: false });
+await add(joiner);
+const cameBack = await summaryOf(joiner, hall.id);
+check("somebody who comes back has only the notice unread",
+  unreadOf(cameBack) <= 1, `${unreadOf(cameBack)} unread`);
+check("and keeps their mute, not their pin or archive",
+  away.status === 403 && marks(cameBack) === "muted", `"${marks(cameBack)}"`);
+keeperWs.close();
+
+const press = (await post("/v1/chats", keeper, {
+  kind: "channel", title: "Press", username: `press_${stamp}`,
+})).body;
+const pressWs = await connect(keeper);
+for (const text of ["як", "ду"]) await pressWs.say(press.id, text);
+pressWs.close();
+const subscribed = (await post("/v1/chats/join", joiner, { username: press.username })).body;
+check("joining a channel starts with nothing unread",
+  subscribed.last_seq >= 2 && unreadOf(subscribed) === 0,
+  `${unreadOf(subscribed)} unread of ${subscribed.last_seq}`);
 
 console.log(
   failures === 0 ? "\nAll checks passed.\n" : `\n${failures} check(s) failed.\n`,

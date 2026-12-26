@@ -5,7 +5,9 @@ import {
   DEFAULT_LOCALE,
   Locale,
   Message,
+  PersonCard,
   PublicUser,
+  SentLocale,
   Uuid,
 } from "./message.js";
 
@@ -48,6 +50,8 @@ export const OtpRequestResponse = z.object({
   expires_in: z.number().int().positive(),
   /** Present only when the API runs with a stub SMS provider. Never set in production. */
   dev_code: z.string().optional(),
+  /** Seconds until another code may be asked for. Absent when there is no wait. */
+  resend_after: z.number().int().positive().optional(),
 });
 
 /**
@@ -74,6 +78,8 @@ export const DeviceInfo = z.object({
   name: z.string().max(128).default("unknown"),
   push_token: z.string().max(512).optional(),
   attestation: DeviceAttestation.optional(),
+  /** The language of this phone's notifications. */
+  locale: SentLocale,
 });
 
 export const OtpVerifyBody = z.object({
@@ -100,6 +106,10 @@ export const OtpVerifyResponse = z.object({
 
 export const RefreshBody = z.object({ refresh_token: z.string().min(1) });
 
+/** Why a sign-in is over, as a refused refresh says it. */
+export const SessionEndReason = z.enum(["you", "other_device", "banned", "expired"]);
+export type SessionEndReason = z.infer<typeof SessionEndReason>;
+
 export const DeviceSummary = z.object({
   id: Uuid,
   platform: Platform,
@@ -114,8 +124,12 @@ export const IdentitySummary = z.object({
   verified: z.boolean(),
 });
 
+/** Your own account as `/v1/me` gives it. */
+export const MeUser = PublicUser.extend({ about: z.string().nullable() });
+export type MeUser = z.infer<typeof MeUser>;
+
 export const MeResponse = z.object({
-  user: PublicUser,
+  user: MeUser,
   devices: z.array(DeviceSummary),
   identities: z.array(IdentitySummary),
 });
@@ -135,6 +149,62 @@ export const ChatUsername = z
   .max(32)
   .regex(/^[a-z][a-z0-9_]{4,31}$/, "5-32 characters: a-z, 0-9 and _, starting with a letter");
 
+/** Lengths in code points, counted after the text is cleaned. */
+export const NAME_MAX_LENGTH = 64;
+export const ABOUT_MAX_LENGTH = 120;
+/** Far more than either field holds: a bound on the work of cleaning. */
+const TYPED_MAX_LENGTH = 1024;
+
+/** A @name as typed: capital letters are read as small ones. */
+export const TypedUsername = z
+  .string()
+  .transform((value) => value.toLowerCase())
+  .pipe(ChatUsername);
+
+export const UpdateMeBody = z
+  .object({
+    display_name: z.string().max(TYPED_MAX_LENGTH).optional(),
+    /** Null, or nothing but space, clears it. */
+    about: z.string().max(TYPED_MAX_LENGTH).nullable().optional(),
+    /** Null gives the @name up. */
+    username: TypedUsername.nullable().optional(),
+  })
+  .refine(
+    (body) =>
+      body.display_name !== undefined || body.about !== undefined || body.username !== undefined,
+    "nothing to change",
+  );
+
+export const UpdateMeResponse = z.object({ user: MeUser });
+
+export const NameStatusQuery = z.object({
+  /** Ask for a channel the caller owns, rather than for themselves. */
+  chat_id: Uuid.optional(),
+});
+
+export const NameStatusResponse = z.object({
+  username: z.string(),
+  status: z.enum(["free", "yours", "taken"]),
+});
+
+export const ChannelCard = z.object({
+  id: Uuid,
+  title: z.string().nullable(),
+  username: z.string(),
+  description: z.string().nullable(),
+  member_count: z.number().int().nonnegative(),
+});
+
+export const FoundByName = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("person"), user: PersonCard }),
+  z.object({ kind: z.literal("channel"), chat: ChannelCard }),
+]);
+
+/** What a link leads to. `kind` is there for links into rooms, later. */
+export const FoundByLink = z.object({ kind: z.literal("person"), user: PersonCard });
+
+export const PersonalLink = z.object({ token: z.string() });
+
 export const CreateChatBody = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("direct"), peer_id: Uuid }),
   z.object({
@@ -147,7 +217,7 @@ export const CreateChatBody = z.discriminatedUnion("kind", [
     kind: z.literal("channel"),
     title: z.string().min(1).max(128),
     /** Optional: a channel can stay private and be joined by invite only. */
-    username: ChatUsername.optional(),
+    username: TypedUsername.optional(),
     description: z.string().max(512).optional(),
     /** Channels usually start empty; the creator is the only member. */
     member_ids: z.array(Uuid).max(200).default([]),
@@ -159,11 +229,78 @@ export const AddMembersBody = z.object({
   user_ids: z.array(Uuid).min(1).max(200),
 });
 
+/** The new chat, and who of `member_ids` could not be added. No reason is given. */
+export const CreateChatResponse = ChatSummary.extend({ refused: z.array(Uuid).optional() });
+
+export const AddMembersResponse = z.object({
+  added: z.array(Uuid),
+  refused: z.array(Uuid).optional(),
+});
+
+// ---------------------------------------------------------------------------
+// Blocking and reporting
+// ---------------------------------------------------------------------------
+
+/** One row of the list of people you have blocked. */
+export const BlockedPerson = z.object({
+  user: z.object({ id: Uuid, display_name: z.string(), username: z.string().nullable() }),
+  blocked_at: z.number().int(),
+});
+
+export const BlockListQuery = z.object({
+  limit: z.coerce.number().int().positive().max(200).default(100),
+  offset: z.coerce.number().int().nonnegative().safe().default(0),
+});
+
+export const BlockListResponse = z.object({
+  blocks: z.array(BlockedPerson),
+  total: z.number().int().nonnegative(),
+});
+
+export const ReportReason = z.enum([
+  "spam",
+  "fraud",
+  "abuse",
+  "other",
+  /** Sexual content. */
+  "sexual",
+  /** Harm to a child. */
+  "child_harm",
+]);
+
+export const ReportTarget = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("user"), id: Uuid }),
+  z.object({ kind: z.literal("chat"), id: Uuid }),
+  z.object({
+    kind: z.literal("message"),
+    chat_id: Uuid,
+    seq: z.number().int().positive().safe(),
+  }),
+]);
+
+export const ReportBody = z.object({ reason: ReportReason, target: ReportTarget });
+
+export const ReportResponse = z.object({ received: z.literal(true) });
+
 export const UpdateChatBody = z.object({
   title: z.string().min(1).max(128).optional(),
   description: z.string().max(512).nullable().optional(),
-  username: ChatUsername.nullable().optional(),
+  username: TypedUsername.nullable().optional(),
 });
+
+/** Your own settings for one chat. */
+export const ChatSettingsBody = z
+  .object({
+    muted: z.boolean().optional(),
+    pinned: z.boolean().optional(),
+    archived: z.boolean().optional(),
+  })
+  .refine(
+    (body) =>
+      body.muted !== undefined || body.pinned !== undefined || body.archived !== undefined,
+    "nothing to change",
+  );
+export type ChatSettingsBody = z.infer<typeof ChatSettingsBody>;
 
 export const SetRoleBody = z.object({
   user_id: Uuid,
@@ -232,7 +369,18 @@ export const HistoryResponse = z.object({
 });
 
 export const ApiError = z.object({
-  error: z.object({ code: z.string(), message: z.string() }),
+  error: z.object({
+    code: z.string(),
+    message: z.string(),
+    /** Only on a refused refresh, when the server can say why. */
+    reason: SessionEndReason.optional(),
+    /** When the sign-in ended, epoch ms. Comes with `reason`. */
+    at: z.number().int().optional(),
+    /** Comes with `other_device`; null when that device gave no name. */
+    device_name: z.string().nullable().optional(),
+    /** Whole seconds to wait, when a code was asked for again too soon. */
+    retry_after: z.number().int().positive().optional(),
+  }),
 });
 
 /**
@@ -244,6 +392,7 @@ export const PushTokenBody = z.object({
   device_id: Uuid,
   token: z.string().min(1).max(4096),
   provider: z.enum(["fcm", "apns"]),
+  locale: SentLocale,
 });
 export type PushTokenBody = z.infer<typeof PushTokenBody>;
 
@@ -261,8 +410,20 @@ export type OtpVerifyBody = z.infer<typeof OtpVerifyBody>;
 export type OtpVerifyResponse = z.infer<typeof OtpVerifyResponse>;
 export type AuthTokens = z.infer<typeof AuthTokens>;
 export type MeResponse = z.infer<typeof MeResponse>;
+export type UpdateMeBody = z.infer<typeof UpdateMeBody>;
+export type NameStatusResponse = z.infer<typeof NameStatusResponse>;
+export type ChannelCard = z.infer<typeof ChannelCard>;
+export type FoundByName = z.infer<typeof FoundByName>;
+export type FoundByLink = z.infer<typeof FoundByLink>;
+export type PersonalLink = z.infer<typeof PersonalLink>;
 export type CreateChatBody = z.infer<typeof CreateChatBody>;
 export type AddMembersBody = z.infer<typeof AddMembersBody>;
+export type CreateChatResponse = z.infer<typeof CreateChatResponse>;
+export type AddMembersResponse = z.infer<typeof AddMembersResponse>;
+export type BlockedPerson = z.infer<typeof BlockedPerson>;
+export type BlockListResponse = z.infer<typeof BlockListResponse>;
+export type ReportReason = z.infer<typeof ReportReason>;
+export type ReportTarget = z.infer<typeof ReportTarget>;
 export type UpdateChatBody = z.infer<typeof UpdateChatBody>;
 export type SetRoleBody = z.infer<typeof SetRoleBody>;
 export type UploadRequestBody = z.infer<typeof UploadRequestBody>;

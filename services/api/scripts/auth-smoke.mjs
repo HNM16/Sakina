@@ -11,12 +11,19 @@
  *
  *   node services/api/scripts/auth-smoke.mjs
  *
- * Expects the API running with:
+ * Expects the API and the gateway running with:
  *   TEST_IDENTITIES="qa@sakina.tj:000000"
+ * and the same DATABASE_URL here as there.
  */
 import { randomUUID } from "node:crypto";
+import { bansRepo, hashToken, sessionsRepo, usersRepo } from "@sakina/core";
+import { createDb } from "@sakina/db";
+import WebSocket from "ws";
 
 const API = process.env.API_URL ?? "http://127.0.0.1:4000";
+const GATEWAY = process.env.GATEWAY_URL ?? "ws://127.0.0.1:4001/ws";
+const DATABASE =
+  process.env.DATABASE_URL ?? "postgres://sakina:sakina@localhost:5432/sakina";
 
 let failures = 0;
 
@@ -70,7 +77,7 @@ function device(name = "Test device") {
 }
 
 /** Full signup/sign-in round trip. Returns the user id, or the error. */
-async function signIn(email, { deviceId, invite } = {}) {
+async function signIn(email, { deviceId, invite, name } = {}) {
   const identity = { kind: "email", value: email };
   const requested = await post("/v1/auth/otp/request", { identity, locale: "tg" });
   if (requested.status !== 200) return { error: requested.body?.error, status: requested.status };
@@ -79,15 +86,40 @@ async function signIn(email, { deviceId, invite } = {}) {
   const verified = await post("/v1/auth/otp/verify", {
     identity,
     code,
-    device: deviceId ? { ...device(), device_id: deviceId } : device(),
+    device: deviceId ? { ...device(name), device_id: deviceId } : device(name),
     ...(invite ? { invite_code: invite } : {}),
   });
 
   if (verified.status !== 200) return { error: verified.body?.error, status: verified.status };
   return {
     userId: verified.body.user.id,
+    user: verified.body.user,
     isNew: verified.body.is_new_user,
     tokens: verified.body.tokens,
+  };
+}
+
+/** A signed-in socket that keeps every frame it is sent. */
+async function connect(token, deviceId) {
+  const socket = new WebSocket(GATEWAY);
+  const frames = [];
+  socket.on("message", (raw) => frames.push(JSON.parse(raw.toString())));
+  await new Promise((resolve, reject) => socket.once("open", resolve).once("error", reject));
+  socket.send(JSON.stringify({ t: "hello", d: { v: 1, token, device_id: deviceId } }));
+  const closed = new Promise((resolve) => socket.once("close", () => resolve(true)));
+  const next = async (tag) => {
+    for (const deadline = Date.now() + 5000; Date.now() < deadline; ) {
+      const found = frames.find((f) => f.t === tag);
+      if (found) return found.d;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    return null;
+  };
+  return {
+    next,
+    close: () => socket.close(),
+    isClosedWithin: (ms) =>
+      Promise.race([closed, new Promise((resolve) => setTimeout(() => resolve(false), ms))]),
   };
 }
 
@@ -331,10 +363,85 @@ check(
 const phone = { kind: "phone", value: `+9929${stamp}` };
 const byPhone = await verify(phone, await requestCode(phone));
 check(
-  "a phone account shows four digits",
-  byPhone.body?.user?.display_name === `•••• ${stamp.slice(-4)}`,
-  byPhone.body?.user?.display_name ?? `status ${byPhone.status}`,
+  "a new phone account has no name",
+  byPhone.status === 200 && byPhone.body.user.display_name === "",
+  JSON.stringify(byPhone.body?.user?.display_name ?? byPhone.status),
 );
+
+// --- what others see of a new account --------------------------------------
+console.log("\nthe address stays private");
+
+// Words that nothing but this address contains.
+const word = () =>
+  Array.from({ length: 9 }, () => "bdfgkmnprstvz"[Math.floor(Math.random() * 13)]).join("");
+const words = [word(), word()];
+const hiddenDevice = randomUUID();
+const viewerDevice = randomUUID();
+const hidden = await signIn(`${words[0]}.${words[1]}@example.com`, { deviceId: hiddenDevice });
+const viewer = await signIn(`viewer${stamp}@example.com`, { deviceId: viewerDevice });
+
+const viewerSocket = await connect(viewer.tokens.access_token, viewerDevice);
+await viewerSocket.next("ready");
+const room = await call("POST", "/v1/chats", {
+  token: hidden.tokens.access_token,
+  body: { kind: "group", title: "Room", member_ids: [viewer.userId] },
+});
+const chatFrame = await viewerSocket.next("chat");
+viewerSocket.close();
+const direct = await call("POST", "/v1/chats", {
+  token: viewer.tokens.access_token,
+  body: { kind: "direct", peer_id: hidden.userId },
+});
+
+/** Every way a person reaches a phone, each with the name it carries. */
+async function namesSeen() {
+  const token = viewer.tokens.access_token;
+  const list = await call("GET", "/v1/chats", { token });
+  const members = await call("GET", `/v1/chats/${room.body.id}/members`, { token });
+  const card = await call("GET", `/v1/people/${hidden.userId}`, { token });
+  const socket = await connect(token, viewerDevice);
+  const ready = await socket.next("ready");
+  socket.close();
+  const ownSocket = await connect(hidden.tokens.access_token, hiddenDevice);
+  const ownReady = await ownSocket.next("ready");
+  ownSocket.close();
+  const own = await me(hidden.tokens.access_token);
+
+  const of = (people) => people?.find((p) => p.id === hidden.userId)?.display_name;
+  const names = {
+    "chat list": of(list.body?.chats.find((c) => c.id === direct.body.id)?.members),
+    "member list": of(members.body?.members),
+    "ready frame": of(ready?.chats.find((c) => c.id === room.body.id)?.members),
+    "person card": card.body?.display_name,
+    "own ready frame": ownReady?.user.display_name,
+    "own profile": own.body?.user.display_name,
+  };
+  return { names, seen: JSON.stringify([list.body, members.body, card.body, ready]) };
+}
+
+/** Which of them do not say "no name", and whether the address shows. */
+function leaks({ names, seen }) {
+  const named = Object.entries(names).filter(([, name]) => name !== "");
+  const shown = words.filter((w) => seen.includes(w));
+  return [...named.map(([where, name]) => `${where}: ${name}`), ...shown].join(", ");
+}
+
+const atSignUp = [hidden.user.display_name, JSON.stringify(chatFrame), JSON.stringify(direct.body)];
+check(
+  "signing up gives nobody a piece of the address",
+  atSignUp[0] === "" &&
+    chatFrame?.members.length === 2 &&
+    words.every((w) => !atSignUp[1].includes(w) && !atSignUp[2].includes(w)),
+);
+const fresh = await namesSeen();
+check("a new account has no name anywhere", leaks(fresh) === "", leaks(fresh));
+
+// An account made before this rule still holds a name taken from its address.
+const { sql } = createDb(DATABASE, { max: 1 });
+await sql`update users set display_name = ${words.join(".")} where id = ${hidden.userId}`;
+const longStanding = await namesSeen();
+await sql.end();
+check("a stored placeholder is never sent", leaks(longStanding) === "", leaks(longStanding));
 
 // --- sessions --------------------------------------------------------------
 console.log("\nsessions");
@@ -440,6 +547,293 @@ for (let round = 0; round < 8; round++) {
   outcomes.push({ status: gone.status === 204 ? (await refresh(newest)).status : gone.status });
 }
 check("signing a phone out holds while it refreshes", tally(outcomes) === "401x8", tally(outcomes));
+
+// --- why a sign-in ended ----------------------------------------------------
+console.log("\nwhy a sign-in ended");
+
+/** One account on one more phone, with what a test needs to speak for it. */
+async function phoneOf(who, name, deviceId = randomUUID()) {
+  const session = await signIn(who, { deviceId, name });
+  return { ...session, deviceId, access: session.tokens.access_token, token: session.tokens.refresh_token };
+}
+const refused = async (token) => (await refresh(token)).body?.error ?? {};
+const others = (phone) => call("DELETE", "/v1/devices/others", { token: phone.access });
+const signOut = (from, deviceId) => call("DELETE", `/v1/devices/${deviceId}`, { token: from.access });
+/** Code and message as ever, and nothing beside them. */
+const saysNothing = (error) =>
+  error.code === "unauthorized" &&
+  error.message === "invalid or expired refresh token" &&
+  Object.keys(error).sort().join(" ") === "code message";
+
+const owner3 = `three${stamp}@example.com`;
+const desk3 = await phoneOf(owner3, "Desk phone");
+const pocket = await phoneOf(owner3, "Pocket");
+const shelf = await phoneOf(owner3, "Shelf");
+const [deskLine, pocketLine, shelfLine] = [
+  await connect(desk3.access, desk3.deviceId),
+  await connect(pocket.access, pocket.deviceId),
+  await connect(shelf.access, shelf.deviceId),
+];
+for (const line of [deskLine, pocketLine, shelfLine]) await line.next("ready");
+
+const sweptFrom = Date.now();
+const swept = await others(desk3);
+const sweptTo = Date.now();
+const closedBoth = (await pocketLine.isClosedWithin(2000)) && (await shelfLine.isClosedWithin(2000));
+const after = [await me(desk3.access), await me(pocket.access), await me(shelf.access)];
+const listed = after[0].body?.devices.map((d) => d.id);
+check(
+  "every other device can be signed out at once",
+  swept.status === 204 && closedBoth && !(await deskLine.isClosedWithin(200)) &&
+    after.map((r) => r.status).join(" ") === "200 401 401" &&
+    listed?.length === 1 && listed[0] === desk3.deviceId,
+  `${swept.status}, then ${after.map((r) => r.status).join(" ")}`,
+);
+deskLine.close();
+
+const why = await refused(pocket.token);
+check(
+  "a phone signed out from another hears which, and when",
+  why.code === "unauthorized" &&
+    why.message === "invalid or expired refresh token" &&
+    why.reason === "other_device" &&
+    why.device_name === "Desk phone" &&
+    why.at >= sweptFrom - 2000 && why.at <= sweptTo + 2000,
+  JSON.stringify(why),
+);
+const elsewhereSaid = [
+  (await me(shelf.access)).body?.error,
+  (await post("/v1/auth/logout", { refresh_token: shelf.token })).body?.error,
+];
+check(
+  "only a refused refresh says why",
+  elsewhereSaid.every((e) => e && !("reason" in e) && !("at" in e) && !("device_name" in e)),
+  JSON.stringify(elsewhereSaid),
+);
+check("a token never issued gets no reason", saysNothing(await refused(randomUUID())));
+
+const turning = await phoneOf(owner3, "Turning");
+const newest = (await refresh(turning.token)).body.refresh_token;
+await signOut(desk3, turning.deviceId);
+const [spent, latest] = [await refused(turning.token), await refused(newest)];
+check(
+  "a token already replaced gets no reason",
+  saysNothing(spent) && latest.reason === "other_device",
+  `${spent.reason ?? "none"}, then ${latest.reason}`,
+);
+
+await phoneOf(owner3, "Turning", turning.deviceId);
+check("nor does one from before the phone signed in again", saysNothing(await refused(newest)));
+
+const nameless = await phoneOf(owner3, undefined);
+const unnamedDesk = await signIn(owner3, { deviceId: randomUUID(), name: "unknown" });
+await call("DELETE", `/v1/devices/${nameless.deviceId}`, { token: unnamedDesk.tokens.access_token });
+const bySomething = await refused(nameless.token);
+check(
+  "a device with no name is null",
+  bySomething.reason === "other_device" && bySomething.device_name === null,
+  JSON.stringify(bySomething),
+);
+
+const wordy = await phoneOf(owner3, `  Desk\n\u202e\u0007 phone ${"x".repeat(80)}`);
+await call("DELETE", `/v1/devices/${desk3.deviceId}`, { token: wordy.access });
+const byWordy = await refused(desk3.token);
+check(
+  "the name of a device is one line, cut short, with nothing that cannot be seen",
+  byWordy.device_name === `Desk phone ${"x".repeat(29)}`,
+  JSON.stringify(byWordy.device_name),
+);
+
+const own = await phoneOf(owner3, "Own");
+await signOut(own, own.deviceId.toUpperCase());
+const byItself = await refused(own.token);
+check(
+  "a phone that removed itself hears it was this one",
+  byItself.reason === "you" && typeof byItself.at === "number" && !("device_name" in byItself),
+  JSON.stringify(byItself),
+);
+
+const { sql: store, db } = createDb(DATABASE, { max: 4 });
+const idle = await phoneOf(`idle${stamp}@example.com`, "Idle");
+const ranOut = new Date(Date.now() - 86_400_000);
+await store`update sessions set expires_at = ${ranOut.toISOString()} where refresh_token_hash = ${hashToken(idle.token)}`;
+const unused = await refused(idle.token);
+const busyPhone = await phoneOf(`idle${stamp}@example.com`, "Busy");
+await others(busyPhone);
+const unusedStill = await refused(idle.token);
+check(
+  "a session left unused has expired, whatever happens to it later",
+  unused.reason === "expired" && unused.at === ranOut.getTime() &&
+    unusedStill.reason === "expired" && unusedStill.at === ranOut.getTime(),
+  `${unused.reason}, then ${unusedStill.reason}`,
+);
+
+const barred = await phoneOf(`barred${stamp}@example.com`, "Barred");
+await bansRepo.banUserAndDevices(db, barred.userId, { reason: "kept to ourselves" });
+const whileBanned = await refused(barred.token);
+check(
+  "a banned account hears that, and nothing about why",
+  whileBanned.reason === "banned" &&
+    Object.keys(whileBanned).sort().join(" ") === "at code message reason",
+  JSON.stringify(whileBanned),
+);
+await bansRepo.liftBans(db, "user", barred.userId, "test");
+check("once the ban is lifted nothing is said", saysNothing(await refused(barred.token)));
+
+// A ban that finds the session still open ends it at the refresh.
+const late = await phoneOf(`late${stamp}@example.com`, "Late");
+await store`insert into bans (subject, subject_id, reason) values ('user', ${late.userId}, 'test')`;
+const foundOut = await refused(late.token);
+check("a ban met at the refresh is said too", foundOut.reason === "banned", JSON.stringify(foundOut));
+
+const duels = [];
+let account;
+for (let round = 0; round < 8; round++) {
+  if (round % 4 === 0) account = `duel${stamp}n${round / 4}@example.com`;
+  const a = await phoneOf(account, "A");
+  const b = await phoneOf(account, "B");
+  await Promise.all([others(a), others(b)]);
+  const left = [await me(a.access), await me(b.access)].filter((r) => r.status === 200).length;
+  duels.push(left);
+}
+check(
+  "two phones asking at once leave one signed in",
+  duels.every((left) => left === 1),
+  duels.join(" "),
+);
+
+// A sign-in saves the phone and then makes its session. The others are signed
+// out between the two here, step by step, so that nothing is left to timing.
+const caller = await phoneOf(`listed${stamp}@example.com`, "Caller");
+const arriving = randomUUID();
+await usersRepo.upsertDevice(db, {
+  deviceId: arriving,
+  userId: caller.userId,
+  platform: "android",
+  name: "Arriving",
+});
+await usersRepo.retireOtherDevices(db, caller.userId, caller.deviceId);
+await sessionsRepo.createSession(db, caller.userId, arriving);
+const inList = (await me(caller.access)).body?.devices.map((d) => d.id) ?? [];
+check(
+  "a phone that is signed in is in the device list",
+  inList.includes(arriving),
+  `${inList.length} listed`,
+);
+
+/** How many connections to this database are waiting for another. */
+async function waitingNow() {
+  const [{ n }] = await store`
+    select count(*)::int as n from pg_stat_activity
+    where datname = current_database() and cardinality(pg_blocking_pids(pid)) > 0`;
+  return n;
+}
+/** Until that many wait, or until `sooner` settles. False when neither came. */
+async function untilWaiting(count, sooner) {
+  let over = false;
+  const settled = () => (over = true);
+  sooner?.then(settled, settled);
+  for (const deadline = Date.now() + 5000; Date.now() < deadline; ) {
+    if (over || (await waitingNow()) >= count) return true;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  return false;
+}
+/**
+ * Holds one device row, starts `run`, which has to wait there, does `meanwhile`
+ * and lets go. Nothing is left to timing.
+ */
+async function whileHeld(deviceId, run, meanwhile) {
+  let release;
+  const released = new Promise((resolve) => (release = resolve));
+  let holder;
+  await new Promise((resolve) => {
+    holder = store.begin(async (tx) => {
+      await tx`select id from devices where id = ${deviceId} for no key update`;
+      resolve();
+      await released;
+    });
+  });
+  const running = run().then(
+    () => "done",
+    (err) => err.message,
+  );
+  const waited = await untilWaiting(1);
+  const seen = await meanwhile();
+  release();
+  await holder;
+  return { waited, seen, ended: await running };
+}
+/** Two more devices of an account. The one with the higher id is saved first. */
+async function pairOf(userId) {
+  const [low, high] = [randomUUID(), randomUUID()].sort();
+  for (const deviceId of [high, low]) {
+    await usersRepo.upsertDevice(db, { deviceId, userId, platform: "android", name: "Pair" });
+  }
+  return [low, high];
+}
+
+// A sign-in that begins while the others are being signed out comes after them.
+const [early] = await pairOf(caller.userId);
+const newcomer = randomUUID();
+let signingIn;
+const sweep = await whileHeld(
+  early,
+  () => usersRepo.retireOtherDevices(db, caller.userId, caller.deviceId),
+  async () => {
+    await usersRepo.upsertDevice(db, {
+      deviceId: newcomer,
+      userId: caller.userId,
+      platform: "android",
+      name: "Newcomer",
+    });
+    signingIn = sessionsRepo.createSession(db, caller.userId, newcomer);
+    return untilWaiting(2, signingIn);
+  },
+);
+await signingIn;
+const newcomerIn = await sessionsRepo.isSessionLive(db, caller.userId, newcomer);
+const newcomerListed = (await me(caller.access)).body?.devices.some((d) => d.id === newcomer);
+check(
+  "a phone signing in while the others are signed out stays, and is listed",
+  sweep.waited && sweep.seen && sweep.ended === "done" && newcomerIn && newcomerListed === true,
+  `${newcomerIn ? "signed in" : "signed out"}, ${newcomerListed ? "listed" : "not listed"}`,
+);
+
+// Whatever takes several device rows takes them in the order of their ids: while
+// the first is held here, it waits there and has not touched the second.
+async function inOrder([low, high], run) {
+  const { waited, seen, ended } = await whileHeld(low, run, () =>
+    store`select id from devices where id = ${high} for update nowait`.then(
+      () => true,
+      () => false,
+    ),
+  );
+  const detail = `waited ${waited}, second row free ${seen}, ${ended}`;
+  return { ok: waited && seen && ended === "done", detail };
+}
+
+const pushPair = await pairOf(caller.userId);
+const pushToken = `token-${randomUUID()}`;
+const moveTo = (deviceId) =>
+  usersRepo.setPushToken(db, { deviceId, userId: caller.userId, token: pushToken, provider: "fcm" });
+await moveTo(pushPair[1]);
+const moving = await inOrder(pushPair, () => moveTo(pushPair[0]));
+const holders = await store`select id from devices where push_token = ${pushToken}`;
+check(
+  "a push token moving takes device rows in order",
+  moving.ok && holders.length === 1 && holders[0].id === pushPair[0],
+  moving.detail,
+);
+const sweeping = await inOrder(await pairOf(caller.userId), () =>
+  usersRepo.retireOtherDevices(db, caller.userId, caller.deviceId),
+);
+check("so does signing out all others", sweeping.ok, sweeping.detail);
+const banning = await inOrder(await pairOf(caller.userId), () =>
+  bansRepo.banUserAndDevices(db, caller.userId, { reason: "test" }),
+);
+check("and so does a ban", banning.ok, banning.detail);
+await store.end();
 
 // --- what a request may carry ----------------------------------------------
 console.log("\nrequests");

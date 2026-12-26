@@ -3,6 +3,7 @@ import { Redis } from "ioredis";
 import { createDb } from "@sakina/db";
 import {
   ApnsPushProvider,
+  chatsRepo,
   ConsolePushProvider,
   dequeuePush,
   FcmPushProvider,
@@ -52,7 +53,13 @@ export async function startWorker(env: Env) {
   async function handle(job: PushJob): Promise<void> {
     stats.processed += 1;
 
-    const targets = await usersRepo.pushTargetsForUsers(db, job.recipient_ids);
+    // Asked now rather than when the job was queued, so a chat muted meanwhile
+    // stays quiet.
+    const muted = await chatsRepo.mutedMemberIds(db, job.chat_id, job.recipient_ids);
+    const targets = await usersRepo.pushTargetsForUsers(
+      db,
+      job.recipient_ids.filter((id) => !muted.has(id)),
+    );
     if (targets.length === 0) return;
 
     // The whole point of presence: a device with the app open already has the
@@ -62,8 +69,6 @@ export async function startWorker(env: Env) {
       targets.map((t) => t.deviceId),
     );
 
-    const copy = pushCopy("tg", job.is_group);
-
     for (const target of targets) {
       if (target.deviceId === job.exclude_device_id) continue;
       if (live.has(target.deviceId)) {
@@ -72,6 +77,8 @@ export async function startWorker(env: Env) {
       }
       if (!target.pushToken || target.pushProvider === "none") continue;
 
+      // In the language of the phone it goes to; Russian when it named none.
+      const copy = pushCopy(target.locale ?? undefined, job.is_group);
       const message: PushMessage = {
         token: target.pushToken,
         title: copy.title,

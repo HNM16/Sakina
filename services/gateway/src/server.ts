@@ -16,7 +16,9 @@ import {
 } from "@sakina/core";
 import {
   decodeClientFrame,
+  OLDEST_PROTOCOL_VERSION,
   PROTOCOL_VERSION,
+  Uuid,
   type ClientFrame,
   type ErrorCode,
   type ServerFrame,
@@ -174,8 +176,9 @@ export async function startGateway(env: Env) {
       if (!conn && ++framesBeforeHello > FRAMES_BEFORE_HELLO) return socket.terminate();
       if (++inFlight >= FRAMES_IN_FLIGHT) socket.pause();
       void (async () => {
-        const frame = decodeClientFrame(raw.toString());
-        if (!frame) return fail(socket, "bad_frame", "unparseable frame");
+        const text = raw.toString();
+        const frame = decodeClientFrame(text);
+        if (!frame) return fail(socket, "bad_frame", "unparseable frame", rawRefOf(text));
 
         try {
           if (!conn) {
@@ -236,7 +239,12 @@ export async function startGateway(env: Env) {
     frame: Extract<ClientFrame, { t: "hello" }>,
     socket: WebSocket,
   ): Promise<Connection | null> {
-    if (frame.d.v !== PROTOCOL_VERSION) {
+    if (frame.d.v < OLDEST_PROTOCOL_VERSION) {
+      fail(socket, "update_required", "this version of Sakina is too old; update it");
+      socket.close();
+      return null;
+    }
+    if (frame.d.v > PROTOCOL_VERSION) {
       fail(socket, "bad_frame", `unsupported protocol version ${frame.d.v}`);
       socket.close();
       return null;
@@ -304,7 +312,7 @@ export async function startGateway(env: Env) {
     // socket to check.
     if (sessionNotices !== noticesBefore) await closeEndedSessions([connection]);
 
-    await usersRepo.touchDevice(db, claims.did);
+    await usersRepo.touchDevice(db, claims.did, frame.d.locale);
 
     const chats = await chatsRepo.listChatsForUser(db, claims.sub);
 
@@ -400,25 +408,20 @@ export async function startGateway(env: Env) {
       throw new DomainError("forbidden", "not a member of this chat");
     }
 
-    const upToSeq = await chatsRepo.setReadCursor(
+    const cursor = await chatsRepo.setReadCursor(
       db,
       frame.d.chat_id,
       conn.userId,
       frame.d.up_to_seq,
     );
+    const { upToSeq } = cursor;
 
     // The same news is passed on once; a cursor that moved is new.
     const news = `read:${conn.userId}:${frame.d.chat_id.toLowerCase()}:${upToSeq}`;
     if (!budget.take(news, 1)) return;
 
-    // In a channel a read cursor goes to the people who run it and to the
-    // reader's other devices, never to other subscribers.
-    const recipients =
-      (await chatsRepo.getChatKind(db, frame.d.chat_id)) === "channel"
-        ? [...new Set([...(await chatsRepo.getAdminIds(db, frame.d.chat_id)), conn.userId])]
-        : await chatsRepo.getMemberIdsCached(db, frame.d.chat_id);
     await bus.publish({
-      user_ids: recipients,
+      user_ids: await chatsRepo.readAudience(db, frame.d.chat_id, conn.userId, cursor),
       frame: {
         t: "read",
         d: { chat_id: frame.d.chat_id, user_id: conn.userId, up_to_seq: upToSeq },
@@ -448,7 +451,7 @@ export async function startGateway(env: Env) {
 
     // Typing is ephemeral and never stored — it does not consume a seq.
     await bus.publish({
-      user_ids: memberIds.filter((id) => id !== conn.userId),
+      user_ids: await chatsRepo.typingRecipients(db, frame.d.chat_id, conn.userId),
       frame: { t: "typing", d: { chat_id: frame.d.chat_id, user_id: conn.userId } },
     });
   }
@@ -590,6 +593,20 @@ async function drained(socket: WebSocket): Promise<boolean> {
 
 function refOf(frame: ClientFrame): string | undefined {
   return frame.t === "send" ? frame.d.client_id : undefined;
+}
+
+/**
+ * The number of the message a frame that could not be read was carrying, so the
+ * phone can mark that message as failed.
+ */
+function rawRefOf(text: string): string | undefined {
+  try {
+    const frame = JSON.parse(text) as { d?: { client_id?: unknown } } | null;
+    const ref = Uuid.safeParse(frame?.d?.client_id);
+    return ref.success ? ref.data : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 function toErrorCode(code: DomainError["code"]): ErrorCode {

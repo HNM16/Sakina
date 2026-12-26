@@ -11,14 +11,21 @@ import type { AppContext } from "./app.js";
 const REQUESTS_PER_MINUTE = 1200;
 const CHATS_CREATED_PER_HOUR = 60;
 const CHAT_CHANGES_PER_HOUR = 300;
+const PROFILE_CHANGES_PER_HOUR = 60;
+const BLOCK_CHANGES_PER_HOUR = 120;
+const CHAT_SETTINGS_PER_HOUR = 600;
 
 const ACCOUNT_LIMITS: Record<string, [name: string, max: number]> = {
+  "PATCH /v1/me": ["profile-change", PROFILE_CHANGES_PER_HOUR],
+  "PUT /v1/blocks/:userId": ["block-change", BLOCK_CHANGES_PER_HOUR],
+  "DELETE /v1/blocks/:userId": ["block-change", BLOCK_CHANGES_PER_HOUR],
   "POST /v1/chats": ["chat-create", CHATS_CREATED_PER_HOUR],
   "POST /v1/chats/join": ["chat-change", CHAT_CHANGES_PER_HOUR],
   "PATCH /v1/chats/:id": ["chat-change", CHAT_CHANGES_PER_HOUR],
   "POST /v1/chats/:id/members": ["chat-change", CHAT_CHANGES_PER_HOUR],
   "DELETE /v1/chats/:id/members/:userId": ["chat-change", CHAT_CHANGES_PER_HOUR],
   "POST /v1/chats/:id/role": ["chat-change", CHAT_CHANGES_PER_HOUR],
+  "PATCH /v1/chats/:id/settings": ["chat-settings", CHAT_SETTINGS_PER_HOUR],
 };
 
 /** A JSON body is small, so one still arriving after this is being held open. */

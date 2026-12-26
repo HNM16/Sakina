@@ -168,8 +168,7 @@ Then the ones that break in the field:
 
 | | |
 | --- | --- |
-| **Notification enrichment** | The lock screen says "Паёми нав". Showing the real text needs an iOS Notification Service Extension and an Android enrichment step, both reading local SQLite. Worth doing — after the basic path is proven on real hardware. |
-| **Per-chat mute** | `chat_members.muted_until` exists in the schema and is not yet honoured by the worker. |
+| **Notification enrichment** | The lock screen says "new message" in the language of the phone, Russian when it named none. Showing the real text needs an iOS Notification Service Extension and an Android enrichment step, both reading local SQLite. Worth doing — after the basic path is proven on real hardware. |
 | **Badge counts** | The unread count is computable from `last_seq - read_up_to_seq`; it is not currently sent. |
 | **Quiet hours** | Nobody wants a group chat at 3am. |
 | **Queue durability** | The queue is a Redis list with BRPOP: at-most-once. A worker killed mid-job loses that job, which costs a delayed notification, not a message — the client syncs everything on next open. Redis Streams with a consumer group is the upgrade, and the job shape does not change. |

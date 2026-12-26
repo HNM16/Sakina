@@ -39,21 +39,23 @@ provider and the SMS stub, outside production.
 pnpm test
 ```
 
-Eleven suites:
+The suites:
 
 | Suite | What it proves |
 | --- | --- |
-| `pnpm test:auth` | Every Gmail and Yandex address variant lands on **one** account; non-Gmail dots stay distinct; disposable domains refused; reserved test identities work but stay contained; one device cannot farm accounts; codes, refreshes, invites and signups hold their limits when asked all at once; signing out ends the session. |
-| `pnpm test:bans` | A banned user with a **new email on the same handset** is refused. Also asserts the honest limits — a factory reset gets through. |
-| `pnpm test:messaging` | Two users exchange Tajik text; a retried send whose ack was lost does **not** duplicate; a client that went offline catches up; non-members are refused. |
-| `pnpm test:social` | Groups, channels and attachments. A channel subscriber is refused at **every** entry point, not just shown a hidden composer; a removed member loses history *and* media; a key from one chat cannot be redeemed for another; `text/html` and SVG are refused outright; a full upload round trip returns the same bytes. Needs `STORAGE_PROVIDER=local`. |
+| `pnpm test:auth` | Every Gmail and Yandex address variant lands on **one** account; non-Gmail dots stay distinct; disposable domains refused; reserved test identities work but stay contained; one device cannot farm accounts; codes, refreshes, invites and signups hold their limits when asked all at once; signing out ends the session; all other devices can be signed out at once, and of two that ask together one stays; a phone that is signed in is in the device list, also when the others were signed out while it was signing in; a sign-in that begins during a sign-out of all others comes after it; a push token moving between phones, a sign-out of all others and a ban take device rows in one order, so none of them fails because of another; a refused refresh says why (another device and its name, this one, expired, banned while the ban stands) only for the session's own last token; the name of a device is one short line; a new account has no name, and no part of its address reaches another account. Needs the gateway too, and the server's `DATABASE_URL`. |
+| `pnpm test:people` | Name, about and @name, and finding one person. A refused change saves nothing; people and channels share one set of @names, one winner when claimed at once; a name given up is kept for 30 days for its holder, and for a channel that person names; "free" means the next request succeeds; only the whole @name or a current link finds anyone, and the card has four fields; `/people/:id` answers only for someone you can already see; own devices and direct contacts hear of a change; no link token is written to the log; every limit, with the daily ones on @names for channels and on people written to first. Needs api and gateway, and the server's `DATABASE_URL` and `REDIS_URL`. |
+| `pnpm test:safety` | Blocking, reporting and the word list. After a block there is no new direct chat, message, upload ticket or typing, and the blocked person is added to no room of the blocker's by them; what they see does not change; groups both are in go on as before; a report keeps the thing as it was, one open report for each person, thing and reason, within its limits; `pnpm reports` lists, shows and closes; listed words are refused in names and open titles and appear in no log. Needs api and gateway, and the server's `DATABASE_URL`, `REDIS_URL` and `JWT_SECRET`. It starts an API of its own for the word list. |
+| `pnpm test:bans` | A banned user with a **new email on the same handset** is refused. Also asserts the honest limits — a factory reset gets through. The code email has, in each language, the line under the code that says to tell nobody, and the text message is unchanged; a code asked for again too soon says how many seconds are left, in the body and in `Retry-After`. It starts a mail endpoint and an API with a cooldown of its own. |
+| `pnpm test:messaging` | Two users exchange Tajik text; a retried send whose ack was lost does **not** duplicate; a client that went offline catches up; non-members are refused. The other side's read point is in the chat list after a restart (the furthest other member in a group, none in a channel, nobody who has only just joined); a read sent over HTTP reaches the same people as one over the socket; a refused message comes back with its number; an app too old is told `update_required`. |
+| `pnpm test:social` | Groups, channels and attachments. A channel subscriber is refused at **every** entry point, not just shown a hidden composer; a removed member loses history *and* media; a key from one chat cannot be redeemed for another; `text/html` and SVG are refused outright; a title and a description are stored with nothing in them that cannot be seen; a full upload round trip returns the same bytes; mute, pin and archive reach the member's other devices and nobody else, an archived chat returns with the next message unless muted, within 600 changes an hour; whoever joins or comes back starts with the history read. Needs `STORAGE_PROVIDER=local` and the gateway. |
 | `pnpm test:l10n` | 8 checks. Every user-facing string exists in all three languages; every key the UI asks for is defined — `t()` returns the key itself on a miss, so a typo ships as a button labelled `chanel_name`; the six Tajik characters appear in real copy; no key is defined twice — a duplicate is a Dart compile error but a silent overwrite in the JavaScript that reads the table, which is exactly how one shipped. |
 | `pnpm test:motion` | 7 checks. Every animating file reaches the reduce-motion gate; every duration comes from the vocabulary in `motion.dart` rather than being written at the call site; the gate returns exactly `Duration.zero`, because shortening an animation is not disabling it. Verified to catch both failure modes by deliberately introducing each. |
 | `pnpm test:dart` | 4 checks. Imports resolve, packages are declared, brackets balance, no Sakina-named symbol is referenced but undefined. Runs anywhere in about a second with no toolchain. Not a compiler — that is `test:flutter`'s job. |
 | `pnpm test:boundaries` | 5 checks. No section imports a sibling; nothing outside the sections tree reaches into one; the sign-in flow is sealed in both directions; every section directory is in the registry. See `docs/BOUNDARIES.md` for why this is checked rather than agreed. |
 | `pnpm test:design` | 2 checks. Colour literals appear only in `theme.dart`, and the palette is reachable from the context. Catches the quiet permanent failure where a hex typed into a widget stops tracking the theme. |
 | `pnpm test:flutter` | The real thing: `flutter analyze` over `apps/mobile`, which sees types, lints, deprecations and per-file imports. Skips with a loud banner and exit 0 where there is no SDK, because a missing toolchain is a fact about the machine and a suite that goes red for that teaches people to ignore red. |
-| `pnpm test:push` | A device with the app **closed** gets a notification; a device with it **open** does not; the sender is never notified of their own message; no message text appears in the payload; a dead token is retired rather than retried forever. Needs the worker running with `PUSH_PROVIDER=console`. |
+| `pnpm test:push` | A device with the app **closed** gets a notification; a device with it **open** does not; the sender is never notified of their own message; no message text appears in the payload; a dead token is retired rather than retried forever. A muted chat sends nothing to the person who muted it and still notifies the others, also for a job queued before the mute; each device is told in the language it named, Russian when it named none. Needs the worker running with `PUSH_PROVIDER=console`, and the servers' `REDIS_URL`. |
 
 Each prints a tick per check and exits non-zero on failure. Run them after any
 change to auth or the protocol.
@@ -78,8 +80,17 @@ OTP_RESEND_COOLDOWN_SECONDS=0 OTP_REQUESTS_PER_IP_PER_HOUR=1000000 \
 TEST_IDENTITIES="qa@sakina.tj:000000" STORAGE_PROVIDER=local pnpm dev
 ```
 
-`test:bans` also reads the database and Redis directly, so give it the same
-`DATABASE_URL`, `REDIS_URL` and `OTP_PEPPER` as the server.
+`test:bans`, `test:auth`, `test:people` and `test:safety` also read the database
+themselves (all but `test:auth` Redis too), so give them the same `DATABASE_URL`
+and `REDIS_URL` as the server, `test:bans` the same `OTP_PEPPER`, and
+`test:safety` the same `JWT_SECRET`. `test:push` queues one job itself, so it
+needs the same `REDIS_URL` too.
+
+**The word list.** `BLOCKED_WORDS_FILE` names a UTF-8 file outside the
+repository, one word or phrase per line, `#` for comments. The servers under test
+need none: `test:safety` writes a file of made-up words for its own API. Set but
+unreadable, the API does not start and names the setting; at start it logs how
+many entries it loaded, never which.
 
 `test:auth` makes one wrong guess on the reserved identity each run, and one
 network is allowed ten an hour. After that its reserved-identity checks answer

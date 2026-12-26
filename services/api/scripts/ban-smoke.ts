@@ -18,7 +18,11 @@ import {
   bansRepo,
   chatsRepo,
   clientAddress,
+  DomainError,
   hashToken,
+  HttpEmailProvider,
+  HttpSmsProvider,
+  issueOtp,
   networkForLog,
   networkOf,
   returnLimit,
@@ -30,6 +34,10 @@ import {
 import { createDb } from "@sakina/db";
 import { Redis } from "ioredis";
 import { randomUUID } from "node:crypto";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { buildApp } from "../src/app.js";
+import { loadEnv } from "../src/env.js";
 
 const API = process.env.API_URL ?? "http://127.0.0.1:4000";
 const DATABASE_URL = process.env.DATABASE_URL ?? "postgres://sakina@127.0.0.1:5432/sakina";
@@ -116,7 +124,6 @@ async function bareUser(name: string): Promise<string> {
     kind: "email",
     value,
     canonical: value,
-    displayName: name,
   });
   return user.id;
 }
@@ -452,6 +459,118 @@ check(
   logged.join(" "),
 );
 
+// --- the code message --------------------------------------------------------
+console.log("\nthe code message");
+
+// A stand-in for the sender's endpoint that keeps what it is asked to send.
+const outbox: { to: string; text: string }[] = [];
+const sink = createServer((req, res) => {
+  let body = "";
+  req.on("data", (chunk) => (body += chunk));
+  req.on("end", () => {
+    outbox.push(JSON.parse(body));
+    res.writeHead(200).end();
+  });
+});
+await new Promise<void>((resolve) => sink.listen(0, "127.0.0.1", resolve));
+const sinkUrl = `http://127.0.0.1:${(sink.address() as AddressInfo).port}/send`;
+
+const warnings = {
+  ru: "Никому не говорите этот код, даже если пишут от имени Сакины.",
+  tg: "Ин рамзро ба ҳеҷ кас нагӯед, ҳатто агар аз номи Сакина нависанд.",
+  en: "Do not tell anyone this code, even if they say they are from Sakina.",
+};
+const mailer = new HttpEmailProvider({ url: sinkUrl });
+for (const [locale, warning] of Object.entries(warnings)) {
+  await mailer.sendOtp("someone@example.com", "314159", locale);
+  const lines = outbox.at(-1)!.text.split("\n");
+  const code = lines.findIndex((line) => line.includes("314159"));
+  const minutes = lines.findIndex((line) => / 10 /.test(line));
+  check(
+    `the ${locale} email says under the code to tell nobody`,
+    code >= 0 && lines[code + 1] === warning && minutes > code + 1,
+    lines[code + 1],
+  );
+}
+await new HttpSmsProvider({ url: sinkUrl }).sendOtp("+992900000000", "314159");
+check("the text message is as it was", outbox.at(-1)!.text === "Sakina: 314159", outbox.at(-1)!.text);
+sink.close();
+
+// --- asking again too soon ----------------------------------------------------
+console.log("\nasking again too soon");
+
+/** The refusal of one more code, or null when it was sent. */
+const askAgain = (address: string) =>
+  issueOtp(db, "email", address, PEPPER, { resendCooldownSeconds: 60 }).then(
+    () => null,
+    (err: unknown) => {
+      if (err instanceof DomainError) return err;
+      throw err;
+    },
+  );
+const sentAgo = (address: string, seconds: number) =>
+  sql`update otp_codes set created_at = now() - make_interval(secs => ${seconds})
+      where canonical = ${address}`;
+
+const eager = `eager${stamp}@example.com`;
+const sent = await askAgain(eager);
+const hurried = await askAgain(eager);
+await sentAgo(eager, 45);
+const later = await askAgain(eager);
+const [leftAtOnce, leftLater] = [hurried, later].map((err) => Number(err?.extra?.retry_after));
+check(
+  "a second request says how many seconds are left",
+  sent === null && hurried?.code === "rate_limited" && leftAtOnce! >= 55 && leftAtOnce! <= 60 &&
+    leftLater! >= 10 && leftLater! <= 15,
+  `${leftAtOnce} at once, ${leftLater} after 45 s`,
+);
+await sql`insert into otp_codes (kind, canonical, code_hash, expires_at, created_at)
+          select 'email', ${eager}, 'x', now(), now() - interval '5 minutes'
+          from generate_series(1, 10)`;
+await sentAgo(eager, 300);
+const spent = await askAgain(eager);
+check(
+  "the limit for the hour gives no number",
+  spent?.code === "rate_limited" && spent.extra === undefined,
+  spent?.message,
+);
+
+// An API of its own, with a cooldown: the one under test runs without.
+const api = await buildApp(
+  loadEnv({
+    ...process.env,
+    NODE_ENV: "development",
+    OTP_RESEND_COOLDOWN_SECONDS: "45",
+    TEST_IDENTITIES: "reserved@sakina.tj:483920",
+  }),
+  { email: { name: "quiet", sendOtp: async () => {} } },
+  { write: () => {} },
+);
+const request = async (value: string) => {
+  const res = await api.inject({
+    method: "POST",
+    url: "/v1/auth/otp/request",
+    payload: { identity: { kind: "email", value }, locale: "ru" },
+  });
+  return { status: res.statusCode, body: res.json(), header: res.headers["retry-after"] };
+};
+const asked = await request(`hasty${stamp}@example.com`);
+const tooSoon = await request(`hasty${stamp}@example.com`);
+const reserved = await request("reserved@sakina.tj");
+const wait = tooSoon.body.error?.retry_after;
+check(
+  "the answer says when another code may be asked for",
+  asked.status === 200 && asked.body.resend_after === 45 && reserved.body.resend_after === 45,
+  `${asked.body.resend_after}, ${reserved.body.resend_after}`,
+);
+check(
+  "the refusal carries retry_after and Retry-After",
+  tooSoon.status === 429 && tooSoon.body.error.code === "rate_limited" &&
+    Number.isInteger(wait) && wait >= 1 && wait <= 45 && tooSoon.header === String(wait),
+  `${tooSoon.status}, ${wait}, header ${tooSoon.header}`,
+);
+await api.close();
+
 // --- groups ------------------------------------------------------------------
 console.log("\ngroups");
 
@@ -464,14 +583,14 @@ const everyone = inserted.map((row) => row.id as string);
 const [owner, ...rest] = everyone as [string, ...string[]];
 let groupId = "";
 try {
-  groupId = await chatsRepo.createGroupChat(db, owner, "limit", []);
-  await chatsRepo.addMembers(db, groupId, rest.slice(0, limit - 2));
+  ({ chatId: groupId } = await chatsRepo.createGroupChat(db, owner, "limit", []));
+  await chatsRepo.addMembers(db, groupId, rest.slice(0, limit - 2), owner);
   const atTheDoor = rest.slice(limit - 2);
   const squeezed = await Promise.all(
-    atTheDoor.map((id) => refusal(chatsRepo.addMembers(db, groupId, [id]))),
+    atTheDoor.map((id) => refusal(chatsRepo.addMembers(db, groupId, [id], owner))),
   );
-  const oneMore = await refusal(chatsRepo.addMembers(db, groupId, atTheDoor));
-  const already = await refusal(chatsRepo.addMembers(db, groupId, [rest[0]!]));
+  const oneMore = await refusal(chatsRepo.addMembers(db, groupId, atTheDoor, owner));
+  const already = await refusal(chatsRepo.addMembers(db, groupId, [rest[0]!], owner));
   const members = await sql`select count(*)::int as n from chat_members
                             where chat_id = ${groupId} and left_at is null`;
   check(

@@ -86,6 +86,22 @@ export function networkForLog(ip: string): string {
   return ip;
 }
 
+/**
+ * What a log may say about the address asked for. A signed media URL is a
+ * credential for as long as it lives, and so is the token in a person's link:
+ * neither is written, however the address around it is spelled. Nor is an
+ * @name that was looked up.
+ */
+export function urlForLog(url: string): string {
+  let plain: string;
+  try {
+    plain = decodeURI(url);
+  } catch {
+    return "-";
+  }
+  return plain.replace(/([?&]sig=)[^&]*/gi, "$1-").replace(/((?:links|names)[/?%]).*/is, "$1-");
+}
+
 const PRIVATE = /^(::1$|f[cd][0-9a-f]{2}:|fe80:|(::ffff:)?(127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.))/i;
 
 /** An address on this machine or its own network. */

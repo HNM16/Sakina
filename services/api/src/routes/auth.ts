@@ -3,6 +3,7 @@ import {
   ACCESS_TOKEN_TTL_SECONDS,
   canonicalizeEmail,
   canonicalizePhone,
+  cleanDeviceName,
   DomainError,
   hashIp,
   isPrivateAddress,
@@ -16,7 +17,6 @@ import {
   signupRepo,
   usersRepo,
   verifyOtp,
-  type IdentityKind,
   type Limit,
 } from "@sakina/core";
 import { OtpRequestBody, OtpVerifyBody, RefreshBody, type IdentityInput } from "@sakina/protocol";
@@ -64,16 +64,6 @@ function reservedGuessLimits(canonical: string, ipHash: string | null): Limit[] 
     { key: `reserved:${canonical}:${ipHash ?? ""}`, max: 10, windowSeconds: 3600 },
     { key: `reserved:${canonical}`, max: 100, windowSeconds: 3600 },
   ];
-}
-
-/**
- * A brand-new account is named after the local part, not the whole address. Other
- * members see this name, so a phone account shows only the last four digits.
- */
-function placeholderName(kind: IdentityKind, value: string): string {
-  if (kind === "phone") return `•••• ${value.slice(-4)}`;
-  const local = value.slice(0, value.lastIndexOf("@"));
-  return local.length > 0 ? local : value;
 }
 
 export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext): void {
@@ -125,8 +115,11 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext): void 
 
     // Deliberately the same response whether or not the address is registered:
     // this endpoint must not become a way to enumerate who has an account.
+    // The same for every address, so that the phone can start its clock.
+    const wait = ctx.env.OTP_RESEND_COOLDOWN_SECONDS;
     return reply.send({
       expires_in: 600,
+      ...(wait > 0 ? { resend_after: wait } : {}),
       ...(showCode ? { dev_code: code } : {}),
     });
   });
@@ -184,7 +177,7 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext): void 
     // refused signup leaves no account behind.
     const { user, isNewUser } = await usersRepo.resolveIdentity(
       ctx.db,
-      { kind, value, canonical, displayName: placeholderName(kind, value) },
+      { kind, value, canonical },
       async (tx, userId) => {
         await signupRepo.lockSignup(tx, signupCtx);
         await signupRepo.assertSignupAllowed(tx, signupCtx, ctx.signupLimits);
@@ -202,8 +195,10 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext): void 
       deviceId: body.device.device_id,
       userId: user.id,
       platform: body.device.platform,
-      name: body.device.name,
+      // Read by the account's other devices, and by one this device signs out.
+      name: cleanDeviceName(body.device.name),
       pushToken: body.device.push_token,
+      locale: body.device.locale,
     });
 
     // Recorded after the account resolves, so the (device, account) edge exists
@@ -248,11 +243,14 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext): void 
 
   app.post("/refresh", async (req, reply) => {
     const body = RefreshBody.parse(req.body);
-    const rotated = await sessionsRepo.rotateSession(
-      ctx.db,
-      body.refresh_token,
-      ctx.env.JWT_SECRET,
-    );
+    // A phone refused anywhere comes here next, so only here is it told why.
+    const rotated = await sessionsRepo
+      .rotateSession(ctx.db, body.refresh_token, ctx.env.JWT_SECRET)
+      .catch(async (err: unknown) => {
+        if (!(err instanceof DomainError) || err.code !== "unauthorized") throw err;
+        const why = await sessionsRepo.whyEnded(ctx.db, body.refresh_token);
+        throw why ? new DomainError(err.code, err.message, { ...why }) : err;
+      });
 
     const accessToken = await ctx.signer.signAccessToken({
       sub: rotated.userId,
@@ -275,7 +273,7 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext): void 
       body.data.refresh_token,
       ctx.env.JWT_SECRET,
     );
-    await usersRepo.retireDevice(ctx.db, rotated.userId, rotated.deviceId);
+    await usersRepo.retireDevice(ctx.db, rotated.userId, rotated.deviceId, rotated.deviceId);
     // Closes the open socket now; the heartbeat is the fallback, so the answer
     // does not wait for Redis.
     void publishSessionsChanged(ctx.redis, [rotated.userId]).catch((err: unknown) => {

@@ -2,17 +2,21 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import {
   chatsRepo,
+  cleanAbout,
+  cleanTitle,
   DomainError,
   messagesRepo,
   publishFanout,
+  takeLimit,
   type FanoutEnvelope,
 } from "@sakina/core";
 import {
   AddMembersBody,
-  ChatUsername,
+  ChatSettingsBody,
   CreateChatBody,
   HistoryQuery,
   SetRoleBody,
+  TypedUsername,
   UpdateChatBody,
   type ChatSummary,
   type MemberRole,
@@ -20,6 +24,18 @@ import {
 import { requireAuth, type AppContext } from "../app.js";
 
 const ChatIdParams = z.object({ id: z.string().uuid() });
+
+/** @names one account may ask for on channels, new ones and changed ones together. */
+const CHANNEL_NAMES_PER_DAY = 20;
+/** People one account may write to first. Opening a chat that exists is not counted. */
+const NEW_DIRECT_CHATS_PER_DAY = 50;
+
+/** The title as it is stored, shown and checked. */
+function titleOf(typed: string): string {
+  const title = cleanTitle(typed);
+  if (!title) throw new DomainError("bad_request", "a title cannot be empty");
+  return title;
+}
 
 export function registerChatRoutes(app: FastifyInstance, ctx: AppContext): void {
   /**
@@ -93,6 +109,15 @@ export function registerChatRoutes(app: FastifyInstance, ctx: AppContext): void 
     }
   }
 
+  /** Every open channel takes a name out of the one set, so there is a daily number. */
+  async function takeChannelName(userId: string): Promise<void> {
+    await takeLimit(
+      ctx.redis,
+      [{ key: `channel-name:${userId}`, max: CHANNEL_NAMES_PER_DAY, windowSeconds: 86_400 }],
+      "too many changes; try again later",
+    );
+  }
+
   /** Throws unless the caller may administer this chat. */
   async function requireAdmin(
     chatId: string,
@@ -115,28 +140,45 @@ export function registerChatRoutes(app: FastifyInstance, ctx: AppContext): void 
   app.post("/chats", async (req, reply) => {
     const { userId } = await requireAuth(ctx, req);
     const body = CreateChatBody.parse(req.body);
+    const title = body.kind === "direct" ? "" : titleOf(body.title);
+    const description =
+      body.kind === "direct" ? undefined : (cleanAbout(body.description ?? "") ?? undefined);
 
     let chatId: string;
+    let refused: string[] = [];
     switch (body.kind) {
       case "direct":
+        if (!(await chatsRepo.findDirectChat(ctx.db, userId, body.peer_id))) {
+          await takeLimit(
+            ctx.redis,
+            [{ key: `chat-direct:${userId}`, max: NEW_DIRECT_CHATS_PER_DAY, windowSeconds: 86_400 }],
+            "too many new chats; try again later",
+          );
+        }
         chatId = await chatsRepo.createDirectChat(ctx.db, userId, body.peer_id);
         break;
       case "group":
-        chatId = await chatsRepo.createGroupChat(
+        ({ chatId, refused } = await chatsRepo.createGroupChat(
           ctx.db,
           userId,
-          body.title,
+          title,
           body.member_ids,
-          body.description,
-        );
+          description,
+        ));
         break;
       case "channel":
-        chatId = await chatsRepo.createChannel(ctx.db, userId, {
-          title: body.title,
-          username: body.username?.toLowerCase(),
-          description: body.description,
-          memberIds: body.member_ids,
-        });
+        if (body.username) await takeChannelName(userId);
+        ({ chatId, refused } = await chatsRepo.createChannel(
+          ctx.db,
+          userId,
+          {
+            title,
+            username: body.username,
+            description,
+            memberIds: body.member_ids,
+          },
+          ctx.blockedWords,
+        ));
         break;
     }
 
@@ -144,14 +186,14 @@ export function registerChatRoutes(app: FastifyInstance, ctx: AppContext): void 
     if (!chat) throw new DomainError("not_found", "chat not found after creation");
 
     if (body.kind !== "direct") {
-      await postSystemMessage(chatId, userId, "chat_created", { title: body.title });
+      await postSystemMessage(chatId, userId, "chat_created", { title });
     }
     await announce(
       chatId,
       (await chatsRepo.getMemberIds(ctx.db, chatId)).filter((id) => id !== userId),
     );
 
-    return reply.status(201).send(chat);
+    return reply.status(201).send({ ...chat, ...(refused.length > 0 ? { refused } : {}) });
   });
 
   /**
@@ -162,7 +204,7 @@ export function registerChatRoutes(app: FastifyInstance, ctx: AppContext): void 
    */
   app.post("/chats/join", async (req, reply) => {
     const { userId } = await requireAuth(ctx, req);
-    const { username } = z.object({ username: ChatUsername }).parse(req.body);
+    const { username } = z.object({ username: TypedUsername }).parse(req.body);
 
     const found = await chatsRepo.findByUsername(ctx.db, username);
     if (!found) throw new DomainError("not_found", `no channel called @${username}`);
@@ -170,7 +212,7 @@ export function registerChatRoutes(app: FastifyInstance, ctx: AppContext): void 
       throw new DomainError("forbidden", "only channels can be joined by link");
     }
 
-    await chatsRepo.addMembers(ctx.db, found.id, [userId]);
+    await chatsRepo.addMembers(ctx.db, found.id, [userId], userId);
 
     const [chat] = await chatsRepo.listChatsForUser(ctx.db, userId, found.id);
     if (!chat) throw new DomainError("not_found", "chat not found after joining");
@@ -189,20 +231,26 @@ export function registerChatRoutes(app: FastifyInstance, ctx: AppContext): void 
     if (patch.username !== undefined && membership.kind !== "channel") {
       throw new DomainError("bad_request", "only a channel can have a public handle");
     }
-    // A released handle can be claimed by anyone, so giving one up or changing
-    // it is the owner's call.
+    // A name given up stops working at once and is anyone's after thirty days,
+    // so giving one up or changing it is the owner's call.
     if (patch.username !== undefined && membership.role !== "owner") {
       throw new DomainError("forbidden", "only the owner can change the public handle");
     }
+    const title = patch.title === undefined ? undefined : titleOf(patch.title);
+    const description =
+      typeof patch.description === "string" ? cleanAbout(patch.description) : patch.description;
+    if (patch.username) await takeChannelName(userId);
 
-    await chatsRepo.updateChat(ctx.db, chatId, {
-      title: patch.title,
-      description: patch.description,
-      username: patch.username === undefined ? undefined : patch.username?.toLowerCase() ?? null,
-    });
+    await chatsRepo.updateChat(
+      ctx.db,
+      chatId,
+      userId,
+      { title, description, username: patch.username },
+      ctx.blockedWords,
+    );
 
-    if (patch.title) {
-      await postSystemMessage(chatId, userId, "title_changed", { title: patch.title });
+    if (title) {
+      await postSystemMessage(chatId, userId, "title_changed", { title });
     }
     const memberIds = await chatsRepo.getMemberIds(ctx.db, chatId);
     await announce(chatId, memberIds);
@@ -249,7 +297,7 @@ export function registerChatRoutes(app: FastifyInstance, ctx: AppContext): void 
       throw new DomainError("forbidden", "only admins can add subscribers to a channel");
     }
 
-    const added = await chatsRepo.addMembers(ctx.db, chatId, body.user_ids);
+    const { added, refused } = await chatsRepo.addMembers(ctx.db, chatId, body.user_ids, userId);
     if (added.length > 0) {
       await postSystemMessage(chatId, userId, "member_added", {
         count: String(added.length),
@@ -257,7 +305,7 @@ export function registerChatRoutes(app: FastifyInstance, ctx: AppContext): void 
       });
       await announce(chatId, await chatsRepo.getMemberIds(ctx.db, chatId));
     }
-    return reply.status(200).send({ added });
+    return reply.status(200).send({ added, ...(refused.length > 0 ? { refused } : {}) });
   });
 
   app.delete("/chats/:id/members/:userId", async (req, reply) => {
@@ -343,8 +391,29 @@ export function registerChatRoutes(app: FastifyInstance, ctx: AppContext): void 
     });
   });
 
+  /**
+   * Mute, pin and archive belong to the member, not to the chat: only their own
+   * devices hear of a change.
+   */
+  app.patch("/chats/:id/settings", async (req, reply) => {
+    const { userId, deviceId } = await requireAuth(ctx, req);
+    const { id: chatId } = ChatIdParams.parse(req.params);
+    const patch = ChatSettingsBody.parse(req.body);
+
+    await chatsRepo.setChatSettings(ctx.db, chatId, userId, patch);
+    const [chat] = await chatsRepo.listChatsForUser(ctx.db, userId, chatId);
+    if (!chat) throw new DomainError("forbidden", "not a member of this chat");
+    // Saved by now, so a failure to announce it is only logged.
+    void publishFanout(ctx.redis, {
+      user_ids: [userId],
+      frame: { t: "chat", d: chat },
+      exclude_device_id: deviceId,
+    }).catch((err: unknown) => app.log.warn({ err }, "could not announce a changed chat"));
+    return reply.send(chat);
+  });
+
   app.post("/chats/:id/read", async (req, reply) => {
-    const { userId } = await requireAuth(ctx, req);
+    const { userId, deviceId } = await requireAuth(ctx, req);
     const { id: chatId } = ChatIdParams.parse(req.params);
     const body = z.object({ up_to_seq: z.number().int().nonnegative().safe() }).parse(req.body);
 
@@ -352,7 +421,24 @@ export function registerChatRoutes(app: FastifyInstance, ctx: AppContext): void 
       throw new DomainError("forbidden", "not a member of this chat");
     }
 
-    await chatsRepo.setReadCursor(ctx.db, chatId, userId, body.up_to_seq);
+    const cursor = await chatsRepo.setReadCursor(ctx.db, chatId, userId, body.up_to_seq);
+    // Only a cursor that moved is news, so saying it again tells nobody.
+    if (cursor.moved) {
+      void publishFanout(ctx.redis, {
+        user_ids: await chatsRepo.readAudience(
+          ctx.db,
+          chatId,
+          userId,
+          cursor,
+          chatsRepo.getMemberIds,
+        ),
+        frame: {
+          t: "read",
+          d: { chat_id: chatId.toLowerCase(), user_id: userId, up_to_seq: cursor.upToSeq },
+        },
+        exclude_device_id: deviceId,
+      }).catch((err: unknown) => app.log.warn({ err }, "could not announce a read"));
+    }
     return reply.status(204).send();
   });
 }

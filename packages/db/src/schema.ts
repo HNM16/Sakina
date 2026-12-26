@@ -2,6 +2,7 @@ import {
   bigint,
   bigserial,
   boolean,
+  check,
   index,
   integer,
   jsonb,
@@ -13,6 +14,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 
 // ---------------------------------------------------------------------------
 // Identity
@@ -68,6 +70,13 @@ export const users = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     username: text("username"),
     displayName: text("display_name").notNull(),
+    /** A line about themselves, shown on their card. */
+    about: text("about"),
+    /**
+     * When the person first gave a name. Null means they have not, and whatever
+     * `display_name` holds is not shown to anyone.
+     */
+    nameSetAt: timestamp("name_set_at", { withTimezone: true }),
     avatarKey: text("avatar_key"),
     /**
      * `bot` and `service` are unused in M0. Reserved so that service accounts
@@ -108,6 +117,8 @@ export const devices = pgTable(
     lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    /** The language the phone last named: ru, tg or en. Null until it names one. */
+    locale: text("locale"),
   },
   (t) => [index("devices_user_idx").on(t.userId)],
 );
@@ -127,6 +138,13 @@ export const sessions = pgTable(
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    /**
+     * Why it was ended, when a phone may be told: `you`, `other_device` or
+     * `banned`. Null for every other end. Expiry is read from `expires_at`.
+     */
+    endReason: text("end_reason"),
+    /** The device that ended it, for `other_device`. */
+    endedByDeviceId: uuid("ended_by_device_id"),
   },
   (t) => [
     uniqueIndex("sessions_refresh_hash_key").on(t.refreshTokenHash),
@@ -350,7 +368,19 @@ export const chatMembers = pgTable(
     role: memberRole("role").notNull().default("member"),
     /** Read state is a cursor, not per-message flags — O(1) per member. */
     readUpToSeq: bigint("read_up_to_seq", { mode: "number" }).notNull().default(0),
+    /** Muted while this is ahead. */
     mutedUntil: timestamp("muted_until", { withTimezone: true }),
+    pinnedAt: timestamp("pinned_at", { withTimezone: true }),
+    /**
+     * The chat's last message when it was put in the archive. It is there while
+     * muted, or until a later message arrives. Null when it was not put there.
+     */
+    archivedSeq: bigint("archived_seq", { mode: "number" }),
+    /**
+     * The chat's last message when this member joined. A read cursor says they
+     * have read something only once it is past this.
+     */
+    joinedSeq: bigint("joined_seq", { mode: "number" }).notNull().default(0),
     joinedAt: timestamp("joined_at", { withTimezone: true }).notNull().defaultNow(),
     leftAt: timestamp("left_at", { withTimezone: true }),
   },
@@ -458,6 +488,117 @@ export const ledgerEntries = pgTable(
   ],
 );
 
+// ---------------------------------------------------------------------------
+// Names and links
+// ---------------------------------------------------------------------------
+
+/**
+ * Every @name, of people and channels together: the primary key is what makes
+ * it one set of names. `users.username` and `chats.username` hold the current
+ * ones too and are written in the same transaction.
+ *
+ * A row with `released_at` set is a name its holder gave up. It is kept for
+ * them for a while and finds nobody.
+ */
+export const handles = pgTable(
+  "handles",
+  {
+    name: text("name").primaryKey(),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }),
+    chatId: uuid("chat_id").references(() => chats.id, { onDelete: "cascade" }),
+    releasedAt: timestamp("released_at", { withTimezone: true }),
+  },
+  (t) => [
+    check("handles_one_holder", sql`(${t.userId} IS NULL) <> (${t.chatId} IS NULL)`),
+    uniqueIndex("handles_user_current_key").on(t.userId).where(sql`${t.releasedAt} IS NULL`),
+    uniqueIndex("handles_chat_current_key").on(t.chatId).where(sql`${t.releasedAt} IS NULL`),
+    index("handles_user_idx").on(t.userId),
+    index("handles_chat_idx").on(t.chatId),
+  ],
+);
+
+/**
+ * The token in a person's own link. A table of its own, so that it is never
+ * read along with a user row.
+ */
+export const personalLinks = pgTable("personal_links", {
+  userId: uuid("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  token: text("token").notNull().unique(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+// ---------------------------------------------------------------------------
+// Blocking and reporting
+// ---------------------------------------------------------------------------
+
+/** One person has stopped another from reaching them. One row for each direction. */
+export const blocks = pgTable(
+  "blocks",
+  {
+    blockerId: uuid("blocker_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    blockedId: uuid("blocked_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.blockerId, t.blockedId] }),
+    index("blocks_blocked_idx").on(t.blockedId),
+    check("blocks_not_self", sql`${t.blockerId} <> ${t.blockedId}`),
+  ],
+);
+
+export const reportSubject = pgEnum("report_subject", ["user", "chat", "message"]);
+export const reportReason = pgEnum("report_reason", [
+  "spam",
+  "fraud",
+  "abuse",
+  "other",
+  "sexual",
+  "child_harm",
+]);
+
+/**
+ * What people have told the team. One open row for each reporter, thing and
+ * reason: once it is closed, the same report is news again.
+ *
+ * `snapshot` is the thing as it was when it was reported, so `subject_id` and
+ * `chat_id` point at nothing the database enforces: what they named may change
+ * or go, and the report stays.
+ */
+export const reports = pgTable(
+  "reports",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    reporterId: uuid("reporter_id")
+      .notNull()
+      .references(() => users.id),
+    subjectKind: reportSubject("subject_kind").notNull(),
+    /** users.id, chats.id or messages.id, per `subject_kind`. */
+    subjectId: uuid("subject_id").notNull(),
+    /** Where it was, for a room or a message. */
+    chatId: uuid("chat_id"),
+    seq: bigint("seq", { mode: "number" }),
+    reason: reportReason("reason").notNull(),
+    snapshot: jsonb("snapshot").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+    closedBy: text("closed_by"),
+    closeNote: text("close_note"),
+  },
+  (t) => [
+    uniqueIndex("reports_open_subject_key")
+      .on(t.reporterId, t.subjectKind, t.subjectId, t.reason)
+      .where(sql`${t.closedAt} IS NULL`),
+    index("reports_open_idx").on(t.createdAt).where(sql`${t.closedAt} IS NULL`),
+    index("reports_subject_idx").on(t.subjectKind, t.subjectId),
+  ],
+);
+
 export const schema = {
   users,
   identities,
@@ -473,6 +614,10 @@ export const schema = {
   chats,
   chatMembers,
   messages,
+  handles,
+  personalLinks,
+  blocks,
+  reports,
   ledgerAccounts,
   ledgerTransactions,
   ledgerEntries,

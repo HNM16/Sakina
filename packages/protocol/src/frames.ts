@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ChatSummary, Message, MessagePayload, PublicUser, Uuid } from "./message.js";
+import { ChatSummary, Message, MessagePayload, PublicUser, SentLocale, Uuid } from "./message.js";
 
 /**
  * The realtime wire protocol.
@@ -16,6 +16,8 @@ import { ChatSummary, Message, MessagePayload, PublicUser, Uuid } from "./messag
  */
 
 export const PROTOCOL_VERSION = 1;
+/** A `hello` with a lower version is answered `update_required`. */
+export const OLDEST_PROTOCOL_VERSION = 1;
 
 // ---------------------------------------------------------------------------
 // Client -> Server
@@ -28,6 +30,8 @@ export const HelloFrame = z.object({
     v: z.number().int().safe().default(PROTOCOL_VERSION),
     token: z.string().min(1), // short-lived access JWT
     device_id: Uuid,
+    /** The language the phone shows, for its notifications. */
+    locale: SentLocale,
   }),
 });
 
@@ -109,6 +113,13 @@ export const ChatRemovedFrame = z.object({
   d: z.object({ chat_id: Uuid }),
 });
 
+/**
+ * Someone's name or @name changed. Sent to the people who share a direct chat
+ * with them, and to their own devices, for which it means "read `GET /v1/me`
+ * again".
+ */
+export const UserFrame = z.object({ t: z.literal("user"), d: PublicUser });
+
 /** Ack of the sender's own `send`. Carries the server-assigned seq — the client
  *  swaps its optimistic local row for this and flips state to `sent`. */
 export const SentFrame = z.object({
@@ -151,6 +162,8 @@ export const ErrorCode = z.enum([
   "rate_limited",
   "payload_too_large",
   "internal",
+  /** This app is older than the server still speaks to. */
+  "update_required",
 ]);
 export type ErrorCode = z.infer<typeof ErrorCode>;
 
@@ -177,6 +190,7 @@ export const ServerFrame = z.discriminatedUnion("t", [
   SyncResultFrame,
   ErrorFrame,
   PongFrame,
+  UserFrame,
 ]);
 export type ServerFrame = z.infer<typeof ServerFrame>;
 
