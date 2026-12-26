@@ -123,13 +123,18 @@ for (const m of await page.evaluate(() => [...window.Sakina.missing])) add("stri
 const links = await page.evaluate(() => { const S = window.Sakina, bad = new Set(); for (const s of S.screens.values()) for (const st of s.states) { let h = ""; try { h = s.render({ t: S.t, esc: S.esc, lang: "ru", theme: "night", platform: "android", state: st, params: {}, world: S.world, kit: S.kit }); } catch (e) { bad.add(`${s.id}?${st} throws without params: ${e.message}`); } for (const m of String(h).matchAll(/data-go="([^"?]+)/g)) if (!S.screens.has(m[1])) bad.add(`${s.id} -> ${m[1]}`); } return [...bad]; });
 await browser.close();
 
-if (!quick) for (const theme of ["night", "day"]) if (shots[theme].length) {
-  try { execFileSync("montage", [...shots[theme], "-tile", "5x", "-geometry", "360x+12+12", "-background", "#8a8f98", join(out, `sheet-${theme}.png`)]); } catch (e) { console.log("no contact sheet:", e.message.split("\n")[0]); }
+// Thirty pictures to a sheet: past that ImageMagick runs out of memory, and a
+// person cannot see anything in it either. One sheet keeps the plain name.
+const PER_SHEET = 30, sheets = [];
+if (!quick) for (const theme of ["night", "day"]) for (let i = 0; i < shots[theme].length; i += PER_SHEET) {
+  const name = `sheet-${theme}${shots[theme].length > PER_SHEET ? `-${String(i / PER_SHEET + 1).padStart(2, "0")}` : ""}.png`;
+  try { execFileSync("montage", [...shots[theme].slice(i, i + PER_SHEET), "-tile", "6x", "-geometry", "300x+10+10", "-background", "#8a8f98", join(out, name)], { stdio: "pipe" }); sheets.push(name); }
+  catch (e) { console.log(`no contact sheet ${name}:`, String(e.stderr || e.message).split("\n")[0]); }
 }
 const seen = new Map();
 for (const p of problems) { const k = `${p.where.split(" ")[0]}|${p.kind}|${p.detail}`; seen.has(k) ? seen.get(k).n++ : seen.set(k, { ...p, n: 1 }); }
 console.log(`\n${list.length} screens, ${list.reduce((n, s) => n + s.states.length, 0)} states, ${combos.length} combinations each`);
-if (!quick) console.log(`pictures: ${relative(root, out)}  (start with sheet-night.png and sheet-day.png)`);
+if (!quick) console.log(`pictures: ${relative(root, out)}  (start with ${sheets.length > 4 ? "sheet-night-*.png and sheet-day-*.png" : sheets.join(", ")})`);
 if (links.length) console.log(`\nlinks to screens that do not exist yet (fine until every department is in):\n  ${links.join("\n  ")}`);
 const uniq = [...seen.values()];
 console.log(uniq.length ? `\n${uniq.length} problem(s):` : "\nNo problems found.");
