@@ -122,6 +122,19 @@ builder has no reduce-motion path, so registering it raw — which iOS and macOS
 did until this was written — meant the platform whose users most often have the
 setting on was the one platform ignoring it.
 
+### Between sections the whole strip moves
+
+*Designed, not built: this is in the prototype (`docs/design/app/kit/runtime.js`)
+and waits for the port to Flutter.*
+
+Chats, Calls, Explore and Profile lie side by side in the order of the tab bar.
+Going from Chats to Profile moves the strip three screens, so Calls and Explore
+pass by on the way: **280 ms** for one step, **340** for two, **400** for three,
+on `cubic-bezier(.32, .08, .12, 1)`. The tab bar stands still. Another tap on the
+way turns the strip from where it is, never from the start. Each section is found
+where it was left, scroll included. Tapping the section you are in goes to the
+top of its list. With reduced motion there is no strip, only the new section.
+
 ## Reduce motion
 
 Every primitive has a path that removes it, not one that shortens it.

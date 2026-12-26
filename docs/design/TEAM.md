@@ -28,6 +28,14 @@ employees build.
 | You and settings | Profile, appearance, data, devices, privacy, About | 2 | `app/screens/you/` |
 | Review board | Rejects generic work; accessibility; Russian and Tajik copy | | reports only |
 | Telegram watch | What Telegram ships, visual and technical | 2 | `docs/telegram/` |
+| iPhone team | Apple's Liquid Glass, and everything an iPhone owner expects | up to 5 | `app/kit/ios/` |
+| Mac team | The first Mac design | up to 5 | `docs/design/mac/` |
+| Android team | Google's Material 3 Expressive, on cheap phones first | up to 5 | `app/kit/android/` |
+| Research and development | New features, and making what we have better: movement, look, speed | 4 | `docs/rnd/` |
+| Security | Keeps Sakina safe, and ready for the App Store and Google Play | 4 | reports to the session only; `docs/SHOPS.md` |
+
+Three directors (product, design, engineering) decide what gets built and bring
+only the serious questions to the owner: [`docs/DIRECTORS.md`](../DIRECTORS.md).
 
 ## How one screen gets made
 
