@@ -6,7 +6,18 @@
  * ACTIONS  go:'dept/screen' navigates; back:true, close:true, set:'theme=day' as in runtime.
  *   act:'name' MUST be bound in mount(): kit.on(el, { name(event, target) {} })
  *   (an unbound data-act logs console.error). Built in: toggle play download clear undo.
- *   Yours to bind: retry attach record send cancel-record cancel-reply, and your own.
+ *   Yours to bind: retry attach record send cancel-record cancel-reply reply, and your own.
+ *
+ * GESTURES  left only; vertical scrolling is never taken. Under reduced motion they work, with no settle.
+ *   row     row({swipe}) follows the finger; let go past a third of the row and swipe.act fires,
+ *           short of it the row springs back.
+ *   bubble  works as soon as 'reply' is bound with kit.on on the page: counts at 48px, stops at 80,
+ *           handler(event, target) reads target.dataset.msg. bubble({swipe:false}) turns one off.
+ *
+ * TEXT SIZE  set --ts on #phone, 1 to 1.5 (message text 16 to 24):
+ *           document.getElementById('phone').style.setProperty('--ts', 1.5)
+ *           Headers and tab labels stop growing earlier (1.2 to 1.25) so a title is never split.
+ *           In your own CSS: min-height, never height, on anything with words.
  *
  * FRAME
  *  icon(name,{fill,size=24,label})            kit.icon('call',{size:16})
@@ -31,10 +42,17 @@
  *  when(v) size(s) -> text                    kit.when('mon')  kit.size('240 КБ')   (text, not escaped)
  *
  * LISTS
- *  row({lead,title,sub,who,pre:{icon,tone,label},meta,trail,go,act,unread,muted,pinned,strong=!!lead,disabled,danger})
+ *  row({lead,leadIcon,title,sub,who,pre:{icon,tone,label},meta,trail,go,act,unread,muted,pinned,strong=!!lead,disabled,danger,swipe})
  *                                             kit.row({lead:kit.avatar(p),title:p.name,sub:'…',meta:'12:41',trail:kit.badge(2),go:'conversations/chat',unread:true})
+ *                                             lead + sub + meta is a chat row: picture 52 whatever size was asked, preview 16.
  *                                             tone: loss|mountain|ink-2|saffron|accent. A button in trail is kept outside the link.
  *                                             settings value: kit.row({title:'…',meta:'Русский',go:'…'})   (meta is 14 there, 12 on a chat row)
+ *                                             leadIcon: a bare icon name, first level of settings only; ignored if lead is given.
+ *                                             kit.row({leadIcon:'notifications',title:'…',go:'you/notifications'})
+ *                                             swipe:{icon,label,act,id,open}: one action behind the row. open:true draws it revealed
+ *                                             (a tap on the row then closes it). handler(event, target): target.dataset.id is swipe.id,
+ *                                             target.closest('.swipe') is what to remove.
+ *                                             kit.row({…,swipe:{icon:'archive',label:'…',act:'archive',id:'ocha'}})
  *  section({title,foot,children})             kit.section({title:'…',children:[row,row]})   (foot is HTML)
  *  switchRow({name,title,sub,on,set,disabled})   kit.switchRow({name:'wifi',title:'…',on:true})
  *  radioRow({name,value,title,sub,on,set})       kit.radioRow({name:'theme',value:'day',title:'…',on:c.theme==='day',set:'theme=day'})
@@ -51,17 +69,22 @@
  *                                             kit.button({label:'…',kind:'filled',act:'next'})   busy: pass the busy label
  *
  * MESSAGES
- *  bubble({id,mine,chain:'only'|'first'|'mid'|'last',author,picture,reply:{author,text,icon,go},photo,voice,file,text,time,state,edited,offline})
+ *  bubble({id,mine,chain:'only'|'first'|'mid'|'last',author,picture,reply:{author,text,icon,go},photo,voice,file,text,time,state,edited,offline,swipe})
  *                                             kit.bubble({mine:true,text:'…',time:'13:05',state:'read'})
  *                                             groups: pass author + picture (entity) on every message; chain decides what shows.
- *                                             state sending|sent|delivered|read|failed; failed adds act 'retry' (data-msg=id).
+ *                                             state sending|sent (one tick)|read (two)|failed; failed adds act 'retry' (data-msg=id).
+ *  chains(messages) -> ['only'|'first'|'mid'|'last']   one group = same `from`, each within 5 minutes of the one before ('HH:MM').
+ *                                             Pass the whole thread, markers included; inside a group 2px, between groups 10px.
+ *                                             const ch = kit.chains(list);  list.map((m,i) => kit.bubble({…,chain:ch[i]}))
  *  stamp({time,state,edited,offline})
  *  quote({author,text,icon,go,mine})
  *  photo({size,w,h,alt,state:'away'|'loading'|'here'|'failed',art:'non'|'map',time,id,go,act})   downloads by itself
+ *                                             with art, a photo not yet here shows its own softened preview under the size
  *  voice({seconds,size,state:'away'|'loading'|'here'|'playing',played,progress,time,mine,id})    plays by itself
  *  file({name,size,state:'away'|'loading'|'here',time,mine,id,go,act})
  *  dayLine('today'|'yesterday'|text)  unreadLine(text?)  systemLine(text)
  *  composer({value,reply:{author,text},state:'idle'|'recording'|'closed',seconds,note})
+ *                                             paperclip: inside the field on Android, left of it on iOS
  *
  * OVER THE PAGE   (screen kind:'sheet'|'dialog' with over:'dept/screen'; render returns the call)
  *  sheet({title,children,actions,close:true})    kit.sheet({title:'…',children:rows,actions:kit.button({label:'…'})})
@@ -139,6 +162,7 @@
     'kit.unheard': w('Не прослушано', 'Гӯш карда нашуд', 'Not played'),
     'kit.pinned': w('Закреплено', 'Часпондашуда', 'Pinned'),
     'kit.muted': w('Без звука', 'Бе садо', 'Muted'),
+    'kit.reply': w('Ответить', 'Ҷавоб додан', 'Reply'),
   });
 
   /* ---- small helpers ---------------------------------------------------- */
@@ -217,7 +241,7 @@
 
   K.avatar = (entity, { size = 48 } = {}) => {
     const e = entity ?? {};
-    const box = `style="width:${size}px;height:${size}px;font-size:${Math.round(size * 4.2) / 10}px" aria-hidden="true"`;
+    const box = `style="--av:${size}px" aria-hidden="true"`;
     const half = Math.round(size / 2);
     if (e.kind === 'saved') return `<span class="av saved" ${box}>${K.icon('bookmark', { fill: true, size: half })}</span>`;
     const name = String(e.name ?? '').trim();
@@ -252,7 +276,7 @@
   /* ---- lists ------------------------------------------------------------ */
   const PRE_LABEL = { error: 'kit.not_sent', mic: 'kit.voice', photo: 'kit.photo', description: 'kit.file', check: 'kit.tick.sent', done_all: 'kit.tick.read', schedule: 'kit.tick.sending' };
 
-  K.row = ({ lead = '', title = '', sub, who, pre, meta, trail = '', go, act, unread, muted, pinned, strong, disabled, danger } = {}) => {
+  K.row = ({ lead = '', leadIcon, title = '', sub, who, pre, meta, trail = '', go, act, unread, muted, pinned, strong, disabled, danger, swipe } = {}) => {
     const bold = strong ?? !!lead;
     const link = !!go && !disabled;
     const oneLine = link && bold;
@@ -262,18 +286,20 @@
     const preLabel = pre && (pre.label ?? (PRE_LABEL[pre.icon] ? t(PRE_LABEL[pre.icon]) : undefined));
     const ends = (pinned ? K.icon('keep', { fill: true, size: 16, label: t('kit.pinned') }).replace('class="icon"', 'class="icon pin"') : '') + (interactive && (go || act) ? '' : trail);
     const trailBox = ends ? `<span class="row-trail">${ends}</span>` : '';
-    const text = `<span class="row-text"><span class="row-top"><span class="row-name"><span class="${cls('row-title', bold ? 't-row' : 't-body', oneLine && 'one')}">${esc(title)}</span>${muted ? K.icon('notifications_off', { size: 16, label: t('kit.muted') }) : ''}</span>${has(meta) ? `<span class="row-meta ${lead && hasSub ? 't-num' : 't-sub'}">${esc(meta)}</span>` : ''}${hasSub ? '' : trailBox}</span>${hasSub ? `<span class="row-bottom"><span class="row-pre">${pre ? K.icon(pre.icon, { size: 16, fill: pre.icon === 'error', label: preLabel }).replace('class="icon"', `class="icon ${esc(pre.tone ?? 'ink-2')}"`) : ''}<span class="${cls('row-sub t-sub', oneLine && 'one')}">${has(who) ? `<span class="who">${esc(who)}: </span>` : ''}${esc(sub ?? '')}</span></span>${trailBox}</span>` : ''}</span>`;
+    const text = `<span class="row-text"><span class="row-top"><span class="row-name"><span class="${cls('row-title', bold ? 't-row' : 't-body', oneLine && 'one')}">${esc(title)}</span>${muted ? K.icon('notifications_off', { size: 16, label: t('kit.muted') }) : ''}</span>${has(meta) ? `<span class="row-meta ${lead && hasSub ? 't-num' : 't-sub'}">${esc(meta)}</span>` : ''}${hasSub ? '' : trailBox}</span>${hasSub ? `<span class="row-bottom"><span class="row-pre">${pre ? K.icon(pre.icon, { size: 16, fill: pre.icon === 'error', label: preLabel }).replace('class="icon"', `class="icon ${esc(pre.tone ?? 'ink-2')}"`) : ''}<span class="${cls('row-sub', chat ? 't-body' : 't-sub', oneLine && 'one')}">${has(who) ? `<span class="who">${esc(who)}: </span>` : ''}${esc(sub ?? '')}</span></span>${trailBox}</span>` : ''}</span>`;
     const chevron = ios() && !bold && link && !trail && !danger ? K.icon('chevron_right', { size: 20 }).replace('class="icon"', 'class="icon row-chevron"') : '';
-    const inner = `${lead ? `<span class="row-lead">${lead}</span>` : ''}${text}${chevron}`;
-    const classes = cls('row', lead && 'has-lead', hasSub ? 'has-sub' : 'one-line', chat && 'chat', unread && 'unread', danger && 'danger');
+    const bare = !lead && leadIcon ? `<span class="row-icon">${K.icon(leadIcon)}</span>` : '';
+    const inner = `${lead ? `<span class="row-lead">${lead}</span>` : bare}${text}${chevron}`;
+    const classes = cls('row', lead && 'has-lead', bare && 'has-icon', hasSub ? 'has-sub' : 'one-line', chat && 'chat', unread && 'unread', danger && 'danger');
+    const behind = (row) => (!swipe ? row : `<div class="${cls('swipe', swipe.open && 'open')}"><button type="button" class="swipe-action" data-act="${esc(swipe.act ?? 'swipe')}"${has(swipe.id) ? ` data-id="${esc(swipe.id)}"` : ''}>${K.icon(swipe.icon ?? 'archive')}<span class="t-tab">${esc(swipe.label ?? '')}</span></button>${row}</div>`);
     const off = disabled ? ' aria-disabled="true"' : '';
     if (interactive && (go || act) && !disabled) {
       const main = go ? `<a class="row-main" href="#${esc(go)}" data-go="${esc(go)}">${inner}</a>` : `<button type="button" class="row-main" data-act="${esc(act)}">${inner}</button>`;
-      return `<div class="${classes} split">${main}${trail}</div>`;
+      return behind(`<div class="${classes} split">${main}${trail}</div>`);
     }
-    if (link) return `<a class="${classes}" href="#${esc(go)}" data-go="${esc(go)}">${inner}</a>`;
-    if (act && !disabled) return `<button type="button" class="${classes}" data-act="${esc(act)}">${inner}</button>`;
-    return `<div class="${classes}"${off}>${inner}</div>`;
+    if (link) return behind(`<a class="${classes}" href="#${esc(go)}" data-go="${esc(go)}">${inner}</a>`);
+    if (act && !disabled) return behind(`<button type="button" class="${classes}" data-act="${esc(act)}">${inner}</button>`);
+    return behind(`<div class="${classes}"${off}>${inner}</div>`);
   };
 
   K.section = ({ title, foot, children = '' } = {}) =>
@@ -346,7 +372,7 @@
   };
 
   /* ---- messages --------------------------------------------------------- */
-  const TICKS = { sending: ['schedule', 'kit.tick.sending'], sent: ['check', 'kit.tick.sent'], delivered: ['check', 'kit.tick.sent'], read: ['done_all', 'kit.tick.read'], failed: ['error', 'kit.not_sent'] };
+  const TICKS = { sending: ['schedule', 'kit.tick.sending'], sent: ['check', 'kit.tick.sent'], read: ['done_all', 'kit.tick.read'], failed: ['error', 'kit.not_sent'] };
   const stampBody = ({ time, state, edited }, spoken) => {
     const tick = TICKS[state];
     return `${edited ? `${esc(t('kit.edited'))} ` : ''}${esc(time ?? '')}${tick ? K.icon(tick[0], { size: 16, fill: state === 'failed', label: spoken ? t(tick[1]) : undefined }) : ''}`;
@@ -383,7 +409,12 @@
     const ratio = Math.min(16 / 9, Math.max(3 / 4, o.w / o.h));
     const frame = `class="photo ${o.state}" style="aspect-ratio:${ratio.toFixed(4)}" ${pack('photo', o)}`;
     const big = K.size(o.size);
-    const tile = (icon, words, label, extra = '') => `<button type="button" ${frame} data-act="download" aria-label="${esc(label)}"${extra}>${K.icon(icon, { size: 22, fill: icon === 'error' })}<span class="photo-size t-row">${esc(words)}</span></button>`;
+    const art = ART[o.art];
+    // Not here yet: its own tiny preview, softened, with the words on a chip. No preview, plain tile.
+    const tile = (icon, words, label, extra = '') => {
+      const inside = `${K.icon(icon, { size: 22, fill: icon === 'error' })}<span class="photo-size t-row">${esc(words)}</span>`;
+      return `<button type="button" ${art ? frame.replace('class="photo ', 'class="photo preview ') : frame} data-act="download" aria-label="${esc(label)}"${extra}>${art ? `${art()}<span class="chip get">${inside}</span>` : inside}</button>`;
+    };
     if (o.state === 'away') return tile('arrow_downward', big, t('kit.download', { size: big }));
     if (o.state === 'failed') return tile('error', t('kit.not_downloaded'), `${t('kit.not_downloaded')}. ${t('kit.retry')}`);
     if (o.state === 'loading') {
@@ -391,7 +422,6 @@
       const words = K.size(`${Math.round(Number(num.replace(',', '.')) / 2) || 0} / ${num} ${unit ?? ''}`.trim());
       return tile('close', words, `${t('kit.cancel')}. ${words}`, ' aria-busy="true"');
     }
-    const art = ART[o.art];
     const tag = o.go || o.act ? 'button' : 'div';
     const role = tag === 'button' ? `type="button"${nav({ go: o.go, act: o.act })} aria-label="${esc(alt)}"` : `role="img" aria-label="${esc(alt)}"`;
     return `<${tag} ${frame} ${role}>${art ? `${art()}<span class="chip sample t-num">${esc(t('kit.sample'))}</span>` : `${K.icon('photo')}<span class="photo-alt t-sub">${esc(alt)}</span>`}${o.time ? `<span class="chip time t-num">${K.stamp({ time: o.time, state: o.tick, edited: o.edited })}</span>` : ''}</${tag}>`;
@@ -427,7 +457,7 @@
     return `<div class="file" ${pack('file', o)}>${ctl}<span class="file-body"><span class="file-name t-body" title="${esc(o.name)}">${esc(midCut(o.name))}</span>${facts || o.time ? `<span class="meta t-num"><span>${esc(facts)}</span>${tail(o)}</span>` : ''}</span></div>`;
   };
 
-  K.bubble = ({ id, mine = false, chain = 'only', author, picture, reply, photo, voice, file, text, time, state, edited, offline } = {}) => {
+  K.bubble = ({ id, mine = false, chain = 'only', author, picture, reply, photo, voice, file, text, time, state, edited, offline, swipe } = {}) => {
     const first = chain === 'only' || chain === 'first';
     const last = chain === 'only' || chain === 'last';
     const column = !mine && !!(picture || author);
@@ -450,7 +480,17 @@
     const bubble = `<div class="${cls('bubble', mine ? 'mine' : 'theirs', photo && 'media', !photo && (voice || file) && 'audio')}">${!mine && first && name ? `<span class="author t-label">${esc(name)}</span>` : ''}${reply ? K.quote({ ...reply, mine }) : ''}${media}${body}</div>`;
     const retry = mine && state === 'failed'
       ? `<button type="button" class="retry t-sub" data-act="retry" data-msg="${esc(id ?? '')}"><span class="loss-ink">${esc(t('kit.not_sent'))}.</span><b>${esc(t('kit.retry'))}</b></button>` : '';
-    return `<div class="msg ${mine ? 'mine' : 'theirs'} ${chain}" data-msg="${esc(id ?? '')}">${column ? `<span class="msg-pic">${pic}</span>` : ''}<div class="msg-col">${bubble}${retry}</div></div>`;
+    return `<div class="msg ${mine ? 'mine' : 'theirs'} ${chain}" data-msg="${esc(id ?? '')}"${swipe === false ? ' data-still' : ''}>${column ? `<span class="msg-pic">${pic}</span>` : ''}<div class="msg-col">${bubble}${retry}</div></div>`;
+  };
+
+  const minutes = (v) => { const [h, m] = String(v ?? '').split(':').map(Number); return h * 60 + m; };
+  K.chains = (list = []) => {
+    const joined = (a, b) => !!a?.from && a.from === b?.from && Math.abs(minutes(b.time) - minutes(a.time)) <= 5;
+    return list.map((m, i) => {
+      const up = joined(list[i - 1], m);
+      const down = joined(m, list[i + 1]);
+      return up ? (down ? 'mid' : 'last') : down ? 'first' : 'only';
+    });
   };
 
   const cap = (s) => s.charAt(0).toLocaleUpperCase() + s.slice(1);
@@ -466,7 +506,10 @@
     }
     const full = String(value).trim() !== '';
     const above = reply ? `<div class="composer-reply">${K.quote(reply)}${K.iconButton({ icon: 'close', label: t('kit.close'), act: 'cancel-reply', tone: 'mountain' })}</div>` : '';
-    return `<div class="composer">${above}<div class="composer-row">${K.iconButton({ icon: 'attach_file', label: t('kit.attach'), act: 'attach', tone: 'ink-2' })}<div class="field-box"><textarea class="t-body" rows="1" placeholder="${esc(t('kit.message'))}" aria-label="${esc(t('kit.message'))}">${esc(value)}</textarea></div><button type="button" class="ib ink-2" data-act="record" aria-label="${esc(t('kit.record'))}"${full ? ' hidden' : ''}>${K.icon('mic')}</button>${send(!full)}</div></div>`;
+    const clip = K.iconButton({ icon: 'attach_file', label: t('kit.attach'), act: 'attach', tone: 'ink-2' });
+    const area = `<textarea class="t-body" rows="1" placeholder="${esc(t('kit.message'))}" aria-label="${esc(t('kit.message'))}">${esc(value)}</textarea>`;
+    const middle = ios() ? `${clip}<div class="field-box">${area}</div>` : `<div class="field-box">${area}${clip}</div>`;
+    return `<div class="composer">${above}<div class="composer-row">${middle}<button type="button" class="ib ink-2" data-act="record" aria-label="${esc(t('kit.record'))}"${full ? ' hidden' : ''}>${K.icon('mic')}</button>${send(!full)}</div></div>`;
   };
 
   /* ---- over the page ---------------------------------------------------- */
@@ -581,7 +624,9 @@
   };
 
   /* ---- behaviour -------------------------------------------------------- */
+  const bound = new WeakMap(); // element -> names given to kit.on there
   K.on = (scope, handlers = {}) => {
+    if (scope) bound.set(scope, new Set([...(bound.get(scope) ?? []), ...Object.keys(handlers)]));
     scope?.addEventListener('click', (e) => {
       const hit = e.target.closest('[data-act]');
       if (!hit || !scope.contains(hit) || !Object.hasOwn(handlers, hit.dataset.act)) return;
@@ -685,9 +730,10 @@
     document.dispatchEvent(new CustomEvent('sakina:pref', { detail: { name, value: S.prefs[name] } }));
   });
 
+  // CSS holds the one-line and five-line heights, both following --ts.
   const grow = (area) => {
-    area.style.height = '44px';
-    area.style.height = `${Math.min(132, Math.max(44, area.scrollHeight))}px`;
+    area.style.height = '';
+    area.style.height = `${area.scrollHeight}px`;
   };
   document.addEventListener('input', (e) => {
     const input = e.target;
@@ -726,6 +772,87 @@
     if (document.fonts.status !== 'loaded') document.fonts.ready.then(settle);
     placeSnack();
   });
+
+  /* ---- gestures: a row or a message dragged left ------------------------- */
+  const SLOP = 8; // px before a finger counts as dragging
+  const REPLY_AT = 48;
+  const REPLY_MAX = 80;
+  let drag = null;
+  let swallow = false; // the click that ends a drag is not a tap
+  const handles = (node, act) => { for (let n = node; n; n = n.parentElement) if (bound.get(n)?.has(act)) return true; return false; };
+  const later = (fn) => setTimeout(fn, reduced() ? 0 : 200);
+
+  const release = (fire) => {
+    const d = drag;
+    drag = null;
+    if (!d?.live) return;
+    swallow = true;
+    setTimeout(() => { swallow = false; });
+    d.node.classList.add('settling');
+    d.node.style.transform = '';
+    d.box.classList.remove('open');
+    const action = d.row ? d.box.querySelector(':scope > .swipe-action') : d.cue;
+    if (fire && d.armed) action.click();
+    later(() => {
+      if (drag?.node === d.node) return;
+      d.node.classList.remove('settling');
+      d.box.classList.remove('moving');
+      d.cue?.remove();
+    });
+  };
+
+  document.addEventListener('pointerdown', (e) => {
+    swallow = false;
+    if (!e.isPrimary || e.button !== 0 || !phone()?.contains(e.target) || e.target.closest('input, textarea')) return;
+    const row = e.target.closest('.swipe > .row');
+    const node = row ?? e.target.closest('.msg:not([data-still])');
+    if (!node || (!row && !handles(node, 'reply'))) return;
+    const box = row ? row.parentElement : node;
+    const from = row && box.classList.contains('open') ? -box.querySelector(':scope > .swipe-action').offsetWidth : 0;
+    drag = { node, box, row: !!row, from, x: e.clientX, y: e.clientY, id: e.pointerId, live: false, armed: false };
+  });
+
+  document.addEventListener('pointermove', (e) => {
+    const d = drag;
+    if (!d || e.pointerId !== d.id) return;
+    const dx = e.clientX - d.x;
+    const dy = e.clientY - d.y;
+    if (!d.live) {
+      // Up or down is the page scrolling; right is not ours unless an open row is closing.
+      if ((Math.abs(dy) > SLOP && Math.abs(dy) >= Math.abs(dx)) || (dx > SLOP && !d.from) || !e.buttons) { drag = null; return; }
+      if (Math.abs(dx) < SLOP || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+      d.live = true;
+      d.node.setPointerCapture?.(d.id);
+      d.node.classList.remove('settling');
+      d.box.classList.add('moving');
+      if (!d.row) {
+        d.node.querySelector(':scope > .reply-cue')?.remove();
+        d.cue = el(`<button type="button" class="reply-cue" tabindex="-1" data-act="reply" aria-label="${esc(t('kit.reply'))}">${K.icon('reply', { size: 20 })}</button>`);
+        d.cue.dataset.msg = d.node.dataset.msg ?? '';
+        d.node.append(d.cue);
+      }
+    }
+    const x = Math.max(d.row ? -d.node.offsetWidth : -REPLY_MAX, Math.min(0, d.from + dx));
+    d.node.style.transform = `translateX(${x}px)`;
+    const armed = d.row ? -x > d.node.offsetWidth / 3 : -x >= REPLY_AT;
+    if (armed && !d.armed && navigator.userActivation?.hasBeenActive) navigator.vibrate?.(10);
+    d.armed = armed;
+    d.cue?.classList.toggle('armed', armed);
+  });
+
+  document.addEventListener('pointerup', (e) => { if (e.pointerId === drag?.id) release(true); });
+  document.addEventListener('pointercancel', (e) => { if (e.pointerId === drag?.id) release(false); });
+  // A mouse would otherwise pick the link up and carry it off.
+  document.addEventListener('dragstart', (e) => { if (e.target.closest?.('.swipe, .msg')) e.preventDefault(); });
+  document.addEventListener('click', (e) => {
+    if (!e.isTrusted) return;
+    const open = !swallow && e.target.closest?.('.swipe.open > .row');
+    if (!swallow && !open) return;
+    swallow = false;
+    e.preventDefault();
+    e.stopPropagation();
+    open?.parentElement.classList.remove('open');
+  }, true);
 
   // iOS Safari only applies :active when a touch listener exists.
   document.addEventListener('touchstart', () => {}, { passive: true });

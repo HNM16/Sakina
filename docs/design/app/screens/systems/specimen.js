@@ -54,6 +54,10 @@
     'sys.empty_body': w('Начните с тех, кому пишете чаще всего: найдите их по имени пользователя.', 'Аз наздикон оғоз кунед: онҳоро бо номи корбарӣ ёбед.', 'Start with the people you write to most: find them by username.'),
     'sys.find_people': w('Найти людей', 'Ёфтани одамон', 'Find people'),
     'sys.updating': w('Обновляем список чатов', 'Рӯйхати сӯҳбатҳо нав мешавад', 'Updating the chat list'),
+    'sys.archive': w('В архив', 'Бойгонӣ', 'Archive'),
+    'sys.archived': w('Чат в архиве', 'Сӯҳбат дар бойгонӣ аст', 'Chat archived'),
+    'sys.privacy': w('Конфиденциальность', 'Махфият', 'Privacy'),
+    'sys.devices': w('Устройства', 'Дастгоҳҳо', 'Devices'),
   });
 
   const panel = (name, children, opts = {}) => S.kit.page({
@@ -114,7 +118,7 @@
   };
 
   /* ---- rows ------------------------------------------------------------- */
-  const chatRow = (c, chat, go = 'systems/chat') => {
+  const chatRow = (c, chat, { go = 'systems/chat', open } = {}) => {
     const k = c.kit;
     const e = c.world.get(chat.id);
     const last = chat.last;
@@ -130,14 +134,24 @@
       lead: k.avatar(e), title: e.kind === 'saved' ? c.t('kit.saved') : e.name, sub, who, pre,
       meta: k.when(chat.time), trail: k.badge(chat.unread, { muted: chat.muted }),
       unread: chat.unread > 0, muted: chat.muted, pinned: chat.pinned, go,
+      swipe: { icon: 'archive', label: c.t('sys.archive'), act: 'archive', id: chat.id, open },
     });
+  };
+  // Archiving is done and reversible: the row goes, the snack can bring it back.
+  const archive = (c) => (e, b) => {
+    const box = b.closest('.swipe');
+    const next = box.nextSibling;
+    const list = box.parentElement;
+    box.classList.remove('open', 'moving');
+    box.remove();
+    c.kit.snack({ text: c.t('sys.archived'), undo: () => list.insertBefore(box, next) });
   };
   const byId = (c, id) => c.world.chats.find((x) => x.id === id);
   const rows = (c) => {
     const k = c.kit, madina = c.world.people.madina;
     const mark = (html, cls) => html.replace('class="row ', `class="row ${cls} `);
-    return panel('rows: pinned failed, unread, muted, voice, read, pressed, focused, person', [
-      chatRow(c, byId(c, 'oila')), chatRow(c, byId(c, 'ocha')), chatRow(c, byId(c, 'mahalla')), chatRow(c, byId(c, 'zarina')),
+    return panel('rows: pinned failed, unread, muted, voice, swiped, read, pressed, focused, person', [
+      chatRow(c, byId(c, 'oila')), chatRow(c, byId(c, 'ocha')), chatRow(c, byId(c, 'mahalla')), chatRow(c, byId(c, 'zarina'), { open: true }),
       chatRow(c, byId(c, 'umed')), mark(chatRow(c, byId(c, 'brigada')), 'is-pressed'), mark(chatRow(c, byId(c, 'sinf')), 'is-focus'),
       k.row({ lead: k.avatar(madina), title: madina.name, sub: [k.seen(madina), k.clock(madina)].filter(Boolean).join(', '), go: 'systems/chat' }),
     ]);
@@ -159,6 +173,21 @@
         k.switchRow({ name: 'spec-mobile', title: t('sys.long_title') }),
         k.row({ title: t('sys.passcode'), sub: t('sys.passcode_why'), disabled: true }),
         k.row({ title: t('sys.logout'), danger: true, go: 'systems/dialog' }),
+      ] }),
+    ]);
+  };
+
+  const firstLevel = (c) => {
+    const k = c.kit, t = c.t;
+    return panel('first level of settings: leadIcon', [
+      k.section({ children: [
+        k.row({ leadIcon: 'notifications', title: t('sys.notifications'), go: 'systems/sheet' }),
+        k.row({ leadIcon: 'shield', title: t('sys.privacy'), go: 'systems/sheet' }),
+        k.row({ leadIcon: 'data_usage', title: t('sys.data'), go: 'systems/sheet' }),
+        k.row({ leadIcon: 'devices', title: t('sys.devices'), meta: '3', go: 'systems/sheet' }),
+        k.row({ leadIcon: 'language', title: t('sys.language'), meta: t('sys.language_value'), go: 'systems/sheet' }),
+        k.row({ leadIcon: 'lock', title: t('sys.passcode'), sub: t('sys.passcode_why'), disabled: true }),
+        k.row({ leadIcon: 'logout', title: t('sys.logout'), danger: true, go: 'systems/dialog' }),
       ] }),
     ]);
   };
@@ -198,26 +227,32 @@
   /* ---- messages --------------------------------------------------------- */
   const bubbles = (c) => {
     const k = c.kit, p = c.world.people;
-    const z = { author: p.zarina.name, picture: p.zarina };
-    return chatPanel('bubbles', [
-      k.bubble({ ...z, chain: 'first', text: 'Рӯзи шанбе ҳама дар хонаи бобо ҷамъ мешавем', time: '08:12' }),
-      k.bubble({ ...z, chain: 'mid', text: 'Соати 7, бо вақти мо', time: '08:12' }),
-      k.bubble({ ...z, chain: 'last', text: 'Дер накунед', time: '08:13' }),
-      k.bubble({ author: p.farrukh.name, picture: p.farrukh, reply: { author: 'Зарина', text: 'Соати 7, бо вақти мо' }, text: 'Мо видео занг мезанем', time: '08:30', edited: true }),
-      k.bubble({ mine: true, chain: 'first', text: 'Пулро бегоҳ мефиристам', time: '13:05', state: 'sending' }),
-      k.bubble({ mine: true, chain: 'mid', text: 'Фардо занг мезанам', time: '13:05', state: 'sent' }),
-      k.bubble({ mine: true, chain: 'last', text: 'То 5 аз кор мебароям, мерасам', time: '13:05', state: 'read' }),
-      k.bubble({ id: 'spec-failed', mine: true, text: 'Ба бобо гӯед, ки ман хубам', time: '13:06', state: 'failed' }),
-      k.bubble({ text: 'Ҳа', time: '13:06' }),
-      k.bubble({ text: 'Хайр писарам. Бобот пурсид, кай меоӣ. Ман гуфтам, ки то баҳор кор дорӣ, баъд меоӣ.', time: '13:06' }),
-    ]);
+    const z = { from: 'zarina', author: p.zarina.name, picture: p.zarina };
+    const me = { from: 'me', mine: true };
+    // chains() decides the groups: five minutes, one sender.
+    const thread = [
+      { ...z, text: 'Рӯзи шанбе ҳама дар хонаи бобо ҷамъ мешавем', time: '08:12' },
+      { ...z, text: 'Соати 7, бо вақти мо', time: '08:12' },
+      { ...z, text: 'Дер накунед', time: '08:13' },
+      { from: 'farrukh', author: p.farrukh.name, picture: p.farrukh, reply: { author: 'Зарина', text: 'Соати 7, бо вақти мо' }, text: 'Мо видео занг мезанем', time: '08:30', edited: true },
+      { ...me, text: 'Пулро бегоҳ мефиристам', time: '13:05', state: 'sending' },
+      { ...me, text: 'Фардо занг мезанам', time: '13:05', state: 'sent' },
+      { ...me, text: 'То 5 аз кор мебароям, мерасам', time: '13:05', state: 'read' },
+      { ...me, id: 'spec-failed', text: 'Ба бобо гӯед, ки ман хубам', time: '13:12', state: 'failed' },
+      { from: 'ocha', text: 'Ҳа', time: '13:13' },
+      { from: 'ocha', text: 'Хайр писарам. Бобот пурсид, кай меоӣ. Ман гуфтам, ки то баҳор кор дорӣ, баъд меоӣ.', time: '13:14' },
+    ];
+    const chain = k.chains(thread);
+    return chatPanel('bubbles', thread.map((m, i) => k.bubble({ ...m, chain: chain[i] })));
   };
 
   const media = (c) => {
     const k = c.kit;
-    return chatPanel('media: away, loading, here, map with caption', [
-      k.bubble({ photo: { size: '240 КБ', w: 16, h: 9, alt: 'Нони гарм аз танӯр', id: 'spec-away' } }),
-      k.bubble({ photo: { size: '240 КБ', w: 16, h: 9, alt: 'Нони гарм аз танӯр', state: 'loading', id: 'spec-loading' } }),
+    return chatPanel('photos: away, loading, failed with a preview; no preview; here; map with caption', [
+      k.bubble({ photo: { size: '240 КБ', w: 16, h: 9, art: 'non', alt: 'Нони гарм аз танӯр', id: 'spec-away' }, time: '12:40' }),
+      k.bubble({ photo: { size: '410 КБ', w: 16, h: 9, art: 'map', alt: 'Нақшаи кӯчаҳое, ки об намешавад', state: 'loading', id: 'spec-loading' } }),
+      k.bubble({ photo: { size: '240 КБ', w: 16, h: 9, art: 'non', alt: 'Нони гарм аз танӯр', state: 'failed', id: 'spec-lost' } }),
+      k.bubble({ photo: { size: '240 КБ', w: 16, h: 9, alt: 'Нони гарм аз танӯр', id: 'spec-plain' } }),
       k.bubble({ mine: true, photo: { w: 4, h: 3, alt: 'Нони гарм аз танӯр', state: 'here', art: 'non', id: 'spec-non' }, time: '12:40', state: 'read' }),
       k.bubble({ photo: { w: 16, h: 9, alt: 'Нақшаи кӯчаҳое, ки об намешавад', state: 'here', art: 'map', id: 'spec-map' }, text: 'Кӯчаҳое, ки дахл доранд', time: '11:05' }),
     ]);
@@ -267,18 +302,49 @@
     children: c.kit.empty({ title: c.t('sys.empty_title'), body: c.t('sys.empty_body'), action: { label: c.t('sys.find_people'), kind: 'filled', go: 'systems/list' } }),
   });
 
-  const PANELS = { colour, type, pictures, identity, rows, settings, controls, fields, bubbles, media, sound, lines, waiting, empty };
+  /* ---- largest text: --ts 1.5, set on the panel in mount() --------------- */
+  const largest = (c) => {
+    const k = c.kit, t = c.t;
+    return panel('largest text: rows, a settings value, switch', [
+      chatRow(c, byId(c, 'oila')), chatRow(c, byId(c, 'mahalla')), chatRow(c, byId(c, 'brigada')),
+      k.row({ leadIcon: 'language', title: t('sys.language'), meta: t('sys.language_value'), go: 'systems/sheet' }),
+      k.switchRow({ name: 'spec-large', title: t('sys.long_title') }),
+      `<div class="spec-pad spec-stack">${k.field({ label: t('sys.handle'), prefix: '@', value: 'nekruz_r' })}${k.button({ label: t('sys.continue'), kind: 'filled', act: 'noop' })}</div>`,
+    ]);
+  };
+  const largestChat = (c) => {
+    const k = c.kit, p = c.world.people;
+    return c.kit.page({
+      ground: 'chat',
+      header: k.header({ back: true, lead: k.avatar(p.ocha, { size: 40 }), title: p.ocha.name, subtitle: [k.seen(p.ocha), k.clock(p.ocha)].join(', '), actions: [{ icon: 'call', label: c.t('sys.call'), act: 'noop' }, { icon: 'more_vert', label: c.t('sys.more'), act: 'noop' }] }),
+      children: [
+        k.dayLine('today'),
+        k.bubble({ author: p.zarina.name, picture: p.zarina, reply: { author: 'Зарина', text: 'Соати 7, бо вақти мо' }, text: 'Рӯзи шанбе ҳама дар хонаи бобо ҷамъ мешавем', time: '08:12', edited: true }),
+        k.bubble({ voice: { seconds: 95, size: '190 КБ', id: 'big-v' }, time: '12:40' }),
+        k.bubble({ photo: { size: '240 КБ', w: 16, h: 9, art: 'non', id: 'big-p' }, time: '12:40' }),
+        k.bubble({ mine: true, text: 'Ҳа', time: '13:05', state: 'read' }),
+        k.bubble({ mine: true, text: 'То 5 аз кор мебароям, мерасам', time: '13:05', state: 'read' }),
+      ],
+      foot: k.composer({ value: 'Ҳа, меоям' }),
+    });
+  };
+
+  const PANELS = { colour, type, pictures, identity, rows, settings, first: firstLevel, controls, fields, bubbles, media, sound, lines, waiting, empty, largest, 'largest-chat': largestChat };
 
   S.screen('systems/specimen', {
     dept: 'systems', title: 'Specimen', states: Object.keys(PANELS),
     why: 'Every component in every state, to judge the kit from two pictures.',
     render: (c) => (PANELS[c.state] ?? colour)(c),
     mount(el, c) {
+      if (c.state.startsWith('largest')) el.style.setProperty('--ts', '1.5');
       // A panel is read from its top, not from the newest message.
       const body = el.querySelector('.body');
-      if (body) body.scrollTop = 0;
+      if (body && c.state !== 'largest-chat') body.scrollTop = 0;
+      if (body && c.state === 'largest-chat') body.scrollTop = body.scrollHeight;
       c.kit.on(el, {
         noop() {},
+        archive: archive(c),
+        reply() { c.kit.snack({ text: c.t('sys.sample_only') }); },
         retry(e, b) {
           const msg = b.closest('.msg');
           const again = (state) => {
@@ -311,13 +377,13 @@
   S.screen('systems/list', {
     dept: 'systems', title: 'Frame: chat list', tab: 'chats', render: list,
     why: 'The tab root frame: large header, rows, FAB, tab bar.',
-    mount(el, c) { c.kit.on(el, { search() { c.kit.snack({ text: c.t('sys.sample_only') }); } }); },
+    mount(el, c) { c.kit.on(el, { search() { c.kit.snack({ text: c.t('sys.sample_only') }); }, archive: archive(c) }); },
   });
 
-  const message = (c, m, i) => {
+  const message = (c, m, i, chain) => {
     if (m.day) return c.kit.dayLine(m.day);
     if (m.unread) return c.kit.unreadLine();
-    return c.kit.bubble({ ...m, id: `ocha-${i}`, mine: m.from === 'me', photo: m.photo && { art: 'non', ...m.photo } });
+    return c.kit.bubble({ ...m, chain, id: `ocha-${i}`, mine: m.from === 'me', photo: m.photo && { art: 'non', ...m.photo } });
   };
   const chat = (c) => {
     const p = c.world.people.ocha, k = c.kit;
@@ -328,7 +394,7 @@
         subtitle: [k.seen(p), k.clock(p)].filter(Boolean).join(', '),
         actions: [{ icon: 'call', label: c.t('sys.call'), act: 'call' }, { icon: 'more_vert', label: c.t('sys.more'), act: 'more' }],
       }),
-      children: c.world.messages.ocha.map((m, i) => message(c, m, i)),
+      children: ((chain) => c.world.messages.ocha.map((m, i) => message(c, m, i, chain[i])))(k.chains(c.world.messages.ocha)),
       foot: k.composer(),
     });
   };
@@ -363,6 +429,14 @@
       call() { k.snack({ text: c.t('sys.no_call') }); },
       more(e, b) { k.openMenu(b, chatMenu(c), (act) => { if (act !== 'menu') k.snack({ text: c.t('sys.sample_only') }); }); },
       attach() { k.snack({ text: c.t('sys.sample_only') }); },
+      reply(e, b) {
+        const msg = [...thread.querySelectorAll('.msg')].find((n) => n.dataset.msg === b.dataset.msg);
+        const author = msg.classList.contains('mine') ? c.world.people.me.name : c.world.people.ocha.name;
+        const words = msg.querySelector('.text')?.firstChild.textContent;
+        setComposer({ reply: { author, text: words ?? c.t('kit.message') } });
+        el.querySelector('.composer textarea').focus();
+      },
+      'cancel-reply'() { setComposer(); },
       record() {
         seconds = 0;
         setComposer({ state: 'recording' });

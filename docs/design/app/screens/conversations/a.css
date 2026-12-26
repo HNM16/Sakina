@@ -1,0 +1,41 @@
+/* Employee A: list, archive, search, forward, viewer. Colours from the kit's tokens only. */
+
+/* ---- list ---------------------------------------------------------------- */
+/* the word starts exactly where the names start: a 52px cell, like a picture */
+.conversations-archive .row.has-icon { gap: 12px; }
+.conversations-archive .row-icon { width: 52px; justify-content: center; }
+.conversations-unseen { visibility: hidden; }
+/* the time stays on the name's baseline; the tick is centred beside it */
+.conversations-when { display: inline-flex; align-items: baseline; gap: 3px; }
+.conversations-when > .icon { align-self: center; }
+.conversations-picked { background: var(--accent); color: var(--on-accent); }
+/* as tall as the large header it stands in for, so no row moves */
+#phone .conversations-pick { min-height: calc(64px + var(--inset-top)); }
+
+/* ---- search -------------------------------------------------------------- */
+.conversations-find { flex: 1; min-width: 0; padding-right: 8px; }
+.conversations-hit { color: var(--ink); font-weight: 600; }
+
+/* ---- forward ------------------------------------------------------------- */
+/* one height from the start: the search field must not slide down as rows are filtered away */
+#phone > .overlay[data-screen="conversations/forward"] { height: 88%; }
+#phone > .overlay[data-screen="conversations/forward"] > .sheet-body { flex: 1 1 0; }
+.conversations-fwd-top { display: flex; flex-direction: column; gap: 8px; padding: 0 var(--gutter) 8px; }
+.conversations-nochat { padding: 16px var(--gutter); }
+
+/* ---- viewer: black in both themes ----------------------------------------- */
+#phone > .page[data-screen="conversations/viewer"] { background: var(--viewer); color: var(--on-viewer); }
+#phone [data-screen="conversations/viewer"] :is(.ib, .hd-sub) { color: var(--on-viewer); }
+#phone [data-screen="conversations/viewer"] .ib:active::before { background: var(--chip); }
+#phone [data-screen="conversations/viewer"] :focus-visible { outline-color: var(--on-viewer); }
+#phone > .page[data-screen="conversations/viewer"] > .body { display: flex; flex-direction: column; overflow: hidden; }
+.conversations-stage { flex: 1 1 0; min-height: 0; display: flex; overflow: auto; }
+#phone .conversations-stage > .photo { flex: none; margin: auto; width: 100%; max-width: none; border-radius: 0; }
+#phone .conversations-stage.zoomed > .photo { width: 250%; }
+#phone .conversations-stage > .photo:focus-visible { outline-offset: -2px; }
+.conversations-viewer-foot { padding: 12px 8px; }
+.conversations-caption { padding: 0 8px 12px; }
+/* side by side while both words fit; one above the other when the text is large */
+.conversations-two { display: flex; flex-wrap: wrap; gap: 8px; }
+#phone .conversations-two > .btn { flex: 1 1 calc(140px * var(--ts)); width: auto; padding-inline: 8px; background: var(--snack); color: var(--on-snack); }
+#phone .conversations-two > .btn:active { background: var(--chip); color: var(--on-chip); }

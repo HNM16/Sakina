@@ -1,0 +1,32 @@
+/* both of you use these four */
+.you-pad { padding: 8px var(--gutter) 0; }
+.you-note { padding: 8px var(--gutter) 0; }
+.you-note.t-sub { color: var(--ink-2); }
+.you-foot { padding: 8px var(--gutter) 16px; }
+.you-foot > .field-error { margin: 0 0 8px; }
+
+.you-me { display: block; }
+.you-me:active { background: var(--raised); }
+.you-picrow { display: flex; align-items: center; gap: 16px; padding: 8px var(--gutter) 16px; }
+.you-picbtns { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; }
+.you-face { width: 100%; height: 100%; object-fit: cover; }
+.you-form { display: flex; flex-direction: column; gap: 16px; padding: 8px var(--gutter); }
+.you-free .field-hint { color: var(--ink); }
+.you-qr { display: flex; flex-direction: column; align-items: center; padding: 8px var(--gutter); text-align: center; }
+.you-qr > h2 { margin-top: 16px; }
+.you-qr > .t-sub { color: var(--ink-2); }
+.you-qr > p { margin-top: 16px; }
+.you-qr-wait { width: 288px; height: 288px; flex: none; background: var(--raised); }
+.you-size { display: flex; align-items: center; padding: 0 4px; }
+.you-size .t-body, .you-size .t-large { font-weight: 600; }
+#phone .you-size .ib { text-align: center; }
+#phone .you-size .ib:disabled { color: var(--ink-off); cursor: default; }
+#phone .you-size .ib:disabled:active::before { background: none; }
+.you-range { flex: 1; min-width: 0; height: 48px; margin: 0; appearance: none; background: none; }
+.you-range:focus-visible { outline-offset: -4px; border-radius: 24px; } /* drawn outside, the page cuts its top off */
+.you-range::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: var(--switch-off); }
+.you-range::-webkit-slider-thumb { appearance: none; width: 28px; height: 28px; margin-top: -12px; border-radius: 50%; background: var(--ink); }
+.you-range::-moz-range-track { height: 4px; border-radius: 2px; background: var(--switch-off); }
+.you-range::-moz-range-thumb { width: 28px; height: 28px; border: 0; border-radius: 50%; background: var(--ink); }
+.you-preview { margin-top: 8px; padding: 12px 8px; background: var(--chat); }
+.you-me + .you-pad { padding-bottom: 8px; }

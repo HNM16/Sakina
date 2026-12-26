@@ -1,0 +1,14 @@
+/* Shared by both People builders. Owned by the manager. No colour, no type size. */
+.people-find { flex: none; padding: 4px var(--gutter) 8px; }
+.banner + .people-find { padding-top: 12px; }
+.people-lead { width: 48px; display: grid; place-items: center; }
+.people-foot { display: flex; flex-direction: column; gap: 8px; padding: 8px var(--gutter) 16px; }
+.people-foot > p { color: var(--ink-2); }
+.people-pad { padding: 0 var(--gutter); }
+.people-pad.air { padding-bottom: 16px; }
+/* Two buttons side by side while both fit, one above the other when they do not. */
+.people-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(calc(136px * var(--ts)), 1fr)); gap: 8px; padding: 0 var(--gutter); }
+
+/* White plate and dark code in both themes: a camera needs it that way round. */
+#phone .people-qr { display: block; max-width: 100%; height: auto; background: var(--on-viewer); border-radius: var(--r-control); }
+#phone .people-qr > path { fill: var(--chip); }

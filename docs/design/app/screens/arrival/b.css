@@ -1,0 +1,10 @@
+.arrival-pic { display: block; overflow: hidden; } /* the kit's grid would let a tall photo set its own height */
+.arrival-pic > img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.arrival-said { padding: 4px var(--gutter) 8px; color: var(--ink-2); }
+.arrival-actions { display: flex; flex-direction: column; gap: 8px; } /* as wide as every other button on the way in */
+.arrival-back { padding-bottom: 0; } /* the count belongs to the names, not to the page */
+.arrival-back ~ .group .sk.b { display: none; } /* one bar: a name is what comes */
+/* two lines of title need the air a one-line title gets for free */
+.overlay[data-screen='arrival/notifications'] .sheet-head { align-items: flex-start; padding-top: 16px; }
+/* a row that is a button shrinks to its words unless told the width it has */
+.arrival-step > button.row { width: calc(100% + 2 * var(--gutter)); }

@@ -1,0 +1,47 @@
+/* One question, one answer: every sign-in page starts at the same height.
+   The first block is shared by A and B; from docs/design/reports/arrival-brief.md. */
+.arrival-step { padding: 8px var(--gutter) 24px; }
+.banner + .body > .arrival-step { padding-top: 24px; }
+/* like the kit's headers, a question grows less than reading text, or Tajik words split */
+.arrival-step > h1.t-large { font-size: calc(28px * min(var(--ts), 1.2)); overflow-wrap: break-word; }
+.arrival-step > p { margin-top: 8px; }
+/* no word left alone on the last line */
+.arrival-step > h1, .page[data-screen^='arrival/'] .empty > h2, .overlay[data-screen^='arrival/'] h2 { text-wrap: balance; }
+.arrival-step :is(p, .field-hint, .field-error), .page[data-screen^='arrival/'] .empty > p, .arrival-said { text-wrap: pretty; }
+.arrival-step > p:not(.ink) { color: var(--ink-2); }
+.arrival-step > .field { margin-top: 24px; }
+.arrival-step > .row { width: auto; margin-inline: calc(-1 * var(--gutter)); }
+.arrival-step > .row + .field { margin-top: 12px; }
+.arrival-step > h1 + .row { margin-top: 8px; }
+.arrival-step > p + p { margin-top: 12px; }
+.arrival-foot { padding: 8px var(--gutter) 16px; }
+
+/* the pencil and the cross end where the field ends */
+.arrival-step > .row .ib { margin-right: -12px; }
+/* the phone's own blue does not belong here */
+.arrival-step input::selection { background: color-mix(in srgb, var(--accent) 40%, transparent); }
+/* a small phone with its keyboard up: question, field and button share 300px */
+@media (max-height: 400px) {
+  .arrival-step, .banner + .body > .arrival-step { padding-top: 0; padding-bottom: 8px; }
+  .banner + .body > .arrival-step { padding-top: 12px; }
+  .page[data-screen^='arrival/'] > .hd { min-height: 48px; }
+  .arrival-step > h1.t-large { font-size: calc(20px * min(var(--ts), 1.2)); }
+  .arrival-step > .field { margin-top: 8px; }
+  .arrival-foot { padding-bottom: 8px; }
+}
+
+/* A only */
+.arrival-lang { display: flex; flex-direction: column; min-height: 100%; }
+.arrival-lang > .arrival-top { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; gap: 8px; padding: 24px var(--gutter); }
+.arrival-lang .sakina-mark { margin-left: -12px; } /* the drawing starts 10% in from its box */
+.arrival-lang h1 { color: var(--ink-2); }
+.arrival-langs { padding-bottom: 16px; }
+.arrival-langs > .row { min-height: 72px; }
+.arrival-slot { display: flex; align-items: center; min-height: 48px; margin-top: 12px; }
+.arrival-slot > p { font-variant-numeric: tabular-nums; }
+.arrival-slot > p:not(.ink) { color: var(--ink-2); }
+/* a long address wraps beside the pencil, so the pencil never drops under it */
+.arrival-code .row:not(.has-lead) .row-top { flex-wrap: nowrap; }
+.arrival-code .row-name { flex-basis: 0; }
+/* a dead code: still readable, plainly not a place to type */
+.arrival-code .field .field-box:has(input:disabled) { background: var(--bar); box-shadow: none; }

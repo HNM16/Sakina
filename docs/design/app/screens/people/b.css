@@ -1,0 +1,73 @@
+/* People, employee B: scan, call, channel, join. No colour or type size written here. */
+
+/* ---- scan: a camera is dark in both themes ------------------------------- */
+#phone .people-scan { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; padding: var(--inset-top) 0 var(--inset-bottom); background: var(--viewer); color: var(--on-viewer); }
+.people-scan-top { flex: none; display: flex; align-items: center; min-height: var(--bar-h); padding: 0 4px; }
+#phone .people-scan .ib { color: var(--on-viewer); }
+#phone .people-scan .ib:active::before { background: var(--chip); }
+#phone .people-scan :focus-visible { outline-color: var(--on-viewer); }
+.people-scan-middle { flex: 1 0 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; padding: 8px var(--gutter); text-align: center; }
+.people-scan-window { position: relative; flex: none; width: 264px; height: 264px; max-width: 100%; border-radius: var(--r-control); background: var(--pic-1); }
+.people-scan-window > .chip { position: absolute; left: 8px; bottom: 8px; padding: 2px 6px; border-radius: 6px; background: var(--chip); color: var(--on-chip); }
+.people-scan-middle > p { max-width: 280px; }
+.people-scan-foot { flex: none; padding: 8px var(--gutter) 16px; }
+.people-scan-choices { display: flex; flex-direction: column; gap: 8px; }
+
+/* ---- call ---------------------------------------------------------------- */
+[data-screen="people/call"] > .banner { padding-top: calc(8px + var(--inset-top)); }
+.people-call { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: calc(56px + var(--inset-top)) var(--gutter) 16px; text-align: center; }
+[data-screen="people/call"] > .banner + .body > .people-call { padding-top: 40px; }
+.people-call > .av { margin-bottom: 20px; }
+.people-call > h1 { max-width: 100%; overflow-wrap: break-word; }
+.people-call-line { font-variant-numeric: tabular-nums; }
+.people-call-line.waiting { animation: nafas-words var(--breath) ease-in-out infinite alternate; }
+.people-call-small { color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.people-call-quiet { margin-top: 12px; }
+/* A short phone: the picture gives way, so the words that say what is happening stay in sight. */
+@media (max-height: 639px) {
+  .people-call, [data-screen="people/call"] > .banner + .body > .people-call { padding-top: calc(16px + var(--inset-top)); }
+  .people-call > .av { --av-d: calc(112px - (var(--ts) - 1) * 96px); margin-bottom: 8px; }
+}
+@media (prefers-reduced-motion: reduce) { .people-call-line.waiting { animation: none; } }
+
+/* Big keys for cold hands. Button-shaped because they are buttons. */
+.people-keys { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+#phone .people-key { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-width: 0; min-height: 76px; padding: 10px 8px; border-radius: var(--r-control); background: var(--raised); color: var(--ink); text-align: center; }
+#phone .people-key:active { background: var(--pressed); }
+#phone .people-key.lit { background: var(--ink); color: var(--ground); }
+#phone .people-key.stop { background: var(--loss); color: var(--on-accent); }
+#phone .people-key.go { background: var(--accent); color: var(--on-accent); }
+#phone .people-key.go:active { background: var(--accent-pressed); }
+#phone .people-key.stop:active { transform: scale(.97); }
+#phone .people-key.wide { grid-column: 1 / -1; flex-direction: row; gap: 8px; min-height: 64px; }
+
+/* ---- channel ------------------------------------------------------------- */
+/* Few posts start under the header, not at the foot of the screen. */
+#phone [data-screen="people/channel"] > .body.chat > .thread { margin-top: 0; }
+.people-about { padding: 8px; }
+/* The foot is the bar's tone, which a plain button nearly matches by day. */
+#phone [data-screen="people/channel"] > .foot .btn.plain { background: var(--pressed); }
+#phone [data-screen="people/channel"] > .foot .btn.plain:active { background: var(--menu-pressed); }
+#phone[data-theme=day] [data-screen="people/channel"] > .foot .btn.plain:active { background: var(--raised); }
+
+/* ---- explore: rows as in the chat list, so the icon and the shapes follow it */
+[data-screen="people/explore"] .people-lead { width: 52px; }
+/* A channel is chosen by its name and its one sentence: large text wraps them, it does not cut them. */
+[data-screen="people/explore"] .row.chat .row-title.one { white-space: normal; }
+[data-screen="people/explore"] .row.chat .row-sub.one { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }
+#phone [data-screen="people/explore"] .sk.round { border-radius: var(--r-room); }
+
+/* ---- join ---------------------------------------------------------------- */
+.people-join { display: flex; flex-direction: column; gap: 8px; }
+.people-join-gone { padding-top: 8px; }
+.people-join-wait { padding-bottom: 24px; }
+#phone .people-join-wait .sk.round { width: 96px; height: 96px; border-radius: var(--r-room); }
+.people-join-wait .sk-row { gap: 16px; }
+/* A title on two lines («Пайванд дигар кор намекунад») needs air above it. */
+:is([data-screen="people/join"], [data-screen="people/call-late"], [data-screen="people/room-who"]) > .sheet-head { padding-top: 12px; }
+
+/* ---- calls: the phone button's own margin is the gutter, so names get the room */
+[data-screen="people/calls"] .row.split { padding-right: 4px; gap: 4px; }
+[data-screen="people/calls"] .row.chat > .row-main { padding-top: 10px; padding-bottom: 10px; }
+/* Who rang, and that it was missed, are never cut, however large the text. */
+[data-screen="people/calls"] :is(.row-title, .row-sub).one { white-space: normal; }

@@ -60,7 +60,7 @@
   --r-bubble: 18px; --r-tail: 6px; --r-control: 14px; --r-sheet: 22px; --r-room: 30%;
   --bar-h: 56px; --tabbar-h: 60px;
   --inset-top: env(safe-area-inset-top, 0px); --inset-bottom: env(safe-area-inset-bottom, 0px);
-  --ts: 1;
+  --ts: 1; /* text size, 1 to 1.5 */
   --quick: .12s; --base: .18s; --travel: .26s; --light: .32s; --breath: .9s; --turn: 1.84s;
   --settle: cubic-bezier(.215, .61, .355, 1);
 }
