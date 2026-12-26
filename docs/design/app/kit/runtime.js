@@ -77,7 +77,7 @@
 
   const root = () => document.getElementById('phone');
 
-  const page = (entry, extra = '') => {
+  const page = (entry, extra = '', awake = true) => {
     const def = screens.get(entry.id);
     const c = context(entry);
     const el = document.createElement('section');
@@ -85,7 +85,7 @@
     el.dataset.screen = entry.id;
     if (!def) { el.innerHTML = `<div class="missing-screen">${esc(entry.id)}</div>`; missing.add(`screen ${entry.id}`); return el; }
     el.innerHTML = def.render(c);
-    queueMicrotask(() => def.mount?.(el, c));
+    if (awake) queueMicrotask(() => def.mount?.(el, c));
     return el;
   };
 
@@ -95,6 +95,62 @@
   const stack = () => (state.stacks[state.tab] ??= [{ id: TAB_ROOTS[state.tab], params: {} }]);
   const top = () => stack()[stack().length - 1];
   const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /* ---- sections -------------------------------------------------------------
+   * The four sections lie side by side in the order of the tab bar, and changing
+   * section moves that strip: from Чаты to Профиль it runs through Звонки and Обзор.
+   * A tap during the run turns the strip from where it is, not from where it was going.
+   */
+  const STRIP = ['chats', 'calls', 'explore', 'profile'];
+  const RUN = { 1: 280, 2: 340, 3: 400 }; // ms, by how many sections it crosses
+  const GLIDE = 'cubic-bezier(.32, .08, .12, 1)'; // off at once, long and soft at the end
+  let shown = null; // the section on the screen, and
+  let drawn = null; // the page on it, so that each is found where it was left
+  let strip = null; // { at: Map(index -> page), to, timer }
+
+  /** Where the strip stands now, in sections: 0 is Чаты, 1.5 is halfway from Звонки to Обзор. */
+  const standing = () => {
+    const [i, el] = strip.at.entries().next().value;
+    return i - new DOMMatrixReadOnly(getComputedStyle(el).transform).m41 / el.offsetWidth;
+  };
+  const settleStrip = () => {
+    if (!strip) return;
+    clearTimeout(strip.timer);
+    for (const [i, el] of strip.at) {
+      if (i !== strip.to) el.remove();
+      else { for (const a of el.getAnimations()) a.cancel(); el.classList.remove('passing', 'leaving'); }
+    }
+    strip = null;
+  };
+
+  function slide(host, from, to, old, next) {
+    const start = strip ? standing() : from;
+    const at = strip?.at ?? new Map([[from, old]]);
+    if (strip) clearTimeout(strip.timer);
+    at.get(to)?.remove(); // it was only passing: here is the page itself
+    at.set(to, next);
+    for (let i = Math.min(Math.floor(start), to); i <= Math.max(Math.ceil(start), to); i += 1) {
+      if (at.has(i)) continue;
+      // A section on the way is drawn as it is, but nothing in it wakes up: it is only passed.
+      const left = state.stacks[STRIP[i]]?.[0];
+      const el = page({ id: TAB_ROOTS[STRIP[i]], params: { ...left?.params } }, 'passing leaving has-tabbar', false);
+      at.set(i, el);
+      host.prepend(el);
+      const body = el.querySelector(':scope > .body');
+      if (body && left?.y) body.scrollTop = left.y;
+    }
+    const time = RUN[Math.min(3, Math.max(1, Math.round(Math.abs(to - start))))];
+    for (const [i, el] of at) {
+      el.classList.toggle('leaving', i !== to);
+      el.inert = i !== to;
+      if (!el.isConnected) host.prepend(el);
+      for (const a of el.getAnimations()) a.cancel();
+      const place = (x) => `translate3d(${((i - x) * 100).toFixed(3)}%, 0, 0)`;
+      el.animate([{ transform: place(start) }, { transform: place(to) }], { duration: time, easing: GLIDE, fill: 'both' });
+    }
+    strip = { at, to, timer: setTimeout(settleStrip, time + 20) };
+    return time;
+  }
 
   // PAGE travel, as docs/MOTION.md has it: the new page crosses the full width
   // from the trailing edge in 320ms, the old one moves a third as far.
@@ -106,16 +162,30 @@
     const base = overlayDef ? parse(overlayDef.over ?? TAB_ROOTS.chats) : entry;
     const baseDef = screens.get(base.id);
     // A move made during a slide: the page already on its way out goes at once.
-    if (motion !== 'none') host.querySelectorAll(':scope > .page.leaving').forEach((n) => n.remove());
+    const turning = motion === 'section' && strip && !reduced();
+    if (!turning) {
+      settleStrip();
+      if (motion !== 'none') host.querySelectorAll(':scope > .page.leaving').forEach((n) => n.remove());
+    }
     const old = host.querySelector(':scope > .page:not(.leaving)');
     const held = motion === 'none' ? keyOf(document.activeElement) : null;
+    const listOf = (el) => el?.querySelector(':scope > .body:not(.chat)'); // a chat keeps its own place
+    if (drawn && old?.dataset.screen === drawn.id) drawn.y = listOf(old)?.scrollTop ?? 0;
     const next = page(base);
+    if (motion !== 'none' && base.y) queueMicrotask(() => { const body = listOf(next); if (body && !body.scrollTop) body.scrollTop = base.y; });
+    drawn = base;
     host.dataset.tabbar = baseDef?.tab ? 'on' : 'off';
     host.querySelectorAll(':scope > .scrim, :scope > .overlay').forEach((n) => n.remove());
 
+    const place = (tab) => STRIP.indexOf(tab);
+    const between = motion === 'section' && old && !past.still && !reduced() && place(shown) >= 0 && place(state.tab) >= 0 && shown !== state.tab;
     // `still`: the phone has already slid the page itself (a swipe from the edge).
-    if (motion !== 'none' && !past.still) hold();
-    if (motion === 'none' || past.still || reduced() || !old) {
+    if (between) hold(slide(host, place(shown), place(state.tab), old, next));
+    else if (motion !== 'none' && !past.still) hold();
+    if (motion === 'section' && !between) motion = place(state.tab) >= 0 ? 'push' : 'pop'; // in through sign-in, and out again
+    shown = state.tab;
+    if (between) { /* the strip moves them */ }
+    else if (motion === 'none' || past.still || reduced() || !old) {
       host.querySelectorAll(':scope > .page').forEach((n) => n.remove());
       host.prepend(next);
     } else {
@@ -135,10 +205,10 @@
 
   /** A page that has just arrived takes no touches, or the second tap of a double tap presses something on it. */
   let holding = 0;
-  const hold = () => {
+  const hold = (time = 330) => {
     root().dataset.moving = '1';
     clearTimeout(holding);
-    holding = setTimeout(() => { delete root().dataset.moving; }, 330);
+    holding = setTimeout(() => { delete root().dataset.moving; }, time);
   };
 
   let returnTo = null;
@@ -240,8 +310,19 @@
   }
 
   function selectTab(name) {
+    // The section you are already at the top of: back to the start of its list, as every phone does.
+    const here = root().querySelector(':scope > .page:not(.leaving)');
+    if (state.tab === name && !state.solo && !state.overlay && here?.dataset.screen === TAB_ROOTS[name] && stack().length === 1) {
+      here.querySelector(':scope > .body')?.scrollTo({ top: 0, behavior: reduced() ? 'auto' : 'smooth' });
+      return;
+    }
+    if (state.tab === name) {
+      const already = here?.dataset.screen === TAB_ROOTS[name];
+      state.solo = null; state.overlay = null; state.stacks[name] = undefined;
+      paint(already ? 'none' : 'pop');
+      return;
+    }
     state.solo = null; state.overlay = null;
-    if (state.tab === name) state.stacks[name] = undefined;
     state.tab = name;
     paint('section');
   }
