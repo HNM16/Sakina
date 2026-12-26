@@ -1,0 +1,68 @@
+/* Colour lives here and nowhere else. See docs/design/reports/systems-brief.md, section 1. */
+#phone[data-theme=night] {
+  color-scheme: dark;
+  --ground: #0A1220; --bar: #111B2C; --raised: #18243A;
+  --pressed: #22314B; --chat: #0A1220; --paper: #111B2C;
+  --menu: #22314B; --menu-pressed: #2E405F; --ink: #E7EDF7;
+  --ink-2: #8496B3; --ink-off: #6F82A1; --mountain: #8496B3;
+  --accent: #32BBC8; --on-accent: #0A1220; --accent-pressed: #68CFD9;
+  --accent-ink: #32BBC8; --saffron: #E3AC55; --loss: #D25A54;
+  --loss-ink: #EC8A83; --mine: #0E4E64; --mine-ink-2: #B3D3DC;
+  --mine-in: #1A5A72; --mine-track: #528499; --theirs: #18243A;
+  --theirs-ink-2: #8FA0BC; --theirs-in: #22314B; --theirs-track: #5E7192;
+  --field: #18243A; --field-bar: #18243A; --badge-quiet: #2B3C59;
+  --on-badge-quiet: #C6D1E2; --switch-off: #5E7192; --snack: #22314B;
+  --on-snack: #E7EDF7; --snack-action: #5CCBD6;
+  --glaze-cobalt: #2151A1; --glaze-cobalt-ink: #EDF6FF;
+  --glaze-firuza: #1B687C; --glaze-firuza-ink: #E7F9FF;
+  --glaze-ochre: #DBA84A; --glaze-ochre-ink: #251800;
+  --glaze-pomegranate: #942F41; --glaze-pomegranate-ink: #FFF0F1;
+  --glaze-pistachio: #C4D29B; --glaze-pistachio-ink: #181D04;
+  --glaze-clay: #BF7A5F; --glaze-clay-ink: #2C1309;
+  --scrim: rgba(3, 7, 14, .66);
+  --shadow-menu: 0 6px 20px rgba(0, 0, 0, .55);
+  --shadow-sheet: 0 -4px 24px rgba(0, 0, 0, .45);
+}
+#phone[data-theme=day] {
+  color-scheme: light;
+  --ground: #F4F7FB; --bar: #E7EDF5; --raised: #DEE6F0;
+  --pressed: #C9D5E3; --chat: #D8E2ED; --paper: #FFFFFF;
+  --menu: #FFFFFF; --menu-pressed: #E7EDF5; --ink: #0C1524;
+  --ink-2: #3E4E67; --ink-off: #66778F; --mountain: #5A6C88;
+  --accent: #127D87; --on-accent: #FFFFFF; --accent-pressed: #0B626B;
+  --accent-ink: #0B626B; --saffron: #B07A1E; --loss: #B23B36;
+  --loss-ink: #A02F2B; --mine: #9DD6E0; --mine-ink-2: #23454E;
+  --mine-in: #86C7D3; --mine-track: #4F8D9B; --theirs: #FFFFFF;
+  --theirs-ink-2: #3E4E67; --theirs-in: #E7EDF5; --theirs-track: #6B7D99;
+  --field: #DEE6F0; --field-bar: #FFFFFF; --badge-quiet: #C3D0DF;
+  --on-badge-quiet: #2F3E56; --switch-off: #6B7D99; --snack: #18243A;
+  --on-snack: #E7EDF7; --snack-action: #5CCBD6;
+  --glaze-cobalt: #2151A1; --glaze-cobalt-ink: #EDF6FF;
+  --glaze-firuza: #8ACED9; --glaze-firuza-ink: #002025;
+  --glaze-ochre: #DEA63D; --glaze-ochre-ink: #251800;
+  --glaze-pomegranate: #942F41; --glaze-pomegranate-ink: #FFF0F1;
+  --glaze-pistachio: #CADE9C; --glaze-pistachio-ink: #171E04;
+  --glaze-clay: #BF7A5F; --glaze-clay-ink: #2C1309;
+  --scrim: rgba(12, 21, 36, .46);
+  --shadow-menu: 0 6px 20px rgba(12, 21, 36, .22);
+  --shadow-sheet: 0 -4px 24px rgba(12, 21, 36, .16);
+}
+#phone {
+  /* same in both themes */
+  --viewer: #000000; --on-viewer: #FFFFFF;
+  --chip: #0A1220; --on-chip: #E7EDF7;
+  --pic-1: #2B3F63; --pic-2: #E4DCCB; --pic-3: #D79A45; --pic-4: #E9BE74;
+  --pic-5: #BF8234; --pic-6: #D9A85C; --pic-7: #9A6224;
+  --pic-land: #D9DED6; --pic-water: #9CCFDA; --pic-road: #FFFFFF; --pic-mark: #B23B36;
+
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 40px;
+  --gutter: 16px;
+  --r-bubble: 18px; --r-tail: 6px; --r-control: 14px; --r-sheet: 22px; --r-room: 30%;
+  --bar-h: 56px; --tabbar-h: 60px;
+  --inset-top: env(safe-area-inset-top, 0px); --inset-bottom: env(safe-area-inset-bottom, 0px);
+  --ts: 1;
+  --quick: .12s; --base: .18s; --travel: .26s; --light: .32s; --breath: .9s; --turn: 1.84s;
+  --settle: cubic-bezier(.215, .61, .355, 1);
+}
+#phone[data-platform=ios] { --inset-bottom: max(34px, env(safe-area-inset-bottom, 0px)); }
+@media (max-width: 343px) { #phone { --gutter: 12px; } }

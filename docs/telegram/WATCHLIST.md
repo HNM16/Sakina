@@ -151,7 +151,7 @@ general familiarity until someone does the captures in
 - The chat header opens the profile. They go there to mute, find a photo, see members or leave.
 - Under a name: online or a real time, and their clock when it differs. Never "last seen recently".
 - Telegram keeps calls inside Contacts, so show a missed call in the chat as well as in our Calls tab.
-- Tapping a call row calls back. Details are a second, separate target.
+- Tapping a call row opens the chat. Only the phone button at the right rings.
 - Group or channel: one line each at the choice. Everyone writes, or only you do.
 - Inviting is one screen with one link and its QR.
 - Leave out News, similar channels, communities, topics, gifts and public post search.

@@ -36,6 +36,7 @@
    *   over: 'conversations/list',    // for sheet/dialog: the page drawn behind it
    *   states: ['default', 'empty'],  // every state this screen can be in
    *   why: '…',                      // one sentence: the job of this screen
+   *   needs: '…',                    // what has to exist on the server first, if it does not yet
    *   render(c) { return html },     // c: { t, lang, theme, platform, state, params, world, kit, esc }
    *   mount(el, c) {},               // optional behaviour
    * })
@@ -82,7 +83,7 @@
     return el;
   };
 
-  const TAB_ROOTS = { chats: 'conversations/list', calls: 'people/calls', explore: 'people/explore', profile: 'you/profile' };
+  const TAB_ROOTS = { arrival: 'arrival/language', chats: 'conversations/list', calls: 'people/calls', explore: 'people/explore', profile: 'you/profile' };
   S.TAB_ROOTS = TAB_ROOTS;
 
   const stack = () => (state.stacks[state.tab] ??= [{ id: TAB_ROOTS[state.tab], params: {} }]);
@@ -116,10 +117,15 @@
     if (bar) bar.outerHTML = S.kit.tabbar ? S.kit.tabbar(context(entry), baseDef?.tab) : '';
     if (overlayDef) openOverlay(entry);
     else if (state.overlay) openOverlay(state.overlay);
+    if (motion !== 'none') focusIn(next);
     host.dispatchEvent(new CustomEvent('painted', { bubbles: true, detail: entry }));
   }
 
-  function openOverlay(entry) {
+  let returnTo = null;
+  const focusIn = (el) => { const f = el.querySelector('[autofocus]') ?? el; if (f === el) el.tabIndex = -1; f.focus({ preventScroll: true }); };
+
+  /** `entering` only when a person opened it, so a repaint does not slide it up again. */
+  function openOverlay(entry, entering = false) {
     const host = root();
     host.querySelectorAll(':scope > .scrim, :scope > .overlay').forEach((n) => n.remove());
     const def = screens.get(entry.id);
@@ -127,8 +133,9 @@
     scrim.className = 'scrim'; scrim.dataset.close = '';
     const el = page(entry, 'overlay'); el.classList.remove('page');
     el.setAttribute('role', 'dialog');
+    if (entering) { scrim.classList.add('enter'); el.classList.add('enter'); returnTo = document.activeElement; }
     host.append(scrim, el);
-    if (!def) return;
+    if (entering && def) focusIn(el);
   }
 
   function closeOverlay() {
@@ -136,13 +143,19 @@
     state.overlay = null;
     if (['sheet', 'dialog'].includes(screens.get(top().id)?.kind)) stack().pop();
     paint('none');
+    if (returnTo?.isConnected) returnTo.focus({ preventScroll: true });
+    returnTo = null;
   }
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || e.defaultPrevented) return;
+    if (state.overlay) closeOverlay(); else if (stack().length > 1) back();
+  });
 
   function go(ref) {
     const entry = parse(ref);
     const def = screens.get(entry.id);
     state.solo = null;
-    if (def && ['sheet', 'dialog'].includes(def.kind)) { state.overlay = entry; openOverlay(entry); return; }
+    if (def && ['sheet', 'dialog'].includes(def.kind)) { state.overlay = entry; openOverlay(entry, true); return; }
     state.overlay = null;
     const tabOfRoot = Object.entries(TAB_ROOTS).find(([, id]) => id === entry.id)?.[0];
     if (tabOfRoot && !entry.params.state) { selectTab(tabOfRoot); return; }
@@ -153,7 +166,7 @@
     state.solo = null;
     if (state.overlay) { closeOverlay(); return; }
     if (stack().length > 1) { stack().pop(); paint('pop'); }
-    else if (state.tab !== 'chats') selectTab('chats');
+    else if (!['chats', 'arrival'].includes(state.tab)) selectTab('chats');
   }
   function selectTab(name) {
     state.solo = null; state.overlay = null;
@@ -190,6 +203,7 @@
     const p = entry?.params ?? {};
     for (const k of ['lang', 'theme', 'platform']) if (p[k]) state[k] = p[k];
     if (entry?.id && screens.has(entry.id)) state.solo = entry;
+    else if (screens.has(TAB_ROOTS.arrival)) state.tab = 'arrival'; // the app starts where a new person does
     S.set({});
   };
 })();

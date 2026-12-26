@@ -23,7 +23,7 @@
     kitob: { id: 'kitob', kind: 'channel', name: 'Китобхонаи Зарина', handle: 'zarina_kitob', about: 'Ҳар ҳафта як китоб.', subscribers: 37, joined: false },
     saved: { id: 'saved', kind: 'saved' },
   };
-  // state: sending | sent | delivered | read | failed. Sizes are bytes as shown.
+  // state: sending | sent (one tick) | read (two ticks) | failed. Sizes are bytes as shown.
   const m = (from, text, time, extra = {}) => ({ from, text, time, ...extra });
   const messages = {
     ocha: [
@@ -35,7 +35,7 @@
       { day: 'today' },
       m('ocha', 'Хайр писарам. Бобот пурсид, кай меоӣ', '09:02'),
       { unread: 2 },
-      m('ocha', null, '12:40', { photo: { size: '240 КБ', w: 4, h: 3, alt: 'Нони гарм аз танӯр' }, text: 'Имрӯз нон пухтам' }),
+      m('ocha', null, '12:40', { photo: { art: 'non', size: '240 КБ', w: 4, h: 3, alt: 'Нони гарм аз танӯр' }, text: 'Имрӯз нон пухтам' }),
       m('ocha', 'Ба ту ҳам мефиристодам, агар мерасид', '12:41'),
     ],
     oila: [
@@ -59,7 +59,7 @@
     mahalla: [
       { day: 'today' },
       m('mahalla', 'Фардо аз соати 10 то 14 об намешавад. Лутфан захира кунед.', '11:00'),
-      m('mahalla', null, '11:05', { photo: { size: '410 КБ', w: 16, h: 9, alt: 'Нақшаи кӯчаҳое, ки об намешавад' }, text: 'Кӯчаҳое, ки дахл доранд' }),
+      m('mahalla', null, '11:05', { photo: { art: 'map', size: '410 КБ', w: 16, h: 9, alt: 'Нақшаи кӯчаҳое, ки об намешавад' }, text: 'Кӯчаҳое, ки дахл доранд' }),
     ],
   };
   const chats = [
