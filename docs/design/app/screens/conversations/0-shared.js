@@ -20,21 +20,23 @@
 //   V.when(c, chatId, id)         the same for a row: '08:12' if today, else «вчера», «пн», '12.12'
 //   V.shift('13:07', 2)           '15:07'
 //   V.blocked(id)                 true for a person I blocked (People keeps the list in Sakina.prefs)
-//   V.clock(c, entity)            «там 15:07» for a person, or for a group when more than half of the
-//                                 others live by one other clock; '' otherwise
-//   V.night(person, now)          true from 22:00 to 07:00 on their clock, if it differs from mine
+//   V.clock(c, person)            «там 15:07» when their clock differs from mine; '' otherwise, and for
+//                                 a group, which has no clock
+//   V.night(person, now)          true in the app's night (world.night) on their clock, if it differs
+//                                 from mine
 //   V.morning(person)             {there: '7:00', here: '5:00'}: when their night ends, on both clocks
 //   V.fold(text)                  for search: lower case, and ғ ӣ қ ӯ ҳ ҷ as г и к у х ч, because
 //                                 half of our people type Tajik on a Russian keyboard
-//   V.snack({text, undo})         kit.snack that knows its place: it goes when the page changes or when
-//                                 a message is sent, so it never lies over what was just written
-//   V.hush()                      takes it away now
+//   V.recording(chatId)           seconds of a voice message recorded and not sent (b-chat.js), or undefined
+//   V.snack({text, undo})         kit.snack: the kit takes it away on another page and keeps it off
+//                                 what is written
 //   V.hold(el, selector, fn)      fn(node) after a 400 ms hold, a right click or the menu key.
 //                                 Moving 8px gives up. The tap that ends the hold is swallowed.
 (() => {
   const S = window.Sakina;
   const W = S.world;
   const m = (from, text, time, extra = {}) => ({ from, text, time, ...extra });
+  const wave = (values) => values.split(' ').map(Number); // measured loudness, 0..31
 
   /* ---- chats the shared world lists but does not contain ---------------- */
   Object.assign(W.messages, {
@@ -45,7 +47,7 @@
       m('zarina', 'Хуб. Рӯзи шанбе занг мезанӣ?', '21:11'),
       { day: 'today' },
       m('me', 'Мезанам. Телефонро ба бобо деҳ, бо ӯ ҳам гап мезанам', '10:05', { state: 'read' }),
-      m('zarina', null, '10:18', { voice: { seconds: 7, size: '15 КБ', played: true } }),
+      m('zarina', null, '10:18', { voice: { seconds: 7, size: '15 КБ', played: true, waveform: wave('3 8 19 26 24 15 6 2 9 20 28 25 17 10 4 2 6 14 22 18 11 7 13 21 16 9 5 3') } }),
     ],
     // 14 unread, as the list says; enough to scroll, and runs of one author.
     brigada: [
@@ -61,7 +63,7 @@
       m('alisher', 'Принял. Накладную пришли сюда', '17:12', { reply: 8 }),
       m('umed', null, '17:15', { file: { name: 'накладная_арматура.pdf', size: '320 КБ' } }),
       m('alisher', 'Сегодня работаем до семи', '17:30'),
-      m('farrukh', null, '17:34', { voice: { seconds: 12, size: '25 КБ' } }),
+      m('farrukh', null, '17:34', { voice: { seconds: 12, size: '25 КБ', waveform: wave('5 16 27 30 23 12 4 2 10 24 29 21 13 6 3 8 18 26 31 25 14 7 2 4 15 22 28 19 11 5 9 17 13 6') } }),
       m('farrukh', 'Картошка дорем, пиёз гиред', '17:36'),
       m('alisher', 'Страховку всем проверить до начала', '18:05'),
       m('alisher', 'Завтра начинаем в 7:30, не в 8. Кран приедет раньше', '18:20'),
@@ -71,7 +73,7 @@
     bobo: [
       { day: 'yesterday' },
       m('me', 'Бобоҷон, саломатиатон чӣ хел?', '19:02', { state: 'read' }),
-      m('bobo', null, '19:20', { voice: { seconds: 23, size: '47 КБ', played: true } }),
+      m('bobo', null, '19:20', { voice: { seconds: 23, size: '47 КБ', played: true, waveform: wave('2 6 12 18 23 20 13 7 3 2 5 14 21 25 22 15 8 4 2 2 9 17 24 27 19 10 5 3 8 16 20 14 11 18 23 15 7 4 6 12 9 3') } }),
     ],
     saved: [
       { day: 'mon' },
@@ -110,11 +112,14 @@
 
   /* ---- reading ---------------------------------------------------------- */
   const V = (S.conversations = {});
+  /** The prototype has no microphone: what a voice message recorded here looks like. */
+  V.recorded = wave('3 7 14 22 27 21 12 5 2 8 17 25 29 23 16 9 4 2 7 15 21 26 19 10 6 12 20 24 18 13 8 4');
   V.chat = row;
   V.name = (c, id) => (id === 'me' ? c.t('conversations.you') : id === 'saved' ? c.t('kit.saved') : W.get(id)?.name ?? '');
   V.blocked = (id) => !!S.prefs['people-blocked']?.[id];
   V.preview = (c, x = {}) => {
     if (x.voice) return { icon: 'mic', text: `${c.t('kit.voice')}, ${Math.floor(x.voice.seconds / 60)}:${String(x.voice.seconds % 60).padStart(2, '0')}` };
+    if (x.photo?.video) return { icon: 'movie', text: x.text || c.t('kit.video') };
     if (x.photo) return { icon: 'photo', text: x.text || c.t('kit.photo') };
     if (x.file) return { icon: 'description', text: x.text || x.file.name };
     return { icon: undefined, text: x.text ?? '' };
@@ -135,36 +140,14 @@
   V.when = (c, chat, id) => { const d = dayAbove(chat, id); return d === 'today' ? W.messages[chat][id].time : c.kit.when(d); };
   const two = (n) => String(n).padStart(2, '0');
   V.shift = (time, hours) => { const [h, min] = time.split(':').map(Number); return `${two((((h + hours) % 24) + 24) % 24)}:${two(min)}`; };
-  V.clock = (c, e) => {
-    if (e?.kind === 'person') return c.kit.clock(e);
-    if (e?.kind !== 'group') return '';
-    const others = e.members.filter((id) => id !== 'me').map((id) => W.people[id]?.offset ?? 0);
-    const most = others.find((o) => o && others.filter((x) => x === o).length > others.length / 2);
-    return most ? c.kit.clock({ offset: most }) : '';
-  };
-  V.night = (person, now) => {
-    if (person?.kind !== 'person' || !person.offset) return false;
-    const h = Number(V.shift(now, person.offset).slice(0, 2));
-    return h >= 22 || h < 7;
-  };
-  V.morning = (person) => ({ there: '7:00', here: V.shift('07:00', -(person?.offset ?? 0)).replace(/^0/, '') });
+  V.clock = (c, e) => (e?.kind === 'person' ? c.kit.clock(e) : '');
+  V.night = (person, now) => person?.kind === 'person' && !!person.offset && W.night.is(V.shift(now, person.offset));
+  V.morning = (person) => ({ there: W.night.to, here: V.shift(W.night.to, -(person?.offset ?? 0)).replace(/^0/, '') });
   const RU = { 'ғ': 'г', 'ӣ': 'и', 'қ': 'к', 'ӯ': 'у', 'ҳ': 'х', 'ҷ': 'ч', 'ё': 'е' };
   V.fold = (text) => String(text ?? '').toLocaleLowerCase('ru').replace(/[ғӣқӯҳҷё]/g, (ch) => RU[ch]);
 
-  /* ---- a word at the bottom ---------------------------------------------- */
-  let told = null; // {host, at}
-  let front = '';
-  V.hush = () => { told?.host?.remove(); told = null; };
-  V.snack = (o) => { S.kit.snack(o); told = { host: document.querySelector('#phone > .snack-host'), at: front }; };
-  document.addEventListener('painted', (e) => {
-    const { id, params = {} } = e.detail ?? {};
-    if (['sheet', 'dialog'].includes(S.screens.get(id)?.kind)) return;
-    const at = `${id}|${params.id ?? params.chat ?? ''}`;
-    // Arriving in a chat, a word from another page goes too: the newest message is under it.
-    if (at !== front && id === 'conversations/chat') document.querySelector('#phone > .snack-host')?.remove();
-    front = at;
-    if (told && told.at !== front) V.hush();
-  });
+  V.recording = () => undefined;
+  V.snack = (o) => S.kit.snack(o);
 
   /* ---- writing ---------------------------------------------------------- */
   const tell = (chat, id) => document.dispatchEvent(new CustomEvent('conversations:changed', { detail: { chat, id } }));
@@ -182,7 +165,6 @@
     r.time = day === 'today' ? x.time : day;
   };
   V.say = (chat, message) => {
-    V.hush();
     const list = (W.messages[chat] ??= []);
     const lastDay = [...list].reverse().find((x) => x.day)?.day;
     if (lastDay !== 'today') list.push({ day: 'today' });

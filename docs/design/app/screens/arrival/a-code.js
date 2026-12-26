@@ -19,6 +19,9 @@
     return `<p class="${stuck ? 't-body ink' : 't-sub'}">${c.esc(c.t('arrival.code.wait', { time }))}</p>`;
   };
 
+  // The server refuses this phone or account: there is nothing to type and no code to ask for.
+  const banned = (c) => c.state === 'banned' || c.params.error === 'banned';
+
   // Five wrong guesses outlast a trip back to the address: the server refuses this code now.
   const stateOf = (c) => {
     if (c.params.error === 'expired') return 'expired';
@@ -30,10 +33,16 @@
   Sakina.screen('arrival/code', {
     dept: 'arrival',
     title: 'Code',
-    states: ['default', 'again', 'wrong', 'wait', 'expired', 'sending', 'offline'],
+    states: ['default', 'again', 'wrong', 'wait', 'expired', 'sending', 'offline', 'banned'],
     why: 'Enter six digits; sends itself',
     render(c) {
       const k = c.kit;
+      if (banned(c)) {
+        return k.page({
+          header: k.header({ back: true }),
+          children: `<div class="arrival-step"><h1 class="t-large">${c.esc(c.t('arrival.code.banned.title'))}</h1><p class="t-body">${c.esc(c.t('arrival.code.banned.body'))}</p></div>`,
+        });
+      }
       const state = stateOf(c);
       const address = Sakina.arrival.email || 'nekruz@example.com';
       const error = DEAD[state] ?? (state === 'wrong' ? c.params.error ?? 'wrong' : '');
@@ -57,6 +66,7 @@
       });
     },
     mount(el, c) {
+      if (banned(c)) return;
       const A = Sakina.arrival;
       const state = stateOf(c);
       const input = el.querySelector('input');

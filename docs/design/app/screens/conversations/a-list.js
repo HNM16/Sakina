@@ -24,15 +24,18 @@
     const e = W.get(chat.id);
     const x = lastOf(chat);
     const mine = x.from === 'me';
-    const draft = String(chat.draft ?? '').trim();
     const failed = mine && x.state === 'failed';
-    const line = V.preview(c, x);
+    // A message that did not go comes first: beside «Черновик» its red mark would accuse the draft.
+    // A recording that was walked away from is a draft too.
+    const kept = failed ? undefined : V.recording(chat.id);
+    const line = V.preview(c, kept ? { voice: { seconds: kept } } : x);
+    const draft = failed ? '' : kept ? line.text : String(chat.draft ?? '').trim();
     const room = e.kind === 'group' || e.kind === 'channel';
     let html = K.row({
       lead: picked ? `<span class="av conversations-picked${room ? ' room' : ''}" style="--av:52px" aria-hidden="true">${K.icon('check')}</span>` : K.avatar(e),
       title: V.name(c, chat.id),
       meta: K.when(chat.time),
-      pre: failed ? { icon: 'error', tone: 'loss' } : !draft && line.icon ? { icon: line.icon } : undefined,
+      pre: failed ? { icon: 'error', tone: 'loss' } : (kept || !draft) && line.icon ? { icon: line.icon } : undefined,
       who: draft ? c.t('conversations.draft') : e.kind === 'group' && x.from ? A.author(c, x.from) : undefined,
       sub: draft || line.text || '\u00a0',
       trail: K.badge(chat.unread, { muted: chat.muted }),
@@ -151,6 +154,8 @@
       V.hold(el, '.row.chat', (row) => (picked ? toggle(idOf(row)) : c.go(`conversations/row-menu?id=${idOf(row)}`)));
 
       if (picked) {
+        // Back and Escape end the choice before they leave the page (runtime.js sends 'leaving').
+        el.addEventListener('leaving', (e) => { e.preventDefault(); endPicking(c); redraw(); });
         // Before the click reaches the link: a tap chooses, it does not open.
         el.addEventListener('click', (e) => {
           const row = e.target.closest('[data-pick]');

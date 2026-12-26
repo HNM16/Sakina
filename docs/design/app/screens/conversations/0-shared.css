@@ -1,4 +1,2 @@
 /* Shared by A and B. Rows and messages that can be held must not start the phone's own selection. */
 .conversations-holds :is(.row, .msg) { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
-/* A sheet or a dialog has the last word: nothing lies over its last row. */
-#phone:has(> .page[data-screen^="conversations/"]):has(> .overlay) > .snack-host { display: none; }

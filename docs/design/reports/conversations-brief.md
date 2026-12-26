@@ -765,6 +765,7 @@ Where this disagrees with a section above, this is right.
 - **`row-menu`** of an archived chat has no pin. Bringing a chat back from it also says so, with undo.
 - **`search`** inside one chat shows who wrote each line, not the chat's name again. States `here` and `none-here`; the second offers a search in all chats. The found word is always in sight, at any text size.
 - **`chat`** has a `blocked` state (`umed`): one button, Unblock; no presence, no call, no reply. Offline, or when the history failed, the header gives their clock and not «в сети», and the call button says there is no connection. A tap on someone's picture in a group opens that person. The day above messages is written in full.
-- **`message-menu`**: a message that waits for the network says so, not «Отправляется».
+- **`message-menu`**: a message that waits for the network says so, not «Отправляется». Someone else's message in a group, a channel or from a stranger has «Пожаловаться» last.
+- **`row-menu`** also opens from the header of `people/person` and `people/room`. «Выбрать несколько» then goes to the list.
 - **`send-photo?state=file`**: the file sits beside its caption.
 - **Snacks** go through `V.snack`: they leave with the page and when a message is sent, because they lie exactly over the newest message.

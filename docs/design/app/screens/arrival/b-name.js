@@ -81,10 +81,7 @@
         if (c.state !== 'offline') el.querySelector('.arrival-foot').innerHTML = c.kit.button({ label: c.t('arrival.name.saving'), kind: 'filled', busy: true });
         setTimeout(() => {
           if (!el.isConnected || el.classList.contains('leaving')) return;
-          const me = c.world.people.me;
-          me.name = name;
-          me.photo = src; // the profile shows both
-          S.arrival.begin(c.world);
+          S.arrival.begin(c.world, { name, photo: src }); // the profile shows both
           S.arrival.land('chats', `arrival/first-list?state=${c.state === 'offline' ? 'offline' : S.arrival.inviter ? 'invited' : 'default'}`);
         }, c.state === 'offline' ? 0 : 600); // without a connection the phone keeps it and nobody waits
       };

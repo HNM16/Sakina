@@ -468,16 +468,16 @@ One column, `.people-call`, centred, on the plain ground. The colour never chang
 | --- | --- | --- | --- |
 | `calling` | call.calling, breathing (`nafas-words`, 0.9 s; still under reduced motion) | clock | speaker, microphone, End |
 | `incoming` | call.incoming | clock | plain button call.write_back across both columns; then Decline, Answer |
-| `talking` | `4:12`, counting | `1,3 МБ`, clock | speaker, microphone, End |
-| `weak` | `4:12` | `1,3 МБ`, clock | the same, and above them a plain button call.weak_do |
-| `ended` | call.ended | call.spent (4, `1,3 МБ`) | plain Close |
+| `talking` | `4:12`, counting | `2,6 МБ`, clock | speaker, microphone, End |
+| `weak` | `4:12` | `2,6 МБ`, clock | the same, and above them a plain button call.weak_do |
+| `ended` | call.ended | call.spent (4, `2,6 МБ`) | plain Close |
 | `no-answer` | call.no_answer | clock | filled call.record, plain call.again, plain Close |
 
 - **Keys** are a grid of two equal columns, gap 8. A key is `.people-key`: at least 76 tall, `--r-control`, `--raised`, icon 28 over a `t-label`. **End** spans both columns, at least 64 tall, `--loss` with `--on-accent`, icon beside the word (`display: flex`, centred). Decline is `--loss`, Answer `--accent`, each one column, Answer on the right. They are button-shaped because they are buttons; round is for people.
 - Speaker and microphone are `aria-pressed`. Pressed is `--ink` ground with `--ground` words, not firuza. Icons: `volume_up`; `mic`, and `mic_off` when off. While the microphone is off, call.mic_off stands under the small line in `t-body`, ink.
 - `weak`: `k.banner({ icon: 'network_check', text: call.weak })` at the very top.
 - End goes to `ended`; Decline goes back. Close goes back. call.write_back and call.weak_do and call.record end the call and open `conversations/chat?id=…`, the last two with `&state=recording`. call.again is `calling`.
-- **By itself**, when not solo: `calling` becomes `talking` after 2.5 s from `0:00`, with `k.light` on the picture, once. `ended` goes back after 2.5 s. The size grows by 0,1 МБ every 20 s (18 MB an hour: half of what `docs/CALLS.md` counts at the server, which carries every byte twice). Pass every size through `k.size()`.
+- **By itself**, when not solo: `calling` becomes `talking` after 2.5 s from `0:00`, with `k.light` on the picture, once. `ended` goes back after 2.5 s. The size grows by 0,2 МБ every 20 s (36 MB an hour, 0,6 МБ a minute: a phone both sends and receives the 40 kbps of `docs/CALLS.md`). The build shows measured bytes, sent plus received. Pass every size through `k.size()`.
 - iOS: the system draws `incoming` on a locked phone. Ours is for when the app is open.
 
 **Leave out:** video, a star rating, four emoji, signal bars, adding people, shrinking the call to a corner (it needs a bar over every other screen; ask me in the next round).
@@ -618,7 +618,7 @@ Put this on the screens. The director's list for engineering comes from it.
 Where this section and the ones above disagree, this one and the code are right.
 
 - **Microphone key.** Lit means you changed something, as on every phone: speaker lit is on, microphone lit is off. A lit microphone on an ordinary call read as "muted".
-- **`call`** has a state `lost`: the connection dropped and we are reconnecting. Ending a call nobody answered goes straight back; "call ended" is only for a call that happened, and shows its real length (`4:12, 1,3 МБ`). Finished calls appear in `people/calls`.
+- **`call`** has a state `lost`: the connection dropped and we are reconnecting. Ending a call nobody answered goes straight back; "call ended" is only for a call that happened, and shows its real length (`4:12, 2,6 МБ`). Finished calls appear in `people/calls`.
 - **`person`, stranger.** What we know (whose name it resembles, no shared groups) is two lines above the button, the warning in the heavier weight. It was a row that looked pressable. A stranger's record carries no city or offset at all.
 - **Your own channel** cannot be unsubscribed from. Its page (`own-channel`) offers "delete", and `leave?state=delete` says it is gone for everyone.
 - **`create-channel`** no longer calls the channel's own link "free": it says that changing it breaks the old one. It shows `checking` while the server is asked.
@@ -627,3 +627,6 @@ Where this section and the ones above disagree, this one and the code are right.
 - **`join`** has `loading` and `offline`, and says so when you are already inside.
 - **Offline** states for person, room, channel and both create forms. Offline nobody is shown as "online", and nothing that needs the server can be pressed.
 - **Large text** wraps channel names in Explore and breaks a link after the slash.
+- **`person` and `room`** have one more button in the header, «Другие действия»: it opens `conversations/row-menu`, the same menu as holding the chat in the list (pin, archive, delete). Those three are not rows on the page. No chat, no button.
+- **Every phone button** goes through `P.callRef(p)`. It asks about the night only when it is night there and not here, the person was not seen in the last 30 minutes, and no call is on.
+- **`create-group`** leaves out whoever joins by invitation only, and then opens `add?refused=` with the link to send.

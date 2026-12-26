@@ -30,7 +30,8 @@
     needs: 'A check whether a username is free, and PATCH /me. The column exists',
     render(c) {
       const { kit: k, t, esc } = c;
-      const value = PICTURE[c.state] ?? me().handle ?? '';
+      // `none` comes from the profile's picture of an account with no @name yet
+      const value = PICTURE[c.state] ?? (c.params.none && !S.youA.handled ? '' : me().handle ?? '');
       const kind = c.state === 'default' ? (value ? 'rule' : 'empty') : c.state;
       const said = line(t, kind, value);
       return k.page({
@@ -91,6 +92,7 @@
         const m = me();
         const old = m.handle;
         m.handle = input.value || null; // none, not an empty one: the link in you/qr is made from it
+        S.youA.handled = true;
         c.back();
         c.kit.snack({
           text: m.handle ? c.t('you.username.saved', { name: m.handle }) : c.t('you.username.empty'),

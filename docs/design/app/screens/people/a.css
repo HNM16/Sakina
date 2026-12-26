@@ -13,6 +13,10 @@
 /* The list runs under the button here, so the foot is one tone up and shows where it ends. */
 #phone [data-screen="people/add"] > .foot { background: var(--bar); }
 #phone .people-foot > .people-said { color: var(--ink); }
+/* The crosses end where the name field above them ends; the touch area keeps its size. */
+[data-screen="people/create-group"] .row .ib { margin-right: -12px; }
+/* The line under a name may hold the hour there; at large text it takes a third line, not a cut. */
+[data-screen="people/new-chat"] .row-sub.two, [data-screen="people/room"] .row-sub.two { display: block; }
 /* The names here are people, as they are in every other list. */
 [data-screen="people/add"] .people-list .row-title { font-weight: 600; }
 
@@ -26,7 +30,9 @@
 #phone .people-linkline:active { background: var(--raised); }
 .people-linkline > span { min-width: 0; }
 /* A short phone: the code gives up some width so the link stays in sight. */
-@media (max-height: 639px) { #phone .people-invite > .people-qr { width: 200px; } }
+@media (max-height: 640px) { #phone .people-invite > .people-qr { width: 200px; } }
+/* the smallest phone: the row under the note must show above the button, or nobody scrolls to it */
+@media (max-height: 600px) { #phone .people-invite > .people-qr { width: 168px; } }
 
 /* The fifth name is cut in half: it shows there is more. */
 .people-pick { max-height: 244px; overflow-y: auto; overscroll-behavior: contain; margin: 12px -20px 0; }

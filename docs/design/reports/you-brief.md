@@ -1,5 +1,14 @@
 # You and settings: the brief
 
+**Shared presence rule: `Sakina.seen(person)` and `Sakina.lastSeen(person)`**, set in
+`screens/you/b-privacy.js`, beside the question that drives it. `Sakina.seen` returns
+the words (`в сети`, `в сети 5 мин назад`) or `''`; use it wherever `kit.seen` is called
+for somebody else. `Sakina.lastSeen` returns the value (`'online'`, `'5m'`) or
+`undefined`, for code that decides something by it. Call them when drawing, not when
+the file loads. With `privacy_seen` = `nobody` nothing is shown; with `known` (the
+default) only for a person there is a chat with: a собеседник is someone you have a
+chat with, and sharing a group is not enough.
+
 For employees A and B, from the manager of the department. Read `DIRECTION.md` and
 `systems-notes.md` first. On how a thing looks, the kit is right. On what is on a
 screen and what it says, this is. Every layout, word and CSS rule here was tried in a

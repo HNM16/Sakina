@@ -31,7 +31,7 @@
   const picture = (c, now, busy) => {
     const k = c.kit;
     const person = { ...me(), name: now.name.trim(), photo: now.photo };
-    return `${Y().face(person, 96)}<div class="you-picbtns">${k.button({ label: c.t(now.photo ? 'you.edit.another' : 'you.edit.pick'), act: 'pick', fit: true, disabled: busy })}${now.photo ? k.button({ label: c.t('you.edit.remove'), act: 'remove', fit: true, disabled: busy }) : ''}</div>`;
+    return `${k.avatar(person, { size: 96 })}<div class="you-picbtns">${k.button({ label: c.t(now.photo ? 'you.edit.another' : 'you.edit.pick'), act: 'pick', fit: true, disabled: busy })}${now.photo ? k.button({ label: c.t('you.edit.remove'), act: 'remove', fit: true, disabled: busy }) : ''}</div>`;
   };
   const foot = (c, busy) => c.kit.button(busy
     ? { label: c.t('you.edit.saving'), kind: 'filled', busy: true }
@@ -56,12 +56,12 @@
     title: 'Name and photo',
     states: ['default', 'saving', 'failed'],
     why: 'Name, about, picture',
-    needs: 'PATCH /me for the name and picture, and a place to keep "about"',
+    needs: 'PATCH /me for the name and picture, a place to keep a picture that is not in a chat, and a place to keep "about"',
     render(c) {
       const { kit: k, t, esc } = c;
       const now = current(c);
       const busy = c.state === 'saving';
-      const email = S.arrival?.email || 'nekruz@example.com';
+      const email = Y().email();
       return k.page({
         header: k.header({ back: true, title: t('you.edit') }),
         children: [
@@ -72,6 +72,8 @@
             k.row({ title: t('you.username'), meta: me().handle ? `@${me().handle}` : t('you.none'), go: 'you/username' }),
             k.row({ title: t('you.edit.email'), meta: email }),
           ] }),
+          k.section({ children: k.row({ title: t('you.delete'), danger: true, go: 'you/delete-account' }) }),
+          '<div class="you-end"></div>',
         ],
         foot: `<div class="you-foot">${c.state === 'failed' ? `<p class="field-error t-sub" role="alert">${esc(t('you.edit.failed'))}</p>` : ''}${foot(c, busy)}</div>`,
       });

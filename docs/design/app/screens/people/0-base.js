@@ -16,9 +16,9 @@
 
   const channel = (id, name, handle, about, last) => ({ id, kind: 'channel', name, handle, about, last, joined: false });
   const channels = [
-    channel('obhavo', 'Об-ҳаво, Суғд', 'obhavo_sughd', 'Хуҷанд, Гулистон: ҳар саҳар', '07:00'),
+    channel('obhavo', 'Обу ҳаво, Суғд', 'obhavo_sughd', 'Хуҷанд, Гулистон: ҳар саҳар', '07:00'),
     channel('rus5', 'Русский за 5 минут', 'rus_5_minut', 'Одна фраза в день для работы', 'yesterday'),
-    channel('osh', 'Оши хонагӣ', 'oshi_khonagi', 'Дастурҳо, ки оча менавишт', 'yesterday'),
+    channel('osh', 'Оши хонагӣ', 'oshi_khonagi', 'Дастурҳое, ки оча менавишт', 'yesterday'),
     channel('tupbozi', 'Футболи кӯчагӣ, Хуҷанд', 'futbol_khujand', 'Рӯзи шанбе, дар куҷо ва кай', 'sat'),
   ];
   channels.forEach((c) => hide(W.rooms, c));
@@ -128,16 +128,20 @@
   // PROPOSAL: the address is the owner's to confirm. It is written once, here.
   P.host = 'sakina.tj';
   const CODES = { oila: '+oilaR4tz', brigada: '+Kh1mki7Q', sinf: '+s1nf11Bv', tuy: '+tuy9MdnA', app: '+nekruz5K' };
-  P.link = (entity) => `${P.host}/${S.prefs[`people-link-${entity?.id}`] ?? entity?.handle ?? CODES[entity?.id ?? 'app'] ?? `+${entity.id}`}`;
+  P.link = (entity) => `${P.host}/${S.prefs[`people-link-${entity?.id}`] ?? entity?.handle ?? (!entity || entity.id === 'me' ? W.invite?.link : undefined) ?? CODES[entity?.id ?? 'app'] ?? `+${entity.id}`}`;
   P.url = (entity) => `https://${P.link(entity)}`;
   P.copy = async (text) => { try { await navigator.clipboard.writeText(text); } catch { /* the snack still says what was meant */ } S.kit.snack({ text: S.t('people.link_copied') }); };
   /** The phone's own share list where there is one, copying where there is not. */
   P.share = async (text) => { if (!navigator.share) return P.copy(text); try { await navigator.share({ url: text }); } catch { /* they changed their mind */ } };
 
-  /** Where a phone button goes: straight to the call, or past the clock when it is night there. */
-  P.callRef = (p) => {
-    const hour = (Number(W.now.split(':')[0]) + (p.offset ?? 0) + 24) % 24;
-    return hour >= 22 || hour < 7 ? `people/call-late?id=${p.id}` : `people/call?state=calling&id=${p.id}`;
+  /** Where a phone button goes: straight to the call, or past the clock when it is night there.
+   *  Every phone button asks here, the one in a chat too. */
+  P.callRef = (p, now = W.now) => {
+    // Nobody is asked about somebody who was here in the last half hour (DIRECTION 13).
+    const last = S.lastSeen(p); // nothing, when it is not for me to see: then we ask
+    const here = last === 'online' || /^([12]?\d)m$/.test(last ?? '');
+    // With a call already on, no second one starts, so there is nobody to wake.
+    return S.conversations.night(p, now) && !here && !P.onCall?.() ? `people/call-late?id=${p.id}` : `people/call?state=calling&id=${p.id}`;
   };
 
   /* ---- three pieces of markup both builders need (styles in 0-people.css) -- */

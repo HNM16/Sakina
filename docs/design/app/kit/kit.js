@@ -6,9 +6,11 @@
  * ACTIONS  go:'dept/screen' navigates; back:true, close:true, set:'theme=day' as in runtime.
  *   act:'name' MUST be bound in mount(): kit.on(el, { name(event, target) {} })
  *   (an unbound data-act logs console.error). Built in: toggle play download clear undo.
- *   Yours to bind: retry attach record send cancel-record cancel-reply reply, and your own.
+ *   Yours to bind: retry attach record send cancel-record cancel-reply reply cancel-upload, and your own.
  *
- * GESTURES  left only; vertical scrolling is never taken. Under reduced motion they work, with no settle.
+ * GESTURES  vertical scrolling is never taken. Under reduced motion they work, with no settle.
+ *   page    dragged right past a third of its width goes back, where the header has a back button.
+ *   sheet   pulled down by its head more than 80px, or flicked, it closes.
  *   row     row({swipe}) follows the finger; let go past a third of the row and swipe.act fires,
  *           short of it the row springs back.
  *   bubble  works as soon as 'reply' is bound with kit.on on the page: counts at 48px, stops at 80,
@@ -35,7 +37,8 @@
  *
  * PEOPLE AND TEXT
  *  avatar(entity,{size:48,photo})             kit.avatar(c.world.get('ocha'),{size:40})  // kind person|group|channel|saved, deleted:true
- *                                             photo: a URL, entity.photo if not given; the letter shows if it cannot load
+ *                                             photo: a URL, or {art:'non'|'lola'|'kuh'|'choynak'} for a drawing;
+ *                                             entity.photo if not given; the letter shows if it cannot load
  *  identity({entity,title,sub,children})      top of a profile, group or channel page, under header({back:true}) with no title
  *                                             kit.identity({entity:p,sub:[p.handle&&'@'+p.handle,[kit.seen(p),kit.clock(p)].filter(Boolean).join(', ')]})
  *                                             picture 96, name as the page's h1, sub: a string or an array of lines
@@ -45,11 +48,12 @@
  *                                             units and decimals follow the language: '3,1 МБ', en '3.1 MB'
  *
  * LISTS
- *  row({lead,leadIcon,title,sub,who,pre:{icon,tone,label},meta,trail,go,act,unread,muted,pinned,strong=!!lead,disabled,danger,swipe})
+ *  row({lead,leadIcon,title,sub,who,pre:{icon,tone,label},meta,trail,go,act,unread,muted,pinned,strong=!!lead,disabled,danger,swipe,wrap})
  *                                             kit.row({lead:kit.avatar(p),title:p.name,sub:'…',meta:'12:41',trail:kit.badge(2),go:'conversations/chat',unread:true})
  *                                             lead + sub + meta is a chat row: picture 52 whatever size was asked, preview 16.
  *                                             tone: loss|mountain|ink-2|saffron|accent. A button in trail is kept outside the link.
  *                                             settings value: kit.row({title:'…',meta:'Русский',go:'…'})   (meta is 14 there, 12 on a chat row)
+ *                                             wrap:true lets the line under the name take a second line instead of being cut
  *                                             leadIcon: a bare icon name, first level of settings only; ignored if lead is given.
  *                                             kit.row({leadIcon:'notifications',title:'…',go:'you/notifications'})
  *                                             swipe:{icon,label,act,id,open}: one action behind the row. open:true draws it revealed
@@ -81,12 +85,19 @@
  *                                             const ch = kit.chains(list);  list.map((m,i) => kit.bubble({…,chain:ch[i]}))
  *  stamp({time,state,edited,offline})
  *  quote({author,text,icon,go,mine})
- *  photo({size,w,h,alt,state:'away'|'loading'|'here'|'failed',art:'non'|'map',time,id,go,act})   downloads by itself
- *                                             with art, a photo not yet here shows its own softened preview under the size
- *  voice({seconds,size,state:'away'|'loading'|'here'|'playing',played,progress,time,mine,id})    plays by itself
- *  file({name,size,state:'away'|'loading'|'here',time,mine,id,go,act})
- *                                             one line: a long name is cut in the middle, the extension stays
- *  dayLine('today'|'yesterday'|text)  unreadLine(text?)  systemLine(text)
+ *  photo({size,w,h,alt,state:'away'|'loading'|'here'|'failed'|'uploading',art:'non'|'map',video,seconds,done,offline,time,id,go,act})
+ *                                             downloads by itself; with art, a photo not yet here shows its own softened preview under the size
+ *                                             video:true + seconds: play mark, length, size. uploading: chip and cross as a download,
+ *                                             '1,2 / 3,1 МБ' (done:'1,2', else half); offline: the whole size; the clock is the stamp's.
+ *                                             The cross is act 'cancel-upload' (yours: stop, and remove target.closest('.msg')).
+ *  voice({seconds,size,state:'away'|'loading'|'here'|'playing',played,progress,waveform,time,mine,id})    plays by itself
+ *                                             waveform: the measured loudness, 0..31; without it, a line
+ *  file({name,size,state:'away'|'loading'|'here'|'uploading',video,seconds,done,offline,time,mine,id,go,act})
+ *                                             in a message a long name takes a second line; in a quote it is cut in the middle.
+ *                                             video and uploading as for photo.
+ *  dayLine('today'|'yesterday'|text)  unreadLine(text?)
+ *  systemLine(text,{icon,tone,action:{icon:'call',label,go,act}})   something that happened in the chat, a call for one:
+ *                                             kit.systemLine('Пропущенный звонок, 12:38',{icon:'call_missed',tone:'loss',action:{label:'…',go:ref}})
  *  composer({value,reply:{author,text},state:'idle'|'recording'|'closed',seconds,note})
  *                                             paperclip: inside the field on Android, left of it on iOS
  *
@@ -95,7 +106,8 @@
  *  dialog({title,body,actions,children})         only for loss that cannot be undone; action first, cancel last
  *  menu({items:[{icon,label,act,go,danger}]})
  *  openMenu(anchor,items,onPick(act,item)) / closeMenu()      kit.on(el,{more(e,b){ kit.openMenu(b,items,(a)=>{}) }})
- *  snackbar({text,action})  static;  snack({text,undo})  live, 6 s:  kit.snack({text:'…',undo:()=>{}})
+ *  snackbar({text,action})  static;  snack({text,undo})  live, 6 s, 10 s with undo; a finger or focus on it holds it:
+ *                                             kit.snack({text:'…',undo:()=>{}})
  *                                             It takes its own room above the foot, so it covers nothing. It goes, undo
  *                                             unused, when the page changes or a sheet, dialog or menu opens. So navigate
  *                                             first (c.back(), c.closeOverlay()), then call snack.
@@ -124,19 +136,19 @@
     'kit.back': w('Назад', 'Бозгашт', 'Back'),
     'kit.close': w('Закрыть', 'Пӯшидан', 'Close'),
     'kit.clear': w('Очистить', 'Тоза кардан', 'Clear'),
-    'kit.cancel': w('Отмена', 'Бекор', 'Cancel'),
+    'kit.cancel': w('Отмена', 'Бекор кардан', 'Cancel'),
     'kit.undo': w('Отменить', 'Бекор кардан', 'Undo'),
-    'kit.retry': w('Повторить', 'Такрор', 'Try again'),
+    'kit.retry': w('Повторить', 'Аз нав кӯшиш кардан', 'Try again'),
     'kit.search': w('Поиск', 'Ҷустуҷӯ', 'Search'),
     'kit.saved': w('Избранное', 'Захирашуда', 'Saved messages'),
     'kit.new_messages': w('Новые сообщения', 'Паёмҳои нав', 'New messages'),
     'kit.message': w('Сообщение', 'Паём', 'Message'),
     'kit.send': w('Отправить', 'Фиристодан', 'Send'),
     'kit.attach': w('Прикрепить', 'Замима кардан', 'Attach'),
-    'kit.record': w('Записать голосовое', 'Сабти овоз', 'Record voice'),
+    'kit.record': w('Записать голосовое', 'Паёми овозӣ сабт кардан', 'Record voice'),
     'kit.play': w('Слушать', 'Гӯш кардан', 'Play'),
     'kit.pause': w('Пауза', 'Таваққуф', 'Pause'),
-    'kit.download': w('Скачать, {size}', 'Боргирӣ, {size}', 'Download, {size}'),
+    'kit.download': w('Скачать, {size}', 'Боргирӣ кардан, {size}', 'Download, {size}'),
     'kit.not_downloaded': w('Не скачано', 'Боргирӣ нашуд', 'Not downloaded'),
     'kit.not_sent': w('Не отправлено', 'Фиристода нашуд', 'Not sent'),
     'kit.tick.sending': w('Отправляется', 'Фиристода мешавад', 'Sending'),
@@ -147,10 +159,10 @@
     'kit.sample': w('Образец', 'Намуна', 'Sample'),
     'kit.there': w('там {time}', 'он ҷо {time}', '{time} there'),
     'kit.seen.online': w('в сети', 'дар шабака', 'online'),
-    'kit.seen.min': w('в сети {n} мин назад', '{n} дақиқа пеш', 'online {n} min ago'),
-    'kit.seen.hour': w('в сети {n} ч назад', '{n} соат пеш', 'online {n} h ago'),
-    'kit.seen.yesterday': w('в сети вчера', 'дирӯз', 'online yesterday'),
-    'kit.seen.week': w('в сети на этой неделе', 'ҳамин ҳафта', 'online this week'),
+    'kit.seen.min': w('в сети {n} мин назад', '{n} дақиқа пеш буд', 'last seen {n} min ago'),
+    'kit.seen.hour': w('в сети {n} ч назад', '{n} соат пеш буд', 'last seen {n} h ago'),
+    'kit.seen.yesterday': w('в сети вчера', 'дирӯз буд', 'last seen yesterday'),
+    'kit.seen.week': w('в сети на этой неделе', 'ҳамин ҳафта буд', 'last seen this week'),
     'kit.today': w('Сегодня', 'Имрӯз', 'Today'),
     'kit.yesterday': w('вчера', 'дирӯз', 'yesterday'),
     'kit.mon': w('пн', 'дш', 'Mon'),
@@ -162,7 +174,7 @@
     'kit.sun': w('вс', 'яш', 'Sun'),
     // Added by the kit builder; not in the brief's table. For the copy desk.
     'kit.edited': w('изменено', 'таҳрир шуд', 'edited'),
-    'kit.readonly': w('Писать могут только администраторы', 'Танҳо админҳо навишта метавонанд', 'Only admins can write here'),
+    'kit.readonly': w('Писать могут только админы', 'Танҳо админҳо навишта метавонанд', 'Only admins can write here'),
     'kit.photo': w('Фото', 'Акс', 'Photo'),
     'kit.voice': w('Голосовое', 'Паёми овозӣ', 'Voice message'),
     'kit.file': w('Файл', 'Файл', 'File'),
@@ -170,6 +182,8 @@
     'kit.pinned': w('Закреплено', 'Часпондашуда', 'Pinned'),
     'kit.muted': w('Без звука', 'Бе садо', 'Muted'),
     'kit.reply': w('Ответить', 'Ҷавоб додан', 'Reply'),
+    'kit.video': w('Видео', 'Видео', 'Video'),
+    'kit.uploading': w('Отправляется, {size}', 'Фиристода мешавад, {size}', 'Sending, {size}'),
   });
 
   /* ---- small helpers ---------------------------------------------------- */
@@ -223,6 +237,17 @@
   };
 
   const TABS = [['chats', 'chat_bubble'], ['calls', 'call'], ['explore', 'explore'], ['profile', 'account_circle']];
+  S.strings({
+    'kit.missed_calls': w('Пропущенных звонков: {n}', 'Зангҳои беҷавоб: {n}', 'Missed calls: {n}'),
+    'kit.unread': w('Непрочитанных: {n}', 'Нахонда: {n}', 'Unread: {n}'),
+  });
+  /** Missed calls nobody has looked at yet. Opening the list of calls is looking. */
+  const missedCalls = (active) => {
+    const missed = (S.people?.calls ?? []).filter((x) => x.kind === 'missed' && !x.seen);
+    if (active !== 'calls') return missed.reduce((n, x) => n + (x.n ?? 1), 0);
+    if (!S.state.solo) for (const x of missed) x.seen = true; // a gallery picture reads nothing
+    return 0;
+  };
   K.tabbar = (c, active) => {
     // Nothing to count while the list first loads, or for someone who has only just arrived.
     const none = c?.state === 'empty' || (active === 'chats' && c?.state === 'loading') || Array.isArray(S.arrival?.started);
@@ -230,8 +255,9 @@
     const items = TABS.map(([tab, icon]) => {
       const on = tab === active;
       const label = t(`kit.tab.${tab}`);
-      const n = tab === 'chats' ? waiting : 0;
-      return `<button type="button" data-tab="${tab}"${on ? ' aria-current="page"' : ''}${n ? ` aria-label="${esc(`${label}. ${t('kit.unread_chats', { n })}`)}"` : ''}><span class="tab-ic">${K.icon(icon, { fill: on })}${K.badge(n)}</span><span class="t-tab">${esc(label)}</span></button>`;
+      const n = tab === 'chats' ? waiting : tab === 'calls' && !none ? missedCalls(active) : 0;
+      const counted = tab === 'calls' ? 'kit.missed_calls' : 'kit.unread_chats';
+      return `<button type="button" data-tab="${tab}"${on ? ' aria-current="page"' : ''}${n ? ` aria-label="${esc(`${label}. ${t(counted, { n })}`)}"` : ''}><span class="tab-ic">${K.icon(icon, { fill: on })}${K.badge(n)}</span><span class="t-tab">${esc(label)}</span></button>`;
     }).join('');
     return `<nav class="tabbar"${active ? '' : ' hidden'}>${items}</nav>`;
   };
@@ -251,7 +277,10 @@
   K.avatar = (entity, { size = 48, photo = entity?.photo } = {}) => {
     const e = entity ?? {};
     // The picture lies over the letter; one that cannot load is taken away and the letter is there.
-    const img = photo && !e.deleted ? `<img class="av-photo" src="${esc(photo)}" alt="" draggable="false">` : '';
+    // photo: an address, or { art } for one of the drawings.
+    const drawn = photo?.art && (photo.art === 'non' ? loaf : ART[photo.art]);
+    const img = e.deleted ? '' : drawn ? drawn().replace('class="art"', 'class="av-photo"')
+      : typeof photo === 'string' && photo ? `<img class="av-photo" src="${esc(photo)}" alt="" draggable="false">` : '';
     const box = `style="--av:${size}px" aria-hidden="true"`;
     const half = Math.round(size / 2);
     if (e.kind === 'saved') return `<span class="av saved" ${box}>${K.icon('bookmark', { fill: true, size: half })}</span>`;
@@ -291,19 +320,21 @@
   };
 
   /* ---- lists ------------------------------------------------------------ */
-  const PRE_LABEL = { error: 'kit.not_sent', mic: 'kit.voice', photo: 'kit.photo', description: 'kit.file', check: 'kit.tick.sent', done_all: 'kit.tick.read', schedule: 'kit.tick.sending' };
+  const PRE_LABEL = { error: 'kit.not_sent', mic: 'kit.voice', photo: 'kit.photo', movie: 'kit.video', description: 'kit.file', check: 'kit.tick.sent', done_all: 'kit.tick.read', schedule: 'kit.tick.sending' };
 
-  K.row = ({ lead = '', leadIcon, title = '', sub, who, pre, meta, trail = '', go, act, unread, muted, pinned, strong, disabled, danger, swipe } = {}) => {
+  K.row = ({ lead = '', leadIcon, title = '', sub, who, pre, meta, trail = '', go, act, unread, muted, pinned, strong, disabled, danger, swipe, wrap } = {}) => {
     const bold = strong ?? !!lead;
     const link = !!go && !disabled;
     const oneLine = link && bold;
     const hasSub = has(sub) || has(who) || !!pre;
     const chat = !!lead && hasSub && has(meta);
     const interactive = /<(button|input|a|label|select)[\s>]/.test(trail);
-    const preLabel = pre && (pre.label ?? (PRE_LABEL[pre.icon] ? t(PRE_LABEL[pre.icon]) : undefined));
+    let preLabel = pre && (pre.label ?? (PRE_LABEL[pre.icon] ? t(PRE_LABEL[pre.icon]) : undefined));
+    // A voice row would otherwise be read "Voice message, Voice message, 0:07".
+    if (preLabel && String(sub ?? '').toLocaleLowerCase().startsWith(preLabel.toLocaleLowerCase())) preLabel = undefined;
     const ends = (pinned ? K.icon('keep', { fill: true, size: 16, label: t('kit.pinned') }).replace('class="icon"', 'class="icon pin"') : '') + (interactive && (go || act) ? '' : trail);
     const trailBox = ends ? `<span class="row-trail">${ends}</span>` : '';
-    const text = `<span class="row-text"><span class="row-top"><span class="row-name"><span class="${cls('row-title', bold ? 't-row' : 't-body', oneLine && 'one')}">${esc(title)}</span>${muted ? K.icon('notifications_off', { size: 16, label: t('kit.muted') }) : ''}</span>${has(meta) ? `<span class="row-meta ${lead && hasSub ? 't-num' : 't-sub'}">${esc(meta)}</span>` : ''}${hasSub ? '' : trailBox}</span>${hasSub ? `<span class="row-bottom"><span class="row-pre">${pre ? K.icon(pre.icon, { size: 16, fill: pre.icon === 'error', label: preLabel }).replace('class="icon"', `class="icon ${esc(pre.tone ?? 'ink-2')}"`) : ''}<span class="${cls('row-sub', chat ? 't-body' : 't-sub', oneLine && 'one')}">${has(who) ? `<span class="who">${esc(who)}: </span>` : ''}${esc(sub ?? '')}</span></span>${trailBox}</span>` : ''}</span>`;
+    const text = `<span class="row-text"><span class="row-top"><span class="row-name"><span class="${cls('row-title', bold ? 't-row' : 't-body', oneLine && 'one')}">${esc(title)}</span>${muted ? K.icon('notifications_off', { size: 16, label: t('kit.muted') }) : ''}</span>${has(meta) ? `<span class="row-meta ${lead && hasSub ? 't-num' : 't-sub'}">${esc(meta)}</span>` : ''}${hasSub ? '' : trailBox}</span>${hasSub ? `<span class="row-bottom"><span class="row-pre">${pre ? K.icon(pre.icon, { size: 16, fill: pre.icon === 'error', label: preLabel }).replace('class="icon"', `class="icon ${esc(pre.tone ?? 'ink-2')}"`) : ''}<span class="${cls('row-sub', chat ? 't-body' : 't-sub', oneLine && (wrap ? 'two' : 'one'))}">${has(who) ? `<span class="who">${esc(who)}: </span>` : ''}${esc(sub ?? '')}</span></span>${trailBox}</span>` : ''}</span>`;
     const chevron = ios() && !bold && link && !trail && !danger ? K.icon('chevron_right', { size: 20 }).replace('class="icon"', 'class="icon row-chevron"') : '';
     const bare = !lead && leadIcon ? `<span class="row-icon">${K.icon(leadIcon)}</span>` : '';
     const inner = `${lead ? `<span class="row-lead">${lead}</span>` : bare}${text}${chevron}`;
@@ -344,7 +375,8 @@
 
   K.badge = (count, { muted } = {}) => {
     const n = Number(count) || 0;
-    return n > 0 ? `<span class="${cls('badge t-num', muted && 'muted')}">${n > 999 ? '999+' : n}</span>` : '';
+    // Spoken with what it counts; a bare "2" at the end of a row says nothing.
+    return n > 0 ? `<span class="${cls('badge t-num', muted && 'muted')}" role="img" aria-label="${esc(t('kit.unread', { n }))}">${n > 999 ? '999+' : n}</span>` : '';
   };
 
   const TITLE_W = [52, 38, 61, 44, 57, 35, 48];
@@ -413,9 +445,25 @@
     `<circle cx="${cx}" cy="${cy}" r="${R}" fill="var(${rim})"/><circle cx="${cx}" cy="${cy}" r="${(R * 0.72).toFixed(1)}" fill="var(${face})"/>` +
     `<g fill="var(--pic-7)">${dots(cx, cy, 0, 1, R * 0.035)}${dots(cx, cy, R * 0.17, 6, R * 0.03)}${dots(cx, cy, R * 0.34, 12, R * 0.03, 0.13)}${dots(cx, cy, R * 0.56, 24, R * 0.024)}</g>`;
   const svgOpen = (box) => `<svg class="art" viewBox="0 0 ${box}" preserveAspectRatio="xMidYMid slice" aria-hidden="true">`;
+  // Tulips, a ridge over a lake, a teapot and its bowl: square, few shapes, readable at 32px.
+  const tulip = (x, y, size, tilt) => `<g transform="translate(${x} ${y}) rotate(${tilt}) scale(${size})"><path d="M0 0C-10 0-15-6-15-15C-15-22-13-27-11-30C-6-28-2-23 0-19C2-23 6-28 11-30C13-27 15-22 15-15C15-6 10 0 0 0Z" fill="var(--pic-red-deep)"/><path d="M0-33C-6-29-10.5-19-10-11C-9.5-4-5 0 0 0S9.5-4 10-11C10.5-19 6-29 0-33Z" fill="var(--pic-red)"/></g>`;
+  const poplar = (x, y, h) => `<path d="M${x} ${y - h}C${x + 4.2} ${y - h * 0.7} ${x + 4.6} ${y - h * 0.25} ${x + 1} ${y}H${x - 1}C${x - 4.6} ${y - h * 0.25} ${x - 4.2} ${y - h * 0.7} ${x} ${y - h}Z"/>`;
+  const petals = (x, y, r) => Array.from({ length: 5 }, (_, i) => `<circle cx="${(x + r * Math.cos((i * 2 / 5 - 0.5) * Math.PI)).toFixed(1)}" cy="${(y + r * Math.sin((i * 2 / 5 - 0.5) * Math.PI)).toFixed(1)}" r="${(r * 0.72).toFixed(1)}"/>`).join('');
+  // Oche's avatar: one loaf on the cloth, its middle pressed flat and stamped.
+  const loaf = () => `${svgOpen('100 100')}<rect width="100" height="100" fill="var(--pic-1)"/><path d="M0 72 100 46V100H0Z" fill="var(--pic-2)"/><circle cx="50" cy="51.5" r="40" fill="var(--pic-7)"/><circle cx="50" cy="49.5" r="39.5" fill="var(--pic-5)"/><circle cx="49.4" cy="48.4" r="36" fill="var(--pic-3)"/><circle cx="50" cy="50" r="25.6" fill="var(--pic-5)"/><circle cx="50.6" cy="51" r="23.6" fill="var(--pic-4)"/><g fill="var(--pic-7)">${dots(50.6, 51, 0, 1, 2.6)}${dots(50.6, 51, 7.2, 6, 1.8)}${dots(50.6, 51, 16.4, 14, 1.8, 0.2)}</g></svg>`;
   const ART = {
+    lola: () => `${svgOpen('100 100')}<rect width="100" height="100" fill="var(--pic-2)"/><g fill="none" stroke="var(--pic-leaf-deep)" stroke-width="3.6" stroke-linecap="round"><path d="M50 104C49 84 50 66 50 50M47 104C42 86 32 76 27 64M54 104C60 86 69 74 73 62"/></g><path d="M50 104C28 100 14 84 11 58C30 66 46 80 50 104Z" fill="var(--pic-leaf)"/><path d="M50 104C70 101 86 87 91 63C72 70 56 83 50 104Z" fill="var(--pic-leaf-deep)"/>${tulip(27, 66, 0.95, -17)}${tulip(73, 63, 0.98, 16)}${tulip(50, 52, 1.22, 0)}</svg>`,
+    kuh: () => `${svgOpen('100 100')}<rect width="100" height="100" fill="var(--pic-sky)"/><path d="M0 46 18 28 25 35 33 30 56 72H0Z" fill="var(--pic-rock-far)"/><path d="M14 72 61 22 108 72Z" fill="var(--pic-rock)"/><path d="M61 22 108 72H68L73 56 64 46Z" fill="var(--pic-rock-deep)"/><path d="M18 28 11 35 16 34 19 38 23 33 25 35ZM61 22 47 37 53 36 56 43 61 37 67 43 69 35 74 36Z" fill="var(--pic-snow)"/><path d="M0 71H100V100H0Z" fill="var(--pic-lake)"/><path d="M28 71 61 100 96 71Z" fill="var(--pic-lake-deep)"/><path d="M0 68C18 66 32 72 52 70S82 66 100 68V73H0Z" fill="var(--pic-leaf)"/><g fill="var(--pic-leaf-deep)">${poplar(20, 71, 25)}${poplar(28.5, 72, 18)}${poplar(12.5, 72, 16)}</g></svg>`,
+    choynak: () => `${svgOpen('100 100')}<rect width="100" height="100" fill="var(--pic-4)"/><path d="M0 76H100V100H0Z" fill="var(--pic-red-deep)"/><path d="M28 52C22 40 8 42 9 55C10 66 20 70 30 68" fill="none" stroke="var(--pic-cobalt)" stroke-width="5.5" stroke-linecap="round"/><path d="M61 62C70 60 70 46 80 38L87 41C79 48 80 66 64 75ZM45 36C62 36 70 46 70 58S62 76 56 78H34C28 76 20 70 20 58S28 36 45 36ZM31 38C33 29 57 29 59 38Z" fill="var(--pic-cobalt)"/><circle cx="45" cy="26.5" r="4.6" fill="var(--pic-cobalt)"/><path d="M33 77H57L59 83H31Z" fill="var(--pic-cobalt-deep)"/><path d="M31 38.5H59" stroke="var(--pic-3)" stroke-width="2.6" stroke-linecap="round"/><g fill="var(--pic-porcelain)">${petals(44, 57, 7)}<path d="M62 70H92C92 80 86 85 82 86H72C68 85 62 80 62 70Z"/></g><circle cx="44" cy="57" r="4.3" fill="var(--pic-3)"/><path d="M71 85H83V88H71Z" fill="var(--pic-cobalt)"/><path d="M63.5 75H90.5" stroke="var(--pic-cobalt)" stroke-width="3"/><ellipse cx="77" cy="70" rx="15" ry="3.2" fill="var(--pic-porcelain)"/><ellipse cx="77" cy="70" rx="12" ry="2" fill="var(--pic-5)"/></svg>`,
     non: () => `${svgOpen('240 180')}<rect width="240" height="180" fill="var(--pic-1)"/><path d="M0 132 240 96V182H0Z" fill="var(--pic-2)"/>${bread(200, 48, 58, '--pic-5', '--pic-6')}${bread(94, 98, 72, '--pic-3', '--pic-4')}</svg>`,
     map: () => `${svgOpen('320 180')}<rect width="320" height="180" fill="var(--pic-land)"/><path d="M-10 150C60 118 110 176 190 140S290 96 340 112V190H-10Z" fill="var(--pic-water)"/><g fill="none" stroke="var(--pic-road)" stroke-linecap="round"><path d="M-10 62 330 30" stroke-width="13"/><path d="M52-10 74 132M128-10 146 140M206-10 220 128M274-10 286 96M-10 104 330 72" stroke-width="7"/></g><path d="M133 48 211 40 220 128" fill="none" stroke="var(--pic-mark)" stroke-width="7" stroke-linecap="round"/></svg>`,
+  };
+
+  // '1,2 / 3,1 МБ'. The prototype has no network, so without `done` it is always half way.
+  const part = ({ size, done }) => {
+    const [num, unit] = String(size).split(/\s+/);
+    const half = (Number(num.replace(',', '.')) || 0) / 2;
+    return K.size(`${done ?? (/[.,]/.test(num) ? half.toFixed(1) : Math.round(half))} / ${num} ${unit ?? ''}`.trim());
   };
 
   K.photo = (opts = {}) => {
@@ -427,26 +475,48 @@
     const frame = `class="photo ${o.state}" style="aspect-ratio:${ratio.toFixed(4)}" ${pack('photo', o)}`;
     const big = K.size(o.size);
     const art = ART[o.art];
+    const length = o.video && has(o.seconds) ? mmss(o.seconds) : '';
+    // A video keeps its play mark and length in a corner in every state; a failed one keeps its size there too.
+    const badge = (size) => (o.video ? `<span class="chip length t-num">${K.icon('play_arrow', { fill: true, size: 16 })}${esc([length, size].filter(Boolean).join(', '))}</span>` : '');
+    const named = o.video ? [t('kit.video'), length].filter(Boolean).join(' ') : '';
+    const about = (label) => (named ? `${named}. ${label}` : label);
+    const stamp = () => (o.time ? `<span class="chip time t-num">${K.stamp({ time: o.time, state: o.tick, edited: o.edited, offline: o.offline })}</span>` : '');
     // Not here yet: its own tiny preview, softened, with the words on a chip. No preview, plain tile.
     const tile = (icon, words, label, extra = '') => {
       const inside = `${K.icon(icon, { size: 22, fill: icon === 'error' })}<span class="photo-size t-row">${esc(words)}</span>`;
-      return `<button type="button" ${art ? frame.replace('class="photo ', 'class="photo preview ') : frame} data-act="download" aria-label="${esc(label)}"${extra}>${art ? `${art()}<span class="chip get">${inside}</span>` : inside}</button>`;
+      return `<button type="button" ${art ? frame.replace('class="photo ', 'class="photo preview ') : frame} data-act="download" aria-label="${esc(about(label))}"${extra}>${art ? `${art()}<span class="chip get">${inside}</span>` : inside}${badge(icon === 'error' ? big : '')}</button>`;
     };
     if (o.state === 'away') return tile('arrow_downward', big, t('kit.download', { size: big }));
     if (o.state === 'failed') return tile('error', t('kit.not_downloaded'), `${t('kit.not_downloaded')}. ${t('kit.retry')}`);
     if (o.state === 'loading') {
-      const [num, unit] = String(o.size).split(/\s+/);
-      const half = (Number(num.replace(',', '.')) || 0) / 2;
-      const words = K.size(`${/[.,]/.test(num) ? half.toFixed(1) : Math.round(half)} / ${num} ${unit ?? ''}`.trim());
+      const words = part(o);
       return tile('close', words, `${t('kit.cancel')}. ${words}`, ' aria-busy="true"');
     }
+    const picture = art ? `${art()}<span class="chip sample t-num">${esc(t('kit.sample'))}</span>` : `${K.icon(o.video ? 'movie' : 'photo')}<span class="photo-alt t-sub">${esc(o.alt ?? (named || alt))}</span>`;
+    // Going out: my own picture, clear, under the same chip and cross as a download. Only the chip stops it.
+    if (o.state === 'uploading') {
+      const words = o.offline ? big : part(o);
+      return `<div ${o.offline ? frame.replace('class="photo ', 'class="photo offline ') : frame} role="group" aria-label="${esc(o.alt ?? (named || alt))}">${picture}<button type="button" class="chip get" data-act="cancel-upload" aria-label="${esc(`${t('kit.cancel')}. ${t('kit.uploading', { size: words })}`)}">${K.icon('close', { size: 22 })}<span class="photo-size t-row">${esc(words)}</span></button>${badge('')}${stamp()}</div>`;
+    }
     const tag = o.go || o.act ? 'button' : 'div';
-    const role = tag === 'button' ? `type="button"${nav({ go: o.go, act: o.act })} aria-label="${esc(alt)}"` : `role="img" aria-label="${esc(alt)}"`;
-    return `<${tag} ${frame} ${role}>${art ? `${art()}<span class="chip sample t-num">${esc(t('kit.sample'))}</span>` : `${K.icon('photo')}<span class="photo-alt t-sub">${esc(alt)}</span>`}${o.time ? `<span class="chip time t-num">${K.stamp({ time: o.time, state: o.tick, edited: o.edited })}</span>` : ''}</${tag}>`;
+    const said = o.alt ? about(o.alt) : named || alt;
+    const role = tag === 'button' ? `type="button"${nav({ go: o.go, act: o.act })} aria-label="${esc(said)}"` : `role="img" aria-label="${esc(said)}"`;
+    const play = o.video && art ? `<span class="play">${K.icon('play_arrow', { fill: true, size: 32 })}</span>` : '';
+    return `<${tag} ${frame} ${role}>${picture}${play}${badge('')}${stamp()}</${tag}>`;
   };
 
   const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
   const tail = (o) => (o.time ? K.stamp({ time: o.time, state: o.tick, edited: o.edited, offline: o.offline }) : '');
+
+  /* A voice message with measured loudness (0..31, up to 128 of them) is drawn as 40 bars, 2px and 2px between.
+     Without them it stays a line: nothing is drawn that nobody measured. */
+  const BARS = 40;
+  const wave = (values) => `<svg width="${BARS * 4 - 2}" height="20" viewBox="0 0 ${BARS * 4 - 2} 20">${Array.from({ length: BARS }, (_, i) => {
+    const from = Math.floor((i * values.length) / BARS);
+    const loud = Math.max(...values.slice(from, Math.max(from + 1, Math.floor(((i + 1) * values.length) / BARS))));
+    const h = 3 + Math.round((Math.min(31, Math.max(0, loud)) / 31) * 17);
+    return `<rect x="${i * 4}" y="${(20 - h) / 2}" width="2" height="${h}" rx="1"/>`;
+  }).join('')}</svg>`;
 
   K.voice = (opts = {}) => {
     const o = { seconds: 0, size: '', progress: 0, ...opts };
@@ -457,7 +527,8 @@
     const playing = o.state === 'playing';
     const away = o.state === 'away' || o.state === 'loading';
     const facts = [mmss(o.seconds), away && o.size ? K.size(o.size) : ''].filter(Boolean).join(', ');
-    return `<div class="voice" ${pack('voice', o)}><button type="button" class="${cls('ctl', o.state === 'loading' && 'loading')}" data-act="play" aria-label="${esc(t(playing ? 'kit.pause' : 'kit.play'))}"${o.state === 'loading' ? ' aria-busy="true"' : ''}>${K.icon(playing ? 'pause' : 'play_arrow', { fill: true })}</button><span class="voice-body"><span class="track" aria-hidden="true"><i style="width:${Math.round(Math.min(1, o.progress) * 100)}%"></i></span><span class="meta t-num"><span>${esc(facts)}</span>${unheard ? `<span class="dot" role="img" aria-label="${esc(t('kit.unheard'))}"></span>` : ''}${tail(o)}</span></span></div>`;
+    const bars = o.waveform?.length ? wave(o.waveform) : '';
+    return `<div class="voice" ${pack('voice', o)}><button type="button" class="${cls('ctl', o.state === 'loading' && 'loading')}" data-act="play" aria-label="${esc(t(playing ? 'kit.pause' : 'kit.play'))}"${o.state === 'loading' ? ' aria-busy="true"' : ''}>${K.icon(playing ? 'pause' : 'play_arrow', { fill: true })}</button><span class="voice-body"><span class="${cls('track', bars && 'wave')}" aria-hidden="true">${bars}<i style="width:${Math.round(Math.min(1, o.progress) * 100)}%">${bars}</i></span><span class="meta t-num"><span>${esc(facts)}</span>${unheard ? `<span class="dot" role="img" aria-label="${esc(t('kit.unheard'))}"></span>` : ''}${tail(o)}</span></span></div>`;
   };
 
   /* A file name on one line: the start gives way, the last letters and the extension never do. */
@@ -468,18 +539,28 @@
     const cut = Math.max(0, stem.length - 3);
     return `<span class="fn-head">${esc(stem.slice(0, cut).join(''))}</span><span class="fn-tail">${esc(stem.slice(cut).join('') + ext)}</span>`;
   };
+  /* In a file message the name wraps instead, and the extension stays in one piece. */
+  const wrapName = (name) => {
+    const ext = EXT.exec(name)?.[0] ?? '';
+    return `${esc(name.slice(0, name.length - ext.length))}${ext ? `<wbr><span class="file-ext">${esc(ext)}</span>` : ''}`;
+  };
   K.file = (opts = {}) => {
-    const o = { name: t('kit.file'), size: '', state: 'away', ...opts };
+    const o = { name: t(opts.video ? 'kit.video' : 'kit.file'), size: '', state: 'away', ...opts };
     o.key = o.key ?? o.id ?? `f|${o.name}|${o.size}`;
     if (o.state === 'away' && got.has(o.key)) o.state = 'here';
-    const icon = /\.(mp3|m4a|ogg|opus|wav|aac)$/i.test(o.name) ? 'audio_file' : 'description';
+    const icon = o.video ? 'play_arrow' : /\.(mp3|m4a|ogg|opus|wav|aac)$/i.test(o.name) ? 'audio_file' : 'description';
+    const mark = () => K.icon(icon, { fill: !!o.video });
     let ctl;
     if (o.state === 'away') ctl = `<button type="button" class="ctl" data-act="download" aria-label="${esc(t('kit.download', { size: K.size(o.size) }))}">${K.icon('arrow_downward')}</button>`;
     else if (o.state === 'loading') ctl = `<button type="button" class="ctl loading" data-act="download" aria-busy="true" aria-label="${esc(t('kit.cancel'))}">${K.icon('close')}</button>`;
-    else if (o.go || o.act) ctl = `<button type="button" class="ctl" aria-label="${esc(o.name)}"${nav({ go: o.go, act: o.act })}>${K.icon(icon)}</button>`;
-    else ctl = `<span class="ctl">${K.icon(icon)}</span>`;
-    const facts = o.state === 'here' ? '' : K.size(o.size);
-    return `<div class="file" ${pack('file', o)}>${ctl}<span class="file-body"><span class="file-name fn t-body" title="${esc(o.name)}">${fileName(o.name)}</span>${facts || o.time ? `<span class="meta t-num"><span>${esc(facts)}</span>${tail(o)}</span>` : ''}</span></div>`;
+    else if (o.state === 'uploading') ctl = `<button type="button" class="${cls('ctl', !o.offline && 'loading')}" data-act="cancel-upload"${o.offline ? '' : ' aria-busy="true"'} aria-label="${esc(`${t('kit.cancel')}. ${t('kit.uploading', { size: o.offline ? K.size(o.size) : part(o) })}`)}">${K.icon('close')}</button>`;
+    else if (o.go || o.act) ctl = `<button type="button" class="ctl" aria-label="${esc(o.name)}"${nav({ go: o.go, act: o.act })}>${mark()}</button>`;
+    else ctl = `<span class="ctl">${mark()}</span>`;
+    const size = o.state === 'here' ? '' : o.state === 'uploading' && !o.offline ? part(o) : K.size(o.size);
+    const facts = [o.video && has(o.seconds) ? mmss(o.seconds) : '', size].filter(Boolean).join(', ');
+    // The clock of the stamp says that it waits; without a stamp it stands beside the size.
+    const waiting = o.state === 'uploading' && o.offline && !o.time ? K.icon('schedule', { size: 16 }) : '';
+    return `<div class="file" ${pack('file', o)}>${ctl}<span class="file-body"><span class="file-name t-body" title="${esc(o.name)}">${wrapName(o.name)}</span>${facts || o.time ? `<span class="meta t-num"><span>${esc(facts)}</span>${waiting}${tail(o)}</span>` : ''}</span></div>`;
   };
 
   K.bubble = ({ id, mine = false, chain = 'only', author, picture, reply, photo, voice, file, text, time, state, edited, offline, swipe } = {}) => {
@@ -521,13 +602,15 @@
   const cap = (s) => s.charAt(0).toLocaleUpperCase() + s.slice(1);
   K.dayLine = (v) => `<div class="day t-num">${esc(cap(K.when(str(v, 'today'))))}</div>`;
   K.unreadLine = (text) => `<div class="unread-line t-label">${esc(str(text, t('kit.new_messages')))}</div>`;
-  K.systemLine = (text) => `<div class="system t-sub">${esc(str(text, ''))}</div>`;
+  K.systemLine = (text, { icon, tone = 'ink-2', action } = {}) => (!icon && !action
+    ? `<div class="system t-sub">${esc(str(text, ''))}</div>`
+    : `<div class="${cls('system t-sub has-mark', action && 'has-action')}">${icon ? K.icon(icon, { size: 16 }).replace('class="icon"', `class="icon ${esc(tone)}"`) : ''}<span>${esc(str(text, ''))}</span>${action ? K.iconButton({ icon: 'call', ...action }) : ''}</div>`);
 
   K.composer = ({ value = '', reply, state = 'idle', seconds = 0, note } = {}) => {
     if (state === 'closed') return `<div class="composer"><p class="composer-note t-sub">${esc(note ?? t('kit.readonly'))}</p></div>`;
     const send = (hidden) => `<button type="button" class="send" data-act="send" aria-label="${esc(t('kit.send'))}"${hidden ? ' hidden' : ''}>${K.icon('send', { fill: true })}</button>`;
     if (state === 'recording') {
-      return `<div class="composer"><div class="composer-row"><div class="rec" role="status" aria-label="${esc(t('kit.record'))}"><span class="rec-mic">${K.icon('mic', { fill: true })}</span><span class="t-row" style="font-variant-numeric:tabular-nums">${mmss(seconds)}</span></div><button type="button" class="textbtn t-row" data-act="cancel-record">${esc(t('kit.cancel'))}</button>${send(false)}</div></div>`;
+      return `<div class="composer"><div class="composer-row"><div class="rec" role="timer" aria-live="off" aria-label="${esc(t('kit.record'))}"><span class="rec-mic">${K.icon('mic', { fill: true })}</span><span class="t-row" style="font-variant-numeric:tabular-nums">${mmss(seconds)}</span></div><button type="button" class="textbtn t-row" data-act="cancel-record">${esc(t('kit.cancel'))}</button>${send(false)}</div></div>`;
     }
     const full = String(value).trim() !== '';
     const above = reply ? `<div class="composer-reply">${K.quote(reply)}${K.iconButton({ icon: 'close', label: t('kit.close'), act: 'cancel-reply', tone: 'mountain' })}</div>` : '';
@@ -642,7 +725,19 @@
     dropSnack();
     const host = el(`<div class="snack-host">${K.snackbar({ text, action: undo ? action ?? t('kit.undo') : undefined })}</div>`);
     phone().append(host);
-    snacking = { host, undo, at: front, watch: new ResizeObserver(placeSnack), timer: setTimeout(dropSnack, 6000) };
+    const live = (snacking = { host, undo, at: front, watch: new ResizeObserver(placeSnack), timer: 0 });
+    // With something to undo there is more to read and decide, and a finger or focus on it stops the clock.
+    let down = false;
+    const stop = () => clearTimeout(live.timer);
+    const run = (focused = host.contains(document.activeElement)) => {
+      stop();
+      if (snacking === live && !down && !focused) live.timer = setTimeout(dropSnack, undo ? 10000 : 6000);
+    };
+    host.addEventListener('pointerdown', () => { down = true; stop(); });
+    for (const type of ['pointerup', 'pointercancel', 'pointerleave']) host.addEventListener(type, () => { if (down) { down = false; run(); } });
+    host.addEventListener('focusin', stop);
+    host.addEventListener('focusout', (e) => run(host.contains(e.relatedTarget)));
+    run();
     placeSnack();
     snacking.watch.observe(host);
   };
@@ -652,7 +747,7 @@
   /* ---- waiting, nothing, offline ---------------------------------------- */
   K.empty = ({ title = '', body = '', action } = {}) => {
     const act = !action ? '' : typeof action === 'string' ? action : K.button({ ...action, fit: true });
-    return `<div class="empty"><h2 class="t-title">${esc(title)}</h2><p class="t-body">${esc(body)}</p>${act ? `<div class="empty-action">${act}</div>` : ''}</div>`;
+    return `<div class="empty"><h2 class="t-title">${esc(title)}</h2>${has(body) ? `<p class="t-body">${esc(body)}</p>` : ''}${act ? `<div class="empty-action">${act}</div>` : ''}</div>`;
   };
 
   K.banner = ({ icon = 'cloud_off', text, act, label } = {}) =>
@@ -910,8 +1005,77 @@
     swallow = false;
     e.preventDefault();
     e.stopPropagation();
-    open?.parentElement.classList.remove('open');
+    if (open) open.parentElement.classList.remove('open');
   }, true);
+
+  /* ---- gestures: a page dragged right goes back ------------------------- */
+  // Recording, typing, sliders and anything that scrolls sideways keep their own drag,
+  // and a drag that starts on an open row closes the row.
+  let leaving = null;
+  document.addEventListener('pointerdown', (e) => {
+    leaving = null;
+    if (!e.isPrimary || e.button !== 0) return;
+    const node = e.target.closest?.('#phone > .page');
+    if (!node?.querySelector(':scope > header [data-back]') || e.target.closest('input, textarea, .composer, .swipe.open')) return;
+    const wide = e.target.closest('[data-scroll-x]');
+    if (wide && wide.scrollWidth > wide.clientWidth) return; // a zoomed photo is moved, not left
+    leaving = { node, x: e.clientX, y: e.clientY, id: e.pointerId, live: false };
+  });
+  document.addEventListener('pointermove', (e) => {
+    const d = leaving;
+    if (!d || d.live || e.pointerId !== d.id) return;
+    const dx = e.clientX - d.x;
+    const dy = e.clientY - d.y;
+    if ((Math.abs(dy) > SLOP && Math.abs(dy) >= Math.abs(dx)) || dx < -SLOP || !e.buttons) leaving = null;
+    else if (dx > SLOP && dx > Math.abs(dy) * 1.5) d.live = true;
+  });
+  document.addEventListener('pointercancel', (e) => { if (e.pointerId === leaving?.id) leaving = null; });
+  document.addEventListener('pointerup', (e) => {
+    const d = leaving;
+    if (!d || e.pointerId !== d.id) return;
+    leaving = null;
+    if (!d.live) return;
+    swallow = true; // the drag was not a tap on whatever it began on
+    setTimeout(() => { swallow = false; });
+    const dx = e.clientX - d.x;
+    if (d.node.isConnected && dx > d.node.offsetWidth / 3 && Math.abs(e.clientY - d.y) < dx && !String(getSelection())) S.back();
+  });
+
+  /* ---- gestures: a sheet pulled down ------------------------------------ */
+  let pull = null;
+  document.addEventListener('pointerdown', (e) => {
+    pull = null;
+    const head = e.isPrimary && e.button === 0 ? e.target.closest?.('#phone > .overlay.kind-sheet .sheet-head') : null;
+    if (!head || e.target.closest('button, input, textarea, a')) return;
+    const sheet = head.closest('.overlay');
+    sheet.classList.remove('enter'); // its animation would hold the sheet still
+    sheet.style.transition = '';
+    sheet.setPointerCapture?.(e.pointerId);
+    pull = { sheet, id: e.pointerId, y: e.clientY, from: e.timeStamp, by: 0 };
+  });
+  document.addEventListener('pointermove', (e) => {
+    const d = pull;
+    if (!d || e.pointerId !== d.id) return;
+    d.by = Math.max(0, e.clientY - d.y);
+    d.sheet.style.transform = d.by ? `translateY(${d.by}px)` : '';
+  });
+  const letGo = (e) => {
+    const d = pull;
+    if (!d || e.pointerId !== d.id) return;
+    pull = null;
+    const flick = d.by > 24 && d.by / Math.max(1, e.timeStamp - d.from) > 0.4; // px a millisecond
+    const shut = e.type === 'pointerup' && (d.by > 80 || flick);
+    if (!reduced()) d.sheet.style.transition = 'transform .18s ease-out';
+    d.sheet.style.transform = shut ? 'translateY(100%)' : '';
+    if (!shut) return;
+    setTimeout(() => {
+      if (!d.sheet.isConnected) return; // something else closed it meanwhile
+      S.closeOverlay();
+      if (d.sheet.isConnected) d.sheet.style.transform = ''; // a gallery picture stays open
+    }, reduced() ? 0 : 180);
+  };
+  document.addEventListener('pointerup', letGo);
+  document.addEventListener('pointercancel', letGo);
 
   // iOS Safari only applies :active when a touch listener exists.
   document.addEventListener('touchstart', () => {}, { passive: true });

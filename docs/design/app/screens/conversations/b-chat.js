@@ -12,10 +12,23 @@
   const B = (S.conversationsB = {});
 
   const ID = 'conversations/chat';
-  const DEFAULT_CHAT = { default: 'ocha', group: 'oila', channel: 'mahalla', saved: 'saved', new: 'alisher', loading: 'ocha', offline: 'ocha', failed: 'ocha', recording: 'ocha', replying: 'oila', evening: 'ocha', blocked: 'umed' };
+  const DEFAULT_CHAT = { default: 'ocha', group: 'oila', channel: 'mahalla', saved: 'saved', new: 'madina', loading: 'ocha', offline: 'ocha', failed: 'ocha', recording: 'ocha', replying: 'oila', evening: 'ocha', blocked: 'umed', readonly: 'brigada', removed: 'brigada', uploading: 'ocha', video: 'zarina', recorded: 'ocha', 'no-mic': 'ocha', 'too-long': 'ocha' };
   // Sample content, not interface words.
   const EVENING = { now: '21:40', draft: 'Оча, пул фиристодам. Фардо занг мезанам' };
   const WAITING = { text: 'Расидам, ҳамааш хуб', time: '13:02' };
+  // Drawn in one state each, before anybody has touched anything.
+  const SAMPLES = {
+    offline: [{ ...WAITING, offline: true }],
+    uploading: [
+      { photo: { art: 'non', size: '3,1 МБ', w: 4, h: 3, state: 'here', alt: 'Нони гарм аз танӯр' }, done: '1,2', time: '13:07' },
+      { file: { name: 'паспорт_нусха.pdf', size: '640 КБ', state: 'here' }, done: '320', time: '13:07' },
+    ],
+  };
+  const LONG = 'Оча, салом. Ҳамааш хуб, кор бисёр, ҳаво хунук. Ба ҳама салом расонед. '.repeat(58); // over the limit
+  // The server refuses a text longer than this; the count of what is left shows a little before.
+  const LIMIT = 4096;
+  const WARN = 3900;
+  const letters = (text) => [...String(text ?? '')].length;
 
   const views = {};
   const view = (id) => (views[id] ??= {});
@@ -34,13 +47,22 @@
   };
   const nowFor = (state) => (state === 'evening' ? EVENING.now : W.now);
   const personFor = (e, state) => (state === 'evening' ? { ...e, lastSeen: '1h' } : e);
-  const mine = (e) => e.kind !== 'channel' || e.owner === 'me' || !!e.admins?.includes('me');
+  // Someone taken out of a group, or who left it, reads what was there and writes nothing.
+  const gone = ({ e, state }) => e.kind === 'group' && (state === 'removed' || !e.members.includes('me'));
+  const mine = (e) => {
+    if (e.kind === 'channel') return e.owner === 'me' || !!e.admins?.includes('me');
+    if (e.kind !== 'group') return true;
+    // Where only admins write, the server refuses everyone else, so nothing is offered.
+    return !S.people || S.people.rule(e, 'write') === 'all' || ['owner', 'admin'].includes(S.people.role(e));
+  };
   const barred = ({ id, e, state }) => e.kind === 'person' && ((state === 'blocked' && !view(id).unblocked) || V.blocked(id));
-  const writable = (ctx) => mine(ctx.e) && !barred(ctx);
+  const writable = (ctx) => mine(ctx.e) && !barred(ctx) && !gone(ctx) && ctx.state !== 'readonly';
   const listOf = (id) => W.messages[id] ?? [];
   const alive = (id, n) => { const m = listOf(id)[n]; return m?.from && !m.gone ? m : undefined; };
 
-  const draftOf = ({ id, state }) => view(id).draft ?? (state === 'evening' ? EVENING.draft : V.chat(id)?.draft ?? '');
+  const draftOf = ({ id, state }) => view(id).draft ?? (state === 'evening' ? EVENING.draft : state === 'too-long' ? LONG : V.chat(id)?.draft ?? '');
+  // A recording that was walked away from, waiting to be sent or thrown away.
+  const recorded = ({ id, state }) => view(id).recDraft ?? (state === 'recorded' && !view(id).recDone ? { seconds: 7 } : undefined);
   const replyOf = ({ id, state }) => {
     const v = view(id);
     const n = v.reply !== undefined ? v.reply : state === 'replying' ? 4 : null;
@@ -56,23 +78,47 @@
 
   /* ---- sending ----------------------------------------------------------- */
   const inflight = new Set();
+  // How much of '3,1 МБ' has gone, as the bare number the kit writes before the slash.
+  const share = (size, part) => {
+    const [num] = String(size).split(/\s+/);
+    const value = (Number(num.replace(',', '.')) || 0) * part;
+    return /[.,]/.test(num) ? value.toFixed(1).replace('.', ',') : String(Math.round(value));
+  };
+  // A photo or a file goes piece by piece, and can be stopped between two of them.
+  const upload = (chat, n, key) => {
+    let step = 0;
+    const timer = setInterval(() => {
+      const m = listOf(chat)[n];
+      const stop = () => { clearInterval(timer); inflight.delete(key); };
+      if (!m || m.gone || m.state !== 'sending' || m.later) { stop(); return; }
+      step += 1;
+      if (step < 4) { V.set(chat, n, { done: share((m.photo ?? m.file).size, step / 4) }); return; }
+      stop();
+      V.set(chat, n, { state: 'sent', done: undefined, offline: undefined });
+    }, 700);
+  };
   // Stand-in for the server: one tick after 900 ms.
   const deliver = (chat, n) => {
     const key = `${chat}-${n}`;
     if (inflight.has(key)) return;
     inflight.add(key);
+    const first = listOf(chat)[n];
+    if (first && (first.photo || first.file) && !first.later) { upload(chat, n, key); return; }
     setTimeout(() => {
       inflight.delete(key);
       const m = listOf(chat)[n];
       if (m && !m.gone && m.state === 'sending' && !m.later) V.set(chat, n, { state: 'sent', offline: undefined });
     }, 900);
   };
-  // The offline sample is only drawn until a person touches something; then it is a real message.
+  // A sample is only drawn until a person touches something; then it is a real message.
   const materialise = ({ id, state }) => {
     const v = view(id);
-    if (state !== 'offline' || v.offlineAdded) return;
-    v.offlineAdded = true;
-    V.say(id, { ...WAITING, offline: true, typed: true });
+    if (!SAMPLES[state] || v.sampled === state) return;
+    v.sampled = state;
+    for (const sample of SAMPLES[state]) {
+      const n = V.say(id, { ...sample, typed: true });
+      if (!sample.offline) deliver(id, n);
+    }
   };
   const send = (ctx, message) => {
     const { id, e, state } = ctx;
@@ -89,6 +135,40 @@
     return n;
   };
 
+  /* ---- night ------------------------------------------------------------- */
+  // Asked before anything that would wake them: a text, a voice message, a photo. Not about somebody
+  // who was here in the last half hour, and only until the question has been answered once.
+  const nightly = ({ id, e, state }) => {
+    if (e.kind !== 'person' || view(id).tonight) return false;
+    const p = personFor(e, state);
+    const seen = S.lastSeen ? S.lastSeen(p) : p.lastSeen;
+    const minutes = /^(\d+)m$/.exec(seen ?? '');
+    if (seen === 'online' || (minutes && Number(minutes[1]) < 30)) return false;
+    return V.night(p, nowFor(state));
+  };
+  /** `waiting` is what goes once they answer; without it, what is in the field goes. */
+  const ask = ({ id, state }, waiting) => {
+    view(id).waiting = waiting;
+    S.go(`conversations/late?chat=${id}&now=${nowFor(state)}`);
+  };
+
+  /* ---- said aloud -------------------------------------------------------- */
+  // One hidden line outside every page, so a repaint cannot take it away before it is read.
+  let spoken = 0;
+  const announce = (text) => {
+    const phone = document.getElementById('phone');
+    let line = phone.querySelector(':scope > .conversations-live');
+    if (!line) {
+      line = document.createElement('p');
+      line.className = 'sr conversations-live';
+      line.setAttribute('role', 'status');
+      phone.append(line);
+    }
+    line.textContent = '';
+    clearTimeout(spoken);
+    spoken = setTimeout(() => { line.textContent = text; }, 100);
+  };
+
   /* ---- the header -------------------------------------------------------- */
   const header = ({ id, e, state }) => {
     const keep = W.now;
@@ -102,18 +182,28 @@
       const cut = state === 'offline' || modeOf({ id, state }) === 'failed';
       // Where someone is and when they are awake is not said of a stranger, or of someone I blocked.
       const closed = barred({ id, e, state });
-      sub = p.stranger || closed ? [p.handle && `@${p.handle}`] : [cut ? '' : K.seen(p), V.clock(C, p)];
+      // S.seen says nothing when privacy says nothing; see you/b-privacy.js.
+      const seen = cut ? '' : S.seen ? S.seen(p) : K.seen(p);
+      const clock = V.clock(C, p);
+      // At night the hour there is the thing to read, so it comes first.
+      const about = V.night(p, W.now) ? [clock, seen] : [seen, clock];
+      sub = p.stranger || closed ? [p.handle && `@${p.handle}`] : about.some(Boolean) ? about : [p.handle && `@${p.handle}`];
       go = `people/person?id=${id}`;
-      if (!closed) action = { icon: 'call', label: t('conversations.call'), ...(state === 'offline' ? { act: 'no-call' } : { go: V.night(p, W.now) ? `people/call-late?id=${id}` : `people/call?id=${id}&state=calling` }) };
+      if (!closed) action = { icon: 'call', label: t('conversations.call'), ...(state === 'offline' ? { act: 'no-call' } : { go: S.people.callRef(p) }) };
     } else if (e.kind === 'group') {
-      sub = [t('conversations.members', { n: e.members.length }), V.clock(C, e)];
-      go = `people/room?id=${id}`;
+      // Out of the group I am not one of those counted, and its page has nothing for me to do.
+      const out = gone({ e, state });
+      sub = [S.people.count(e.members.filter((x) => !out || x !== 'me').length, 'members')]; // a group has no clock
+      if (!out) go = `people/room?id=${id}`;
     } else if (e.kind === 'channel') {
-      sub = [t('conversations.subscribers', { n: e.subscribers ?? 1 })];
+      sub = [S.people.count(e.subscribers ?? 1, 'subscribers')];
       go = `people/room?id=${id}&state=channel`;
     } else sub = [t('conversations.only_you')];
     W.now = keep;
-    return K.header({ back: true, lead: K.avatar(e, { size: 40 }), title: V.name(C, id), subtitle: sub.filter(Boolean).join(', '), go, actions: [action] });
+    // Where the line is too long it breaks between the clock and «seen», not before the last word. «в сети на этой
+    // неделе» is a line of its own in the largest text and breaks as it needs.
+    const line = sub.filter(Boolean).map((x) => (x.length > 20 ? x : x.replaceAll(' ', '\u00a0'))).join(', ');
+    return K.header({ back: true, lead: K.avatar(e, { size: 40 }), title: V.name(C, id), subtitle: line, go, actions: [action] });
   };
 
   /* ---- the thread -------------------------------------------------------- */
@@ -127,6 +217,10 @@
     else if (own) a.state = m.state;
     if (own && m.state === 'sending' && (state === 'offline' || m.later || m.offline)) a.offline = true;
     if (e.kind === 'group' && !own) { a.author = V.name(C, m.from); a.picture = W.get(m.from); }
+    // My own photo or file on its way: how much has gone, and a cross that stops it.
+    const going = own && m.state === 'sending' && !m.later && (m.photo || m.file)
+      ? { state: 'uploading', done: m.done ?? '0', offline: !!a.offline }
+      : {};
     let to;
     if (m.fwd) a.reply = { author: t('conversations.forwarded'), text: V.name(C, m.fwd) };
     else if (m.reply !== undefined && m.reply !== null) {
@@ -134,16 +228,100 @@
       if (alive(id, m.reply)) { a.reply = { author: V.name(C, o.from), ...V.preview(C, o) }; to = m.reply; }
       else a.reply = { author: o?.from ? V.name(C, o.from) : '', text: t('conversations.original_gone') };
     }
-    if (m.photo) a.photo = { ...m.photo, go: `conversations/viewer?chat=${id}&m=${n}` };
+    if (m.photo) a.photo = { ...m.photo, ...going, go: `conversations/viewer?chat=${id}&m=${n}` };
     if (m.voice) a.voice = { ...m.voice };
-    if (m.file) a.file = { ...m.file, act: 'open-file' };
-    if (e.kind === 'channel' || barred(ctx)) a.swipe = false;
-    return { key: `m${n}`, sig: JSON.stringify({ ...a, picture: a.picture?.id }), html: K.bubble(a), to, state: m.state };
+    if (m.file) a.file = { ...m.file, ...going, act: 'open-file' };
+    if (e.kind === 'channel' || !writable(ctx)) a.swipe = false;
+    return { key: `m${n}`, sig: JSON.stringify({ ...a, picture: a.picture?.id }), html: K.bubble(a), to, state: m.state, label: spokenMessage(ctx, m, a) };
+  };
+  const lower = (s) => s.charAt(0).toLocaleLowerCase() + s.slice(1);
+  /** A message in one breath, for someone who cannot see whose side it is on. */
+  const spokenMessage = ({ id, e, state }, m, a) => {
+    const who = m.from === 'me' ? t('conversations.you') : e.kind === 'channel' ? V.name(C, id) : V.name(C, m.from);
+    const video = m.photo?.video && `${t('kit.video')} ${mmss(m.photo.seconds ?? 0)}`;
+    const what = m.voice ? [V.preview(C, m).text]
+      : m.photo ? [video || t('kit.photo'), m.text]
+        : m.file ? [t('kit.file'), m.file.name, m.text]
+          : [m.text];
+    if (m.fwd) what.unshift(`${t('conversations.forwarded')}: ${V.name(C, m.fwd)}`);
+    else if (a.reply) what.unshift(t('conversations.said_reply', { who: a.reply.author }));
+    if (m.edited) what.push(t('kit.edited'));
+    if (a.state) {
+      const waits = a.state === 'sending' && m.later && state !== 'offline' ? t('conversations.waits_morning', { there: V.morning(e).there })
+        : a.state === 'sending' && a.offline ? t('conversations.waits_network') : t(a.state === 'failed' ? 'kit.not_sent' : `kit.tick.${a.state}`);
+      what.push(lower(waits));
+    }
+    return `${who}, ${m.time}: ${what.filter(Boolean).join(', ')}`;
   };
 
   const quietNew = (e) => {
-    const room = Object.values(W.rooms).find((r) => r.kind === 'group' && r.members.includes('me') && r.members.includes(e.id));
-    return `<div class="conversations-new">${K.avatar(e, { size: 96 })}<h2 class="t-title">${esc(t('conversations.new_title'))}</h2>${e.handle ? `<p class="t-body ink-2">@${esc(e.handle)}</p>` : ''}${room ? `<p class="t-body ink-2">${esc(t('conversations.new_common', { room: room.name }))}</p>` : ''}</div>`;
+    const rooms = Object.values(W.rooms).filter((r) => r.kind === 'group' && r.members.includes('me') && r.members.includes(e.id)).map((r) => r.name);
+    const common = rooms.length > 1 ? `${t('people.person.shared')}: ${rooms.join(', ').replaceAll(' «', '\u00a0«')}` : rooms.length ? t('conversations.new_common', { room: rooms[0] }) : '';
+    // After a chat was deleted they have written to each other, and the reader knows it.
+    const title = view(e.id).wiped ? 'conversations.new_wiped' : 'conversations.new_title';
+    return `<div class="conversations-new">${K.avatar(e, { size: 96 })}<h2 class="t-title">${esc(t(title))}</h2>${e.handle ? `<p class="t-body ink-2">@${esc(e.handle)}</p>` : ''}${common ? `<p class="t-body ink-2">${esc(common)}</p>` : ''}</div>`;
+  };
+
+  /* ---- calls in the thread ----------------------------------------------- */
+  // Older than which day line: a date, then a day of the last week (today is a Saturday), then these two.
+  const WEEK = ['sat', 'sun', 'mon', 'tue', 'wed', 'thu', 'fri'];
+  const rank = (day) => {
+    if (day === 'today') return 9000;
+    if (day === 'yesterday') return 8000;
+    if (WEEK.includes(day)) return 7000 + WEEK.indexOf(day);
+    const [d, m] = String(day).split('.').map(Number);
+    return m * 100 + d;
+  };
+  const clockTime = (v) => /^\d\d:\d\d$/.test(v ?? '');
+  /** Puts each call with this person under its day, at its hour. The list of calls has the newest first. */
+  const withCalls = (list, id) => {
+    const all = S.people?.calls ?? [];
+    const out = [...list];
+    for (let i = all.length - 1; i >= 0; i--) {
+      const call = all[i];
+      // Calls from before a chat was deleted went with it here; the Calls tab keeps its own list.
+      if (call.id !== id || view(id).wiped?.has(call)) continue;
+      const day = clockTime(call.time) ? 'today' : call.time;
+      const item = { m: { call, time: clockTime(call.time) ? call.time : '' }, n: `c${all.length - i}` };
+      let at = out.findIndex((x) => x.m.day === day);
+      if (at < 0) {
+        at = out.findIndex((x) => x.m.day && rank(x.m.day) > rank(day));
+        out.splice(at < 0 ? out.length : at, 0, { m: { day }, n: `${item.n}d` }, item);
+        continue;
+      }
+      at += 1;
+      while (at < out.length && !out[at].m.day && !(item.m.time && out[at].m.time > item.m.time)) at += 1;
+      out.splice(at, 0, item);
+    }
+    return out;
+  };
+  // A quiet line, not a bubble. Only a missed one asks for something, with a button of its own.
+  const callLine = (ctx, call) => {
+    const { id, e, state } = ctx;
+    const missed = call.kind === 'missed';
+    let words = missed ? (call.n > 1 ? t('conversations.call_missed_n', { n: call.n }) : t('conversations.call_missed'))
+      : t(`conversations.call_${call.kind}`, { min: call.min });
+    if ((missed || call.kind === 'none') && clockTime(call.time)) words += `, ${call.time}`;
+    const action = missed && !barred(ctx) && !e.stranger
+      ? { label: t('conversations.call_back'), ...(state === 'offline' ? { act: 'no-call' } : { go: S.people.callRef(personFor(e, state), nowFor(state)) }) }
+      : undefined;
+    const icon = missed ? 'call_missed' : call.kind === 'in' ? 'call_received' : 'call_made';
+    return K.systemLine(words, { icon, tone: missed ? 'loss' : 'ink-2', action });
+  };
+
+  /* ---- what the server writes about a group ------------------------------ */
+  const systemWords = (m) => {
+    const who = Array.isArray(m.who) ? m.who[0] : m.who;
+    const vars = { by: m.by ? V.name(C, m.by) : '', who: who ? V.name(C, who) : '', n: Array.isArray(m.who) ? m.who.length : 1, title: m.title };
+    if (m.system === 'created') return t('conversations.group_made');
+    if (m.system === 'renamed') return t('conversations.sys_renamed', vars);
+    if (m.system === 'left') return t(who === 'me' ? 'conversations.sys_left_me' : 'conversations.sys_left', vars);
+    if (m.system === 'removed') return t(who === 'me' ? 'conversations.sys_removed_me' : 'conversations.sys_removed', vars);
+    if (m.system === 'added' && vars.n > 1) return t('conversations.sys_added_many', vars);
+    if (m.system === 'joined' && who === 'me') return t('conversations.sys_joined_me');
+    if (m.system === 'added' && who === 'me') return t('conversations.sys_added_me', vars);
+    if (m.system === 'added' && m.by) return t(m.by === 'me' ? 'conversations.sys_i_added' : 'conversations.sys_added', vars);
+    return t('conversations.joined', vars);
   };
 
   const items = (ctx) => {
@@ -156,9 +334,14 @@
 
     let list = listOf(id).map((m, n) => ({ m, n })).filter((x) => !x.m.gone);
     if (mode) list = list.filter((x) => x.m.typed);
-    if (state === 'offline' && !v.offlineAdded) list.push({ m: { from: 'me', state: 'sending', ...WAITING }, n: listOf(id).length });
+    if (SAMPLES[state] && v.sampled !== state) SAMPLES[state].forEach((sample, i) => list.push({ m: { from: 'me', state: 'sending', ...sample }, n: listOf(id).length + i }));
+    if (state === 'removed' && e.members?.includes('me')) {
+      if ([...listOf(id)].reverse().find((m) => m.day)?.day !== 'today') list.push({ m: { day: 'today' }, n: 'rd' });
+      list.push({ m: { system: 'removed', who: 'me', by: e.owner, time: W.now }, n: 'r' });
+    }
 
-    const unread = state === 'evening' || mode ? 0 : v.line ?? V.chat(id)?.unread ?? 0;
+    // Somebody who is sending has read what came before.
+    const unread = state === 'evening' || SAMPLES[state] || mode ? 0 : v.line ?? V.chat(id)?.unread ?? 0;
     const marked = list.some((x) => x.m.unread !== undefined);
     list = list.filter((x) => x.m.unread === undefined || unread > 0);
     if (unread > 0 && !marked) {
@@ -167,7 +350,10 @@
       if (first) list.splice(list.indexOf(first), 0, { m: { unread }, n: 'u' });
     }
 
-    const real = list.some((x) => x.m.from || x.m.system);
+    // The new-chat sample is the one place where nothing has passed between them, not even a call.
+    if (e.kind === 'person' && !mode && state !== 'new') list = withCalls(list, id);
+
+    const real = list.some((x) => x.m.from || x.m.system || x.m.call);
     if (!real && !mode && e.kind === 'person') return [piece('quiet', quietNew(e))];
     // A day line with nothing under it says nothing.
     list = list.filter((x, i) => !x.m.day || (list[i + 1] ? !list[i + 1].m.day : !real && e.owner === 'me'));
@@ -178,7 +364,8 @@
       const { m, n } = x;
       if (m.day) out.push(piece(`d${n}`, K.dayLine(V.dayName(C, m.day))));
       else if (m.unread !== undefined) out.push(piece('line', K.unreadLine()));
-      else if (m.system) out.push(piece(`s${n}`, K.systemLine(t('conversations.joined', { who: V.name(C, m.who) }))));
+      else if (m.system) out.push({ ...piece(`s${n}`, K.systemLine(systemWords(m))), said: systemWords(m) });
+      else if (m.call) out.push(piece(n, callLine(ctx, m.call)));
       else out.push(message(ctx, m, n, chains[i]));
       if (x === waiting) {
         const words = state !== 'offline' && m.later ? t('conversations.waits_morning', { there: V.morning(e).there }) : t('conversations.waits_network');
@@ -205,6 +392,16 @@
         quote.dataset.act = 'original';
         quote.dataset.to = item.to;
       }
+      if (!item.label) return;
+      // With something of its own to press inside, it is a group, so that stays within reach.
+      const holds = !!bubble.querySelector('button, a, [role=link]');
+      bubble.setAttribute('role', holds ? 'group' : 'button');
+      bubble.setAttribute('aria-label', item.label);
+      bubble.setAttribute('aria-haspopup', 'dialog');
+      if (!holds) {
+        bubble.dataset.act = 'menu';
+        bubble.dataset.inline = ''; // a line of text is as tall as its words, as in every messenger
+      }
     }
   };
   // Only what changed is drawn again, so a voice message that is playing plays on.
@@ -219,7 +416,11 @@
         made.innerHTML = item.html.trim();
         const next = made.content.firstElementChild;
         tag(next, item);
+        // A bubble that is drawn again while it is in use keeps the place of the keyboard.
+        const held = node?.contains(document.activeElement) ? document.activeElement : null;
+        const again = held && (held.dataset.act ? `[data-act="${held.dataset.act}"]` : '.bubble');
         node?.replaceWith(next);
+        if (again) next.querySelector(again)?.focus({ preventScroll: true });
         node = next;
       } else node._state = item.state;
       const place = previous ? previous.nextSibling : thread.firstChild;
@@ -238,7 +439,9 @@
     const { id, state, params } = ctx;
     const v = view(id);
     if (rec?.key === keyOf(ctx) && rec.mode === 'hands') return K.composer({ state: 'recording', seconds: seconds() });
-    if (state === 'recording' && !v.recDone && !rec) return K.composer({ state: 'recording', seconds: params.id ? 0 : 7 });
+    const kept = recorded(ctx);
+    if (state === 'recording' && !v.recDone && !rec && !kept) return K.composer({ state: 'recording', seconds: params.id ? 0 : 7 });
+    if (kept) return stopped(ctx, kept);
     const editing = editingOf(id);
     let reply;
     if (editing !== undefined) reply = { author: t('conversations.editing'), text: V.preview(C, listOf(id)[editing]).text };
@@ -246,13 +449,30 @@
       const n = replyOf(ctx);
       if (n !== undefined) reply = { author: V.name(C, listOf(id)[n].from), ...V.preview(C, listOf(id)[n]) };
     }
-    return K.composer({ value: editing !== undefined ? v.edit : draftOf(ctx), reply });
+    const value = editing !== undefined ? v.edit : draftOf(ctx);
+    const html = K.composer({ value, reply });
+    const n = letters(value);
+    if (n < WARN) return html;
+    const over = n > LIMIT;
+    // So long a text goes into the field after it is drawn (fill() in mount): a field scrolls, it is not cut.
+    return html.replace(/(<textarea[^>]*>)[\s\S]*?(<\/textarea>)/, '$1$2').replace('<div class="composer">', `<div class="composer">${leftLine(n)}`).replace('data-act="send"', `data-act="send"${over ? ' disabled' : ''}`);
+  };
+  const leftWords = (n) => (n > LIMIT ? t('conversations.too_long', { n: n - LIMIT }) : t('conversations.letters_left', { n: LIMIT - n }));
+  const leftLine = (n) => `<p class="conversations-left t-sub ${n > LIMIT ? 'loss-ink' : 'ink-2'}">${esc(leftWords(n))}</p>`;
+  // The recording that waited: how long it is, a way to hear it, to throw it away, to send it.
+  const stopped = (ctx, { seconds: s }) => {
+    const n = replyOf(ctx);
+    const reply = n === undefined ? ''
+      : `<div class="composer-reply">${K.quote({ author: V.name(C, listOf(ctx.id)[n].from), ...V.preview(C, listOf(ctx.id)[n]) })}${K.iconButton({ icon: 'close', label: t('kit.close'), act: 'cancel-reply', tone: 'mountain' })}</div>`;
+    return `<div class="composer">${reply}<div class="composer-row conversations-stopped">${K.voice({ seconds: s, state: 'here', played: true, key: `recorded|${ctx.id}|${s}` })}<button type="button" class="textbtn t-row" data-act="drop-recording">${esc(t('conversations.delete'))}</button><button type="button" class="send" data-act="send" aria-label="${esc(t('kit.send'))}">${K.icon('send', { fill: true })}</button></div></div>`;
   };
   const muteButton = (id) => K.button({ label: t(V.chat(id)?.muted ? 'conversations.unmute' : 'conversations.mute'), act: 'mute' });
   const foot = (ctx) => {
     const down = `<button type="button" class="conversations-down" data-act="down" aria-label="${esc(t('conversations.to_newest'))}" hidden></button>`;
     if (barred(ctx)) return `${down}<div class="conversations-mute">${K.button({ label: t('conversations.unblock'), act: 'unblock' })}</div>`;
-    return down + (mine(ctx.e) ? composer(ctx) : `<div class="conversations-mute">${muteButton(ctx.id)}</div>`);
+    if (gone(ctx)) return down + K.composer({ state: 'closed', note: t('conversations.removed_foot') });
+    if (writable(ctx)) return down + composer(ctx);
+    return down + (ctx.e.kind === 'channel' ? `<div class="conversations-mute">${muteButton(ctx.id)}</div>` : K.composer({ state: 'closed' }));
   };
 
   /* ---- recording --------------------------------------------------------- */
@@ -262,7 +482,8 @@
     ticking = setInterval(() => {
       if (!rec) { clearInterval(ticking); return; }
       const time = current()?.querySelector('.composer .rec .t-row');
-      if (time) time.textContent = mmss(seconds());
+      const now = mmss(seconds());
+      if (time && time.textContent !== now) time.textContent = now;
     }, 200);
   };
   // The new send button appears under the finger, so the click that ends a press is not a tap.
@@ -368,13 +589,21 @@
       field.focus({ preventScroll: true });
       field.setSelectionRange(field.value.length, field.value.length);
     };
+    const fill = () => {
+      const field = textarea();
+      if (!field) return;
+      const editing = editingOf(id) !== undefined;
+      const value = editing ? v.edit : draftOf(ctx);
+      if (!field.value && letters(value) >= WARN && !barred(ctx)) field.value = value;
+      if (field.value) { field.style.height = ''; field.style.height = `${field.scrollHeight}px`; }
+    };
     const redrawComposer = () => {
       const old = bottomBar.querySelector('.composer');
       if (!old) return;
       old.outerHTML = composer(ctx);
-      const field = textarea();
-      if (field?.value) { field.style.height = ''; field.style.height = `${field.scrollHeight}px`; }
+      fill();
     };
+    fill();
 
     el.conversations = {
       changed(n) {
@@ -383,19 +612,31 @@
           if (button && !barred(ctx)) button.innerHTML = muteButton(id);
           return;
         }
-        const before = [...thread.children].find((x) => x._key === `m${n}`)?._state;
+        const old = [...thread.children].find((x) => x._key === `m${n}` || x._key === `s${n}`);
+        const before = old?._state;
         const atEnd = distance() < 2;
-        patch(thread, items(ctx));
-        const after = [...thread.children].find((x) => x._key === `m${n}`);
+        const list = items(ctx);
+        patch(thread, list);
+        const after = [...thread.children].find((x) => x._key === `m${n}` || x._key === `s${n}`);
         // Once, when it became true.
         if (before && before !== 'sent' && after?._state === 'sent') K.light(after.querySelector('.bubble'));
+        // What a person would have seen happen is said.
+        const item = list.find((x) => x.key === after?._key);
+        const m = listOf(id)[n];
+        if (item?.said && !old) announce(item.said);
+        else if (m?.from && item) {
+          if (before !== m.state && (m.state === 'sent' || m.state === 'failed') && m.from === 'me') announce(t(m.state === 'sent' ? 'kit.tick.sent' : 'kit.not_sent'));
+          else if (!old && m.from !== 'me') announce(item.label);
+          else if (!old && m.later) announce(t('conversations.waits_morning', { there: V.morning(e).there }));
+          else if (!old && m.offline) announce(t('conversations.waits_network'));
+        }
         if (atEnd) body.scrollTop = body.scrollHeight;
         update();
       },
     };
 
     /* someone who opened this on its own (gallery, a link) now stands in the app */
-    const touched = () => B.adopt(S.state.solo);
+    const touched = () => { B.adopt(S.state.solo); if (rec) rec.still = false; };
     el.addEventListener('pointerdown', touched, true);
     el.addEventListener('keydown', touched, true);
 
@@ -409,16 +650,24 @@
       v.editing = undefined;
       v.draft = v.before;
     };
+    // At night it is kept, stopped, while the question is asked; closing the sheet leaves it there.
+    const sendVoice = (s) => {
+      const payload = { voice: { seconds: s, size: `${s * 2} КБ`, waveform: V.recorded } };
+      if (nightly(ctx)) { v.recDraft = { seconds: s }; v.recDone = true; ask(ctx, payload); return; }
+      v.recDraft = undefined;
+      v.recDone = true;
+      send(ctx, payload);
+    };
     const voice = () => {
       if (Date.now() - rec.from < 700) return false; // too short to be anything
       const s = Math.max(1, seconds());
       stopRec();
-      send(ctx, { voice: { seconds: s, size: `${s * 2} КБ` } });
+      sendVoice(s);
       return true;
     };
     const handsFree = () => {
       if (rec) rec.mode = 'hands';
-      else { dropEdit(); rec = { key: keyOf(ctx), from: Date.now(), mode: 'hands' }; }
+      else { dropEdit(); rec = { key: keyOf(ctx), chat: id, from: Date.now(), mode: 'hands' }; }
       tick();
       redrawComposer();
       bottomBar.querySelector('.composer .send')?.focus({ preventScroll: true });
@@ -434,17 +683,19 @@
       mic.innerHTML = K.icon('mic');
     };
     const hold = (mic, event) => {
-      rec = { key: keyOf(ctx), from: Date.now(), mode: 'held', x: event.clientX, y: event.clientY };
+      rec = { key: keyOf(ctx), chat: id, from: Date.now(), mode: 'held', x: event.clientX, y: event.clientY };
       const row = mic.parentElement;
       for (const n of row.children) if (n !== mic && !n.hidden) { n.hidden = true; n.dataset.away = ''; }
-      mic.insertAdjacentHTML('beforebegin', `<div class="rec conversations-rec" role="status" aria-label="${esc(t('kit.record'))}"><span class="rec-mic">${K.icon('mic', { fill: true })}</span><span class="t-row t-num">${mmss(0)}</span></div><span class="conversations-slide t-sub ink-2"><span>${esc(t('conversations.slide_cancel'))}</span></span>`);
+      mic.insertAdjacentHTML('beforebegin', `<div class="rec conversations-rec" role="timer" aria-live="off" aria-label="${esc(t('kit.record'))}"><span class="rec-mic">${K.icon('mic', { fill: true })}</span><span class="t-row t-num">${mmss(0)}</span></div><span class="conversations-slide t-sub ink-2"><span>${esc(t('conversations.slide_cancel'))}</span></span>`);
       mic.classList.add('conversations-held');
       mic.innerHTML = K.icon('mic', { fill: true });
       tick();
     };
+    // The phone has said no to the microphone: a press explains instead of recording.
+    const noMic = () => state === 'no-mic' && !v.micAllowed;
     el.addEventListener('pointerdown', (event) => {
       const mic = event.target.closest('[data-act=record]');
-      if (!mic || !event.isPrimary || event.button !== 0 || rec?.key === keyOf(ctx)) return;
+      if (!mic || !event.isPrimary || event.button !== 0 || rec?.key === keyOf(ctx) || noMic()) return;
       event.preventDefault();
       mic.setPointerCapture(event.pointerId);
       dropEdit();
@@ -476,17 +727,20 @@
     el.addEventListener('pointerup', lift);
     el.addEventListener('pointercancel', lift);
     el.addEventListener('contextmenu', (event) => { if (event.target.closest('[data-act=record]')) event.preventDefault(); });
-    if (state === 'recording' && !v.recDone && !rec && writable(ctx)) {
-      rec = { key: keyOf(ctx), from: Date.now() - (c.params.id ? 0 : 7000), mode: 'hands' };
+    if (state === 'recording' && !v.recDone && !rec && !v.recDraft && writable(ctx)) {
+      // `still`: the gallery started this one by itself, and nobody has touched it.
+      rec = { key: keyOf(ctx), chat: id, from: Date.now() - (c.params.id ? 0 : 7000), mode: 'hands', still: !!S.state.solo };
       tick();
     } else if (rec?.key === keyOf(ctx)) tick();
 
     /* ---- writing ---- */
     const submit = () => {
       if (rec?.key === keyOf(ctx)) { if (voice()) redrawComposer(); return; }
+      const kept = recorded(ctx);
+      if (kept) { sendVoice(kept.seconds); redrawComposer(); toNewest(); return; }
       const field = textarea();
       const text = field?.value.trim();
-      if (!text) return;
+      if (!text || letters(field.value) > LIMIT) return;
       const editing = editingOf(id);
       if (editing !== undefined) {
         const m = listOf(id)[editing];
@@ -498,10 +752,9 @@
         focusField();
         return;
       }
-      const p = personFor(e, state);
-      if (e.kind === 'person' && !v.tonight && p.lastSeen !== 'online' && V.night(p, nowFor(state))) {
+      if (nightly(ctx)) {
         v.draft = field.value;
-        c.go(`conversations/late?chat=${id}&now=${nowFor(state)}`);
+        ask(ctx);
         return;
       }
       const quoted = replyOf(ctx) !== undefined;
@@ -518,10 +771,26 @@
     el.addEventListener('input', (event) => {
       if (!event.target.matches('.composer textarea')) return;
       const value = event.target.value;
+      limit(event.target);
       if (v.editing !== undefined) { v.edit = value; return; }
       v.draft = value;
       V.setChat(id, { draft: value.trim() ? value : undefined });
     });
+
+    // The letters left show near the end, and past it sending is off.
+    const limit = (field) => {
+      const box = field.closest('.composer');
+      const n = letters(field.value);
+      const line = box.querySelector('.conversations-left');
+      const send = box.querySelector('.send');
+      const was = send.disabled;
+      send.disabled = n > LIMIT;
+      if (send.disabled && !was) announce(leftWords(n));
+      if (n < WARN) { line?.remove(); return; }
+      if (!line) { box.insertAdjacentHTML('afterbegin', leftLine(n)); return; }
+      line.textContent = leftWords(n);
+      line.className = `conversations-left t-sub ${n > LIMIT ? 'loss-ink' : 'ink-2'}`;
+    };
 
     /* ---- the menu of a message ---- */
     const menu = (node) => {
@@ -543,7 +812,7 @@
       if (target.matches('.composer textarea')) {
         // With a mouse Enter sends; on a phone it breaks the line.
         if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && matchMedia('(pointer: fine)').matches) { event.preventDefault(); submit(); }
-      } else if (event.key === 'Enter' && target.matches('.bubble')) { event.preventDefault(); menu(target.closest('.msg')); }
+      } else if ((event.key === 'Enter' || event.key === ' ') && target.matches('.bubble')) { event.preventDefault(); menu(target.closest('.msg')); }
       else if ((event.key === 'Enter' || event.key === ' ') && target.matches('.quote[role=link]')) { event.preventDefault(); goTo(Number(target.dataset.to), true); }
     });
 
@@ -563,8 +832,22 @@
       original(event, target) { goTo(Number(target.dataset.to), true); },
       attach() { materialise(ctx); c.go(`conversations/attach?chat=${id}`); },
       send: submit,
+      menu(event, target) { menu(target.closest('.msg')); },
       // Pointers are handled above; this is the keyboard and the screen reader.
-      record(event) { if (event.detail === 0) handsFree(); },
+      record(event) {
+        if (noMic()) { c.go(`conversations/no-mic?chat=${id}`); return; }
+        if (event.detail === 0) handsFree();
+      },
+      'drop-recording'() {
+        v.recDraft = undefined;
+        v.recDone = true;
+        redrawComposer();
+        bottomBar.querySelector('.composer textarea')?.focus({ preventScroll: true });
+      },
+      'cancel-upload'(event, target) {
+        materialise(ctx);
+        V.set(id, numberIn(target.closest('.msg').dataset.msg), { gone: true });
+      },
       'cancel-record'() { stopRec(); redrawComposer(); },
       'cancel-reply'() {
         if (v.editing !== undefined) dropEdit();
@@ -599,26 +882,46 @@
     });
 
     if (!solo) {
-      // Back online: what waited for the network goes.
-      if (state !== 'offline') listOf(id).forEach((m, n) => { if (m.offline && m.state === 'sending' && !m.later) deliver(id, n); });
+      // With a connection, nothing of mine keeps its clock: it goes now.
+      if (state !== 'offline') listOf(id).forEach((m, n) => { if (m.from === 'me' && m.state === 'sending' && !m.later && !m.gone) deliver(id, n); });
       if (v.focus || (thread.querySelector('.conversations-new') && writable(ctx))) focusField();
       v.focus = false;
     }
   };
 
   document.addEventListener('conversations:changed', (event) => {
+    // A chat that was deleted is remembered, so it does not later claim they never wrote.
+    // What was half written or half recorded there went with it.
+    if (event.detail.id === undefined && !V.chat(event.detail.chat)) Object.assign(view(event.detail.chat), { wiped: new Set(S.people?.calls), draft: undefined, recDraft: undefined, reply: null, editing: undefined });
     const page = current();
     if (page && page.dataset.chat === event.detail.chat) page.conversations?.changed(event.detail.id);
   });
+  // Walked away from in the middle: the recording stops and waits there. Under a second is nothing.
+  const keepRec = () => {
+    const v = view(rec.chat);
+    // The gallery's own recording leaves no trace behind it.
+    if (!rec.still) {
+      v.recDone = true;
+      if (Date.now() - rec.from >= 1000) v.recDraft = { seconds: seconds() };
+    }
+    rec = null;
+  };
   // Leaving the chat stops the recording; going back to the list forgets the unread line.
   document.addEventListener('painted', (event) => {
     const to = event.detail?.id;
     if (['sheet', 'dialog'].includes(S.screens.get(to)?.kind)) return;
-    if (to !== ID) rec = null;
+    if (rec && !(to === ID && keyOf(resolve(event.detail.params)) === rec.key)) keepRec();
     if (to === 'conversations/list' || to === 'conversations/search' || Object.values(S.TAB_ROOTS).includes(to)) {
       for (const v of Object.values(views)) Object.assign(v, { line: undefined, below: undefined, placed: false, recDone: false, retry: undefined, atDone: undefined });
     }
   });
+
+  // The list says that a recording waits in a chat, as it does of a text. It is drawn while the chat
+  // is still being left, so a recording that has not stopped yet counts from one second on.
+  V.recording = (chat) => {
+    if (views[chat]?.recDraft) return views[chat].recDraft.seconds;
+    return rec?.chat === chat && !rec.still && seconds() >= 1 ? seconds() : undefined;
+  };
 
   /* ---- for b-over.js and b-photo.js -------------------------------------- */
   Object.assign(B, {
@@ -626,7 +929,23 @@
     listOf,
     alive,
     deliver,
+    announce,
     evening: EVENING,
+    writable: (chat) => writable({ id: chat, e: W.get(chat), state: view(chat).state ?? 'default' }),
+    nightly: (chat) => nightly({ id: chat, e: W.get(chat), state: view(chat).state ?? 'default' }),
+    ask: (chat, waiting) => ask({ id: chat, state: view(chat).state ?? 'default' }, waiting),
+    /** What the server writes into a group when it is made, renamed, joined or left. Returns a way to take it back. */
+    note(chat, line) {
+      if (W.rooms[chat]?.kind !== 'group') return () => {};
+      const list = (W.messages[chat] ??= []);
+      if ([...list].reverse().find((m) => m.day)?.day !== 'today') list.push({ day: 'today' });
+      // A group of my own with nothing in it yet still begins with its making.
+      if (line.system !== 'created' && W.rooms[chat].owner === 'me' && !list.some((m) => m.from || m.system)) list.push({ system: 'created', time: W.now });
+      const n = list.push({ by: 'me', time: W.now, ...line }) - 1;
+      const tell = () => document.dispatchEvent(new CustomEvent('conversations:changed', { detail: { chat, id: n } }));
+      tell();
+      return () => { list[n].gone = true; tell(); };
+    },
     send: (chat, payload) => send({ id: chat, e: W.get(chat), state: view(chat).state ?? 'default' }, payload),
     replyOf: (chat) => replyOf({ id: chat, state: view(chat).state ?? 'default' }),
     retry(chat, n) {
@@ -644,9 +963,9 @@
   S.screen(ID, {
     dept: 'conversations',
     title: 'Chat',
-    states: ['default', 'group', 'channel', 'saved', 'new', 'loading', 'offline', 'failed', 'recording', 'replying', 'evening', 'blocked'],
+    states: ['default', 'group', 'channel', 'saved', 'new', 'loading', 'offline', 'failed', 'recording', 'replying', 'evening', 'blocked', 'readonly', 'removed', 'uploading', 'video', 'recorded', 'no-mic', 'too-long'],
     why: 'Talk.',
-    needs: 'Read ticks, last seen, voice messages, edit, delete, forward and send-later on the server. Text, photos, files and replies exist; retry is work in the app.',
+    needs: 'Read ticks, last seen, the clock where they are, voice messages with their size, edit, delete, forward and send-later on the server. Text, photos, files and replies exist; retry is work in the app. Measure loudness while recording and send it with the message. A call written into the chat, with its length. A line the server writes when a group is renamed or someone is added, leaves or is removed. A way to stop an upload part way, and to take up again one that failed.',
     render(c) {
       const ctx = resolve(c.params, c.state);
       return K.page({

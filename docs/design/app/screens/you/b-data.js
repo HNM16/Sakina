@@ -4,16 +4,29 @@
   const S = window.Sakina;
   const B = S.youB;
   const TODAY = 26;
-  // This person's own month, in MB. `price` is what loading by itself would have taken.
-  const MONTH = { photos: 19, voice: 9, files: 6, price: { none: 0, voice: 9, photos: 61 } };
-  const NEAR = { photos: 121, voice: 38, files: 27, price: { none: 0, voice: 38, photos: 214 } };
-  const OVER = { photos: 133, voice: 42, files: 29, price: { none: 0, voice: 42, photos: 236 } };
+  // Calls are not written down twice: they are added up from the list on the Calls
+  // tab, so the list and the month cannot differ.
+  const CALL_MB = 0.6; // a minute, sent and received
+  const callsMb = () => Math.round((S.people?.calls ?? []).reduce((n, x) => n + (x.min ?? 0), 0) * CALL_MB);
+  // Two pictures of a heavy month, in MB without the calls. `price` is what loading by itself would have taken.
+  const NEAR = { photos: 89, voice: 38, files: 27, price: { none: 0, voice: 38, photos: 214 } };
+  const OVER = { photos: 101, voice: 42, files: 29, price: { none: 0, voice: 42, photos: 236 } };
+  /** The month in MB: this person's own, or one of the two pictures. you/profile shows the same `used`. */
+  B.month = (state) => {
+    const { photos, voice, files } = S.world.usage; // a new person's are all zero
+    const own = { photos, voice, files, price: { none: 0, voice, photos: photos ? 61 : voice } };
+    const month = { near: NEAR, over: OVER }[state] ?? own;
+    const calls = callsMb();
+    // Video has its own line: a part of what the samples count as pictures.
+    const videos = Math.round(month.photos * 0.4);
+    return { ...month, photos: month.photos - videos, videos, calls, used: month.photos + month.voice + month.files + calls };
+  };
   const PHOTO_KB = 240;
   const VOICE_KB = 86;
 
   const view = (state) => {
-    const month = { near: NEAR, over: OVER }[state] ?? MONTH;
-    const used = month.photos + month.voice + month.files;
+    const month = B.month(state);
+    const { used } = month;
     const limit = B.pref('limit', state === 'unlimited' ? '0' : '200');
     return { month, used, limit, low: limit !== '0' && used >= Number(limit) * 0.9, over: limit !== '0' && used >= Number(limit) };
   };
@@ -40,6 +53,7 @@
     dept: 'you',
     title: 'Mobile data',
     why: 'Will the plan last until the first? And what each automatic download would cost.',
+    needs: 'The phone counts what it sends and receives. The calls line ships together with calls.',
     states: ['default', 'near', 'over', 'unlimited'],
     render(c) {
       const { kit, esc, t } = c;
@@ -59,7 +73,7 @@
         children: [
           `<div class="you-sum"><p class="t-large">${esc(B.mb(v.used))}${v.limit === '0' ? '' : ` <span class="you-of">${esc(t('you.of', { limit: B.amount(v.limit) }))}</span>`}</p>`,
           `<p class="t-body">${esc(sentence(v))}</p><p class="t-sub">${esc(t('you.data.since', { date: t('you.dec', { n: 1 }) }))}</p></div>`,
-          `<dl class="you-bill t-body">${line(t('you.photos'), B.mb(v.month.photos))}${line(t('you.voice'), B.mb(v.month.voice))}${line(t('you.files'), B.mb(v.month.files))}${line(t('you.data.text'), t('you.data.text_size'))}</dl>`,
+          `<dl class="you-bill t-body">${line(t('you.photos'), B.mb(v.month.photos))}${line(t('kit.video'), B.mb(v.month.videos))}${line(t('you.voice'), B.mb(v.month.voice))}${line(t('you.calls'), B.mb(v.month.calls))}${line(t('you.files'), B.mb(v.month.files))}${line(t('you.data.text'), t('you.data.text_size'))}</dl>`,
           `<div class="you-price" role="radiogroup" aria-labelledby="you-auto"><h2 class="you-ask t-row" id="you-auto">${esc(t('you.auto'))}</h2>`,
           kit.section({ children: radios, foot: esc(foot) }),
           '</div>',

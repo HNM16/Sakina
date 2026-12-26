@@ -27,12 +27,14 @@
         if (!chat.archived) add(chat.pinned ? 'keep_off' : 'keep', chat.pinned ? 'unpin' : 'pin', { act: 'pin' });
         if (e.kind !== 'saved') add(chat.muted ? 'notifications' : 'notifications_off', chat.muted ? 'unmute' : 'mute', { act: 'mute' });
         if (chat.unread > 0) add('mark_chat_read', 'mark_read', { act: 'read' });
-        add(chat.archived ? 'unarchive' : 'archive', chat.archived ? 'from_archive' : 'to_archive', { act: 'move' });
+        // The swipe's own «Вернуть» says too little here: this sheet also opens from the person's page.
+        if (chat.archived) rows.push(K.row({ leadIcon: 'unarchive', title: c.t('people.from_archive'), act: 'move' })); else add('archive', 'to_archive', { act: 'move' });
         // Choosing happens in the list; an archived chat is not in it.
         if (!chat.archived) add('select_all', 'pick_more', { act: 'pick' });
         if (e.kind === 'person') add('delete', 'delete_chat', { go: `conversations/delete-chat?id=${id}`, danger: true });
         else if (e.kind === 'group') add('logout', 'leave_group', { go: `people/leave?id=${id}&state=group`, danger: true });
-        else if (e.kind === 'channel') add('logout', 'leave_channel', { go: `people/leave?id=${id}&state=channel`, danger: true });
+        // A channel of my own cannot be left, only deleted for everyone, so the row says that.
+        else if (e.kind === 'channel') rows.push(K.row({ leadIcon: e.owner === 'me' ? 'delete' : 'logout', title: c.t(e.owner === 'me' ? 'people.room.delete' : 'conversations.leave_channel'), go: `people/leave?id=${id}&state=channel`, danger: true }));
       }
       return K.sheet({ title: V.name(c, id), children: rows });
     },
@@ -50,7 +52,10 @@
         },
         pick() {
           S.conversationsA.pick = id;
-          done(c);
+          // Choosing happens in the list, so from the page of a person or a room we go there.
+          if (document.querySelector('#phone > .page:not(.leaving)')?.dataset.screen === 'conversations/list') { done(c); return; }
+          S.state.stacks.chats = undefined;
+          c.tab('chats');
         },
       });
     },

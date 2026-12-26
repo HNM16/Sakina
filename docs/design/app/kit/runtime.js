@@ -43,8 +43,14 @@
    */
   S.screen = (id, def) => { if (screens.has(id)) missing.add(`duplicate screen:${id}`); screens.set(id, { id, kind: 'page', states: ['default'], ...def }); };
 
+  // The theme is the phone's until somebody chooses one (the 'phone' choice in
+  // you/appearance, which also listens for the phone changing its mind).
+  const light = matchMedia('(prefers-color-scheme: light)');
+  const phoneTheme = () => (light.matches ? 'day' : 'night');
+  S.prefs = { theme: 'phone' };
+
   const state = {
-    lang: 'ru', theme: 'night', platform: 'android', tab: 'chats',
+    lang: 'ru', theme: phoneTheme(), platform: 'android', tab: 'chats',
     stacks: {}, overlay: null,
   };
   S.state = state;
@@ -99,12 +105,17 @@
     const overlayDef = def && ['sheet', 'dialog'].includes(def.kind) ? def : null;
     const base = overlayDef ? parse(overlayDef.over ?? TAB_ROOTS.chats) : entry;
     const baseDef = screens.get(base.id);
+    // A move made during a slide: the page already on its way out goes at once.
+    if (motion !== 'none') host.querySelectorAll(':scope > .page.leaving').forEach((n) => n.remove());
     const old = host.querySelector(':scope > .page:not(.leaving)');
+    const held = motion === 'none' ? keyOf(document.activeElement) : null;
     const next = page(base);
     host.dataset.tabbar = baseDef?.tab ? 'on' : 'off';
     host.querySelectorAll(':scope > .scrim, :scope > .overlay').forEach((n) => n.remove());
 
-    if (motion === 'none' || reduced() || !old) {
+    // `still`: the phone has already slid the page itself (a swipe from the edge).
+    if (motion !== 'none' && !past.still) hold();
+    if (motion === 'none' || past.still || reduced() || !old) {
       host.querySelectorAll(':scope > .page').forEach((n) => n.remove());
       host.prepend(next);
     } else {
@@ -117,11 +128,39 @@
     if (bar) bar.outerHTML = S.kit.tabbar ? S.kit.tabbar(context(entry), baseDef?.tab) : '';
     if (overlayDef) openOverlay(entry);
     else if (state.overlay) openOverlay(state.overlay);
-    if (motion !== 'none') focusIn(next);
+    if (motion !== 'none') { returnTo = null; focusIn(next); } else if (held) refocus(held);
     host.dispatchEvent(new CustomEvent('painted', { bubbles: true, detail: entry }));
+    follow();
   }
 
+  /** A page that has just arrived takes no touches, or the second tap of a double tap presses something on it. */
+  let holding = 0;
+  const hold = () => {
+    root().dataset.moving = '1';
+    clearTimeout(holding);
+    holding = setTimeout(() => { delete root().dataset.moving; }, 330);
+  };
+
   let returnTo = null;
+  // A repaint makes new elements, so the place is kept by what the control is, not by the element.
+  const mark = (n) => JSON.stringify([n.tagName, { ...n.dataset }, n.name ?? '', n.type === 'radio' ? n.value : '', n.getAttribute('aria-label') ?? '', n.closest('[data-msg]')?.dataset.msg ?? '']);
+  const keyOf = (n) => {
+    const host = root();
+    if (!n || n === document.body || !host.contains(n)) return null;
+    const wanted = mark(n);
+    const like = [...host.querySelectorAll(n.tagName)].filter((x) => mark(x) === wanted);
+    return { mark: wanted, tag: n.tagName, at: like.indexOf(n), caret: [n.selectionStart, n.selectionEnd] };
+  };
+  const refocus = (key) => {
+    const host = root();
+    const layer = host.querySelector(':scope > .overlay') ?? host;
+    const like = [...layer.querySelectorAll(key.tag)].filter((x) => mark(x) === key.mark);
+    const to = like[Math.min(key.at, like.length - 1)] ?? layer.querySelector(':scope > .page') ?? layer;
+    if (to.tabIndex < 0) to.tabIndex = -1;
+    to.focus({ preventScroll: true });
+    // and the place in the words, or the next letter would land at the start
+    if (key.caret[0] != null && to.selectionStart != null) to.setSelectionRange(...key.caret);
+  };
   const focusIn = (el) => { const f = el.querySelector('[autofocus]') ?? el; if (f === el) el.tabIndex = -1; f.focus({ preventScroll: true }); };
 
   /** `entering` only when a person opened it, so a repaint does not slide it up again. */
@@ -132,8 +171,13 @@
     const scrim = document.createElement('div');
     scrim.className = 'scrim'; scrim.dataset.close = '';
     const el = page(entry, 'overlay'); el.classList.remove('page');
-    el.setAttribute('role', 'dialog');
-    if (entering) { scrim.classList.add('enter'); el.classList.add('enter'); returnTo = document.activeElement; }
+    el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');
+    const name = el.querySelector('h2');
+    if (name) { name.id = 'layer-name'; el.setAttribute('aria-labelledby', name.id); }
+    // What is underneath can be neither read nor tabbed into. paint() builds both anew.
+    if (entering) returnTo ??= keyOf(document.activeElement); // before inert takes the focus away
+    host.querySelectorAll(':scope > .page, :scope > .tabbar').forEach((n) => { n.inert = true; });
+    if (entering) { scrim.classList.add('enter'); el.classList.add('enter'); hold(); }
     host.append(scrim, el);
     if (entering) host.dispatchEvent(new CustomEvent('covered', { bubbles: true })); // the kit's snack steps aside
     if (entering && def) focusIn(el);
@@ -144,31 +188,57 @@
     state.overlay = null;
     if (['sheet', 'dialog'].includes(screens.get(top().id)?.kind)) stack().pop();
     paint('none');
-    if (returnTo?.isConnected) returnTo.focus({ preventScroll: true });
+    if (returnTo) refocus(returnTo);
     returnTo = null;
   }
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape' || e.defaultPrevented) return;
-    if (state.overlay) closeOverlay(); else if (stack().length > 1) back();
+    if (state.overlay) closeOverlay(); else if (stack().length > 1) back(); else mayLeave();
   });
 
   function go(ref) {
     const entry = parse(ref);
     const def = screens.get(entry.id);
     state.solo = null;
-    if (def && ['sheet', 'dialog'].includes(def.kind)) { state.overlay = entry; openOverlay(entry, true); return; }
+    if (def && ['sheet', 'dialog'].includes(def.kind)) { state.overlay = entry; openOverlay(entry, true); follow(); return; }
     state.overlay = null;
+    returnTo = null;
     const tabOfRoot = Object.entries(TAB_ROOTS).find(([, id]) => id === entry.id)?.[0];
     if (tabOfRoot && !entry.params.state) { selectTab(tabOfRoot); return; }
+    // A chat that is already open further down is gone back to, not opened on top of itself.
+    const open = entry.id === 'conversations/chat' ? stack().findIndex((x) => x.id === entry.id && x.params.id === entry.params.id) : -1;
+    if (open >= 0) {
+      const onTop = open === stack().length - 1;
+      stack()[open].params = entry.params;
+      stack().length = open + 1;
+      paint(onTop ? 'none' : 'pop');
+      return;
+    }
     stack().push(entry);
     paint('push');
   }
+
+  /** A page with something of its own to close (choosing chats) cancels this, and Back closes that. */
+  const mayLeave = () => root().querySelector(':scope > .page:not(.leaving)')?.dispatchEvent(new CustomEvent('leaving', { cancelable: true })) ?? true;
+
   function back() {
+    const solo = state.solo;
     state.solo = null;
+    if (root().querySelector(':scope > .menu-layer')) { S.kit.closeMenu(); return; }
     if (state.overlay) { closeOverlay(); return; }
+    const alone = solo && screens.get(solo.id);
+    if (alone && ['sheet', 'dialog'].includes(alone.kind)) { // opened by its address: close it onto what it lies over
+      const under = parse(alone.over ?? TAB_ROOTS.chats);
+      if (under.id !== stack()[0].id) stack().push(under);
+      paint('none');
+      return;
+    }
+    if (!mayLeave()) return;
     if (stack().length > 1) { stack().pop(); paint('pop'); }
     else if (!['chats', 'arrival'].includes(state.tab)) selectTab('chats');
+    else if (solo) paint('pop'); // a screen opened by its address: Back shows the app under it
   }
+
   function selectTab(name) {
     state.solo = null; state.overlay = null;
     if (state.tab === name) state.stacks[name] = undefined;
@@ -177,6 +247,72 @@
   }
   Object.assign(S, { go, back, selectTab, closeOverlay, paint });
 
+  /* ---- the phone's own Back ------------------------------------------------
+   * The browser's history holds one entry for every step Back can take, and one
+   * more under them, so that Back at the start stays in Sakina. The app always
+   * moves first and history is brought into line after it, so the buttons on the
+   * screen work even where a browser, or a frame on another site, refuses every
+   * history call. `at` is the entry we stand on, 0 the lowest.
+   */
+  const newRun = () => Math.random().toString(36).slice(2);
+  const past = { run: newRun(), at: 0, hash: location.hash, moving: null, queued: false, dead: false, still: false };
+
+  const steps = () => {
+    let n = stack().length - 1 + (state.overlay ? 1 : 0);
+    if (!['chats', 'arrival'].includes(state.tab)) n += state.stacks.chats?.length ?? 1; // to Чаты, then through it
+    return n;
+  };
+
+  const travel = (to) => {
+    const move = (past.moving = { to });
+    history.go(to - past.at);
+    // No answer means history cannot be moved here: leave it alone from now on.
+    setTimeout(() => { if (past.moving === move) { past.moving = null; past.dead = true; } }, 2000);
+  };
+
+  const sync = () => {
+    past.queued = false;
+    if (past.dead || past.moving) return;
+    // Chrome skips entries made before the first touch, so none are made until then.
+    if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return;
+    const want = steps() + 1;
+    try {
+      if (want > past.at) {
+        if (!past.at) history.replaceState({ sakina: past.run, at: 0 }, '');
+        while (past.at < want) { history.pushState({ sakina: past.run, at: past.at + 1 }, ''); past.at += 1; }
+        if (history.state?.at !== past.at) past.dead = true;
+      } else if (want < past.at) travel(want);
+    } catch { past.dead = true; }
+  };
+  // Once per turn, so that back() followed at once by go() moves history once or not at all.
+  const follow = () => { if (!past.queued) { past.queued = true; queueMicrotask(sync); } };
+  for (const type of ['pointerup', 'keydown', 'click']) document.addEventListener(type, follow, true);
+
+  addEventListener('popstate', (e) => {
+    const to = e.state;
+    if (past.moving && to?.sakina === past.run && to.at === past.moving.to) { past.at = to.at; past.moving = null; follow(); return; }
+    if (location.hash !== past.hash || !to?.sakina) return; // a link to another screen, not Back
+    past.moving = null;
+    let n = 1;
+    if (to.sakina === past.run) {
+      if (to.at > past.at) { // Forward: there is nothing to do again, so step straight back
+        const here = past.at;
+        past.at = to.at;
+        try { travel(here); } catch { past.dead = true; }
+        return;
+      }
+      n = past.at - to.at;
+      past.at = to.at;
+    } else { // left over from before a reload: this is now the bottom
+      past.run = newRun();
+      past.at = 0;
+    }
+    past.still = !!e.hasUAVisualTransition;
+    while (n-- > 0) back();
+    past.still = false;
+    follow();
+  });
+
   document.addEventListener('click', (e) => {
     const el = e.target.closest('[data-go],[data-back],[data-tab],[data-close],[data-set]');
     if (!el || !root()?.contains(el)) return;
@@ -184,7 +320,7 @@
     if ('back' in el.dataset) back();
     else if ('close' in el.dataset) closeOverlay();
     else if (el.dataset.tab) selectTab(el.dataset.tab);
-    else if (el.dataset.set) { const [k, v] = el.dataset.set.split('='); S.set({ [k]: v }); }
+    else if (el.dataset.set) { const [k, v] = el.dataset.set.split('='); if (k === 'theme') S.prefs.theme = v; S.set({ [k]: v }); }
     else if (el.dataset.go) go(el.dataset.go);
   });
 
@@ -203,8 +339,15 @@
     const entry = h ? parse(h) : null;
     const p = entry?.params ?? {};
     for (const k of ['lang', 'theme', 'platform']) if (p[k]) state[k] = p[k];
-    if (entry?.id && screens.has(entry.id)) state.solo = entry;
-    else if (screens.has(TAB_ROOTS.arrival)) state.tab = 'arrival'; // the app starts where a new person does
+    if (p.theme) S.prefs.theme = p.theme; else if (S.prefs.theme === 'phone') state.theme = phoneTheme();
+    Object.assign(past, { run: newRun(), at: 0, hash: location.hash, moving: null });
+    if (entry?.id && screens.has(entry.id)) {
+      // Stand in the screen's own tab, so that what is opened from it and Back from there make sense.
+      const { tab, dept } = screens.get(entry.id);
+      state.tab = tab ?? (dept === 'arrival' ? 'arrival' : 'chats');
+      state.overlay = null;
+      state.solo = entry;
+    } else if (screens.has(TAB_ROOTS.arrival)) state.tab = 'arrival'; // the app starts where a new person does
     S.set({});
   };
 })();

@@ -26,6 +26,7 @@
     over: 'conversations/chat?id=umed',
     why: 'Ask to make a sound at the one moment the answer is obviously yes: they have just written to someone.',
     states: ['default'],
+    needs: 'A push project from the owner, and an alert the server can send. Until then this sheet is not shown.',
     render(c) {
       const who = c.world.get(c.params.id ?? 'umed');
       return c.kit.sheet({

@@ -3,16 +3,16 @@
 (() => {
   const S = window.Sakina;
   const B = S.youB;
-  const KINDS = [{ id: 'photos', mb: 148, on: true }, { id: 'files', mb: 43, on: true }, { id: 'voice', mb: 21, on: false }];
+  const KINDS = [{ id: 'photos', mb: 107, on: true }, { id: 'videos', mb: 41, on: true, word: 'kit.video' }, { id: 'files', mb: 43, on: true }, { id: 'voice', mb: 21, on: false }];
 
   // What has really been freed on this visit. `busy` is the clearing under way.
   const done = { gone: null, freed: 0, busy: null, seen: false };
 
   const view = (state) => {
-    const gone = done.gone ?? (state === 'cleared' ? { photos: true, files: true } : {});
+    const gone = done.gone ?? (state === 'cleared' ? { photos: true, videos: true, files: true } : {});
     const total = done.gone ? S.world.usage.onPhone : state === 'cleared' ? 21 : S.world.usage.onPhone;
     const freed = done.gone ? done.freed : state === 'cleared' ? 191 : 0;
-    const kinds = KINDS.filter((k) => !gone[k.id]);
+    const kinds = total ? KINDS.filter((k) => !gone[k.id]) : []; // a new person has nothing to tick
     const ticked = kinds.filter((k) => S.prefs.free?.[k.id] ?? k.on);
     const sum = ticked.reduce((n, k) => n + k.mb, 0);
     const busy = done.busy ?? (state === 'clearing' && !done.gone ? { sum } : null);
@@ -64,7 +64,7 @@
     render(c) {
       const { kit, esc, t } = c;
       const v = view(c.state);
-      const boxes = v.kinds.map((k) => kit.checkRow({ name: 'free', value: k.id, title: t(`you.${k.id}`), sub: B.mb(k.mb), on: k.on, disabled: !!v.busy })
+      const boxes = v.kinds.map((k) => kit.checkRow({ name: 'free', value: k.id, title: t(k.word ?? `you.${k.id}`), sub: B.mb(k.mb), on: k.on, disabled: !!v.busy })
         .replace('row-sub t-sub', 'row-sub t-body'));
       const keep = B.pref('keep', '500');
       return kit.page({
@@ -75,7 +75,8 @@
             `<div class="you-price" role="group" aria-labelledby="you-free-q"><h2 class="you-ask t-row" id="you-free-q">${esc(t('you.storage.ask'))}</h2>${kit.section({ children: boxes })}</div>`,
             `<div class="you-pad">${button(v)}</div>`,
           ].join('') : '',
-          `<p class="you-note t-sub">${esc(t('you.storage.foot'))}</p>`,
+          // with nothing on the phone and nothing just freed there is nothing to reassure about
+          v.kinds.length || v.freed ? `<p class="you-note t-sub">${esc(t('you.storage.foot'))}</p>` : '',
           kit.section({
             children: kit.row({ title: t('you.keep'), meta: B.amount(keep), go: 'you/storage-limit' }),
             foot: esc(t('you.keep.foot')),

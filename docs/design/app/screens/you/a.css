@@ -3,13 +3,18 @@
 .you-note { padding: 8px var(--gutter) 0; }
 .you-note.t-sub { color: var(--ink-2); }
 .you-foot { padding: 8px var(--gutter) 16px; }
-.you-foot > .field-error { margin: 0 0 8px; }
+/* ink, not red: the red row above it is «Удалить аккаунт», and «Нажмите ещё раз» must not read as part of it */
+.you-foot > .field-error { margin: 4px 0 8px; color: var(--ink); }
 
 .you-me { display: block; }
-.you-me:active { background: var(--raised); }
+a.you-me:active, .you-me:has(> .you-cover:active) { background: var(--raised); }
+.you-me:focus-visible, .you-cover:focus-visible, #phone .you-size .ib:focus-visible { outline-offset: -2px; } /* outside, the page cuts it off */
+/* no @name yet: the whole block still opens the editor, and the one line over it opens the username */
+div.you-me { position: relative; }
+.you-cover { position: absolute; inset: 0; }
+.you-nudge { position: relative; z-index: 1; display: flex; align-items: center; min-height: 48px; margin-block: -4px; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; text-wrap: balance; }
 .you-picrow { display: flex; align-items: center; gap: 16px; padding: 8px var(--gutter) 16px; }
 .you-picbtns { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; }
-.you-face { width: 100%; height: 100%; object-fit: cover; }
 .you-form { display: flex; flex-direction: column; gap: 16px; padding: 8px var(--gutter); }
 .you-free .field-hint { color: var(--ink); }
 .you-qr { display: flex; flex-direction: column; align-items: center; padding: 8px var(--gutter); text-align: center; }
@@ -30,3 +35,9 @@
 .you-range::-moz-range-thumb { width: 28px; height: 28px; border: 0; border-radius: 50%; background: var(--ink); }
 .you-preview { margin-top: 8px; padding: 12px 8px; background: var(--chat); }
 .you-me + .you-pad { padding-bottom: 8px; }
+/* a turned phone: the code still has to be whole, or nobody can scan it */
+@media (orientation: landscape) and (max-height: 480px) {
+  #phone .you-qr > svg, #phone .you-qr > .you-qr-wait { width: auto; height: calc(100dvh - 150px); aspect-ratio: 1; }
+}
+/* the field of the code stands apart from the sentence above it */
+.you-code { margin-top: 12px; }

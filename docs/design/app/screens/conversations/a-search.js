@@ -74,10 +74,11 @@
     if (!f) {
       if (inChat) return '';
       const recent = W.chats.filter((x) => !x.archived && W.get(x.id)).slice(0, 5);
-      return K.section({ title: c.t('conversations.recent'), children: recent.map((x) => oneLine(c, x.id)) });
+      // no chats yet, no title over nothing
+      return recent.length ? K.section({ title: c.t('conversations.recent'), children: recent.map((x) => oneLine(c, x.id)) }) : '';
     }
     // chats first, in the order of the list, then people there is no chat with yet
-    const everyone = [...new Set([...W.chats.map((x) => x.id), ...Object.keys(W.people)])].filter((id) => id !== 'me' && W.get(id));
+    const everyone = [...new Set([...W.chats.map((x) => x.id), ...S.people.known().map((p) => p.id)])].filter((id) => id !== 'me' && W.get(id));
     const handle = f.replace(/^@/, '');
     const people = inChat ? [] : everyone.filter((id) => V.fold(V.name(c, id)).includes(f) || (handle && V.fold(W.get(id).handle ?? '').includes(handle)));
     const messages = findMessages(c, inChat ? [inChat] : W.chats.map((x) => x.id).filter((id) => W.get(id)), f);
@@ -92,7 +93,8 @@
       return K.empty({
         title: c.t('conversations.none_title', { q: query.trim() }),
         body: c.t('conversations.none_body'),
-        action: { label: c.t('conversations.find_person'), kind: 'filled', go: 'people/new-chat' },
+        // The words go with them, so a name is not typed twice.
+        action: { label: c.t('conversations.find_person'), kind: 'filled', go: `people/new-chat?q=${encodeURIComponent(query.trim())}` },
       });
     }
     return (people.length ? K.section({ title: c.t('conversations.people_chats'), children: people.map((id) => oneLine(c, id)) }) : '') +

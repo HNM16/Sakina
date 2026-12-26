@@ -10,7 +10,7 @@
 
 #phone > .page[data-screen="conversations/chat"] > .foot { position: relative; }
 #phone .conversations-down { position: absolute; z-index: 5; right: 8px; bottom: calc(100% + 8px); width: 48px; height: 48px; display: grid; place-items: center; border-radius: 50%; background: var(--pressed); color: var(--ink); box-shadow: 0 0 0 2px var(--chat); }
-.conversations-down > .badge { position: absolute; top: -10px; left: 50%; transform: translateX(-50%); }
+.conversations-down > .badge { position: absolute; top: -10px; left: 50%; transform: translateX(-50%); white-space: nowrap; }
 .conversations-mute { padding: 8px var(--gutter); }
 /* on the chat's own ground and bar a plain button needs the field's tone, or by day it is not seen */
 #phone [data-screen="conversations/chat"] .btn.plain:not(:active) { background: var(--field-bar); }
@@ -24,6 +24,23 @@
 .conversations-slide { flex: 1; min-width: 0; overflow: hidden; align-self: center; text-align: center; }
 .conversations-slide > span { display: block; }
 
+/* a missed call has its count, its hour and a button: the line needs the width, to stay one line */
+#phone .system.has-action { max-width: 340px; }
+
+/* a recording that was walked away from: it can be heard before it goes */
+#phone .conversations-stopped { align-items: center; }
+/* in the largest text the word takes two lines, and the length stays whole */
+#phone .conversations-stopped > .voice { flex: 1; width: auto; min-width: calc(60px + 44px * var(--ts)); }
+#phone .conversations-stopped .meta { white-space: nowrap; }
+#phone .conversations-stopped > .voice > .voice-body { padding-right: 0; }
+#phone .conversations-stopped .ctl { background: var(--field-bar); }
+#phone .conversations-stopped > .textbtn { flex: 0 1 auto; line-height: 1.25; }
+#phone .conversations-stopped > .send { margin-bottom: 0; }
+
+/* the letters left, near the end of what one message holds */
+.conversations-left { padding: 0 8px 6px; }
+#phone .composer .send:disabled { background: var(--raised); color: var(--ink-off); cursor: default; }
+
 /* ---- the message menu ---------------------------------------------------- */
 .conversations-said { padding: 0 var(--gutter) 8px; }
 .conversations-said > .kind { display: flex; align-items: flex-start; gap: 8px; }
@@ -32,9 +49,21 @@
 /* ---- sending a photo or a file ------------------------------------------- */
 .conversations-shot { padding: 8px var(--gutter) 0; }
 .conversations-shot > .photo { width: 100%; }
-/* a file has nothing to look at, so it waits beside its caption and not alone at the top */
-#phone > .page > .body:has(> .conversations-paper) { display: flex; flex-direction: column; }
-.conversations-paper { margin-top: auto; padding-bottom: 16px; }
+/* a file stands where a photo would, right under the header */
+.conversations-paper { width: 100%; min-height: 56px; }
+.conversations-paper > .meta, .conversations-paper .meta { color: var(--ink-2); }
+.conversations-paper > .ctl { background: var(--raised); }
+.conversations-too { margin-top: 12px; }
 .conversations-send { display: flex; flex-direction: column; gap: 8px; padding: 8px var(--gutter) 12px; }
 #phone > .page[data-screen="conversations/send-photo"] > .foot { background: var(--bar); }
 #phone .conversations-send .field-box { background: var(--field-bar); }
+
+/* ---- a video in the viewer ------------------------------------------------ */
+/* the still stands for the film: the play circle leaves it while it runs */
+#phone .conversations-film.playing > .photo > .play { visibility: hidden; }
+/* the line under it says the length; the ground is black by day too */
+#phone .conversations-film > .photo.here > .length { display: none; }
+.conversations-player > .track > i { background: var(--on-viewer); }
+.conversations-player { display: flex; align-items: center; gap: 12px; padding-bottom: 12px; }
+.conversations-player > .track { flex: 1; min-width: 0; margin: 0; }
+.conversations-player > .t-num { padding-right: 8px; white-space: nowrap; }

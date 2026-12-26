@@ -2,7 +2,7 @@
 // From docs/design/reports/you-brief.md. Owned by You and settings B.
 (() => {
   const S = window.Sakina;
-  const NEEDS = 'Ending one session or all others, and a city from the network address';
+  const NEEDS = 'Ending one session or all others, a city from the network address, and the version of the phone\'s system (the server stores only android, ios or web)';
   const ALL = S.world.devices.length;
   const others = () => S.world.devices.filter((d) => !d.current);
   const city = (d) => S.t(`you.city.${d.city}`);

@@ -30,14 +30,14 @@
     `<div class="people-name"><span class="people-face">${face(c, entity, value)}</span>${c.kit.field({ name: 'name', label: c.t('people.group.name'), value, placeholder: c.t(hint), maxlength: 64, autocomplete: 'off' })}</div>`;
 
   /* ---- add ---------------------------------------------------------------- */
-  const addRoom = (c) => (c.params.room ? W.get(c.params.room) : c.state === 'refused' ? W.rooms.oila : undefined);
+  const addRoom = (c) => (c.params.room ? W.get(c.params.room) : c.state === 'refused' ? W.rooms.oila : c.state === 'to-group' ? W.rooms.brigada : undefined);
   // Who would not be added: the sample, or whoever refused a moment ago.
   const refusedBy = (c) => c.params.refused ?? (c.state === 'refused' ? 'shahlo' : undefined);
   // Not `people-add-…`: that is where the rule about adding lives.
   const ticksOf = (room) => (room ? `people-ticks-${room.id}` : TICKS_NEW);
   const inside = (room) => (room ? [...(room.members ?? []), ...(room.added ?? [])] : []);
   const choices = (room) => S.people.known().filter((p) => !inside(room).includes(p.id));
-  const preset = (c, room, id) => c.state === 'chosen' && !room && CHOSEN.includes(id);
+  const preset = (c, room, id) => (c.state === 'chosen' && !room && CHOSEN.includes(id)) || (c.state === 'to-group' && id === 'zarina');
 
   const addFoot = (c, ids) => {
     const room = addRoom(c);
@@ -45,13 +45,15 @@
     if (no) {
       return S.people.foot(
         `<p class="t-body people-said" role="status">${c.esc(c.t('people.add.refused', { name: W.get(no).name }))}</p>`,
-        c.kit.button({ label: c.t('people.invite.send'), kind: 'filled', go: `people/invite?id=${room.id}${room.kind === 'channel' ? '&state=channel' : ''}` }),
+        c.kit.button({ label: c.t('people.invite.send'), kind: 'filled', act: 'send-link' }),
       );
     }
     const names = ids.map((id) => W.get(id).name).join(', ');
     const said = names || (room ? '' : c.t('people.add.later'));
     return S.people.foot(
       said ? `<p class="t-sub${names ? ' two' : ''}" aria-live="polite">${c.esc(said)}</p>` : '',
+      // The server keeps no «from the day of joining», so say it before they are added.
+      room?.kind === 'group' ? `<p class="t-sub">${c.esc(c.t('people.add.history'))}</p>` : '',
       room
         ? c.kit.button({ label: c.t('people.add.do'), kind: 'filled', act: 'add', disabled: !ids.length })
         : c.kit.button({ label: c.t('people.add.next'), kind: 'filled', go: `people/create-group?who=${ids.join(',')}` }),
@@ -61,9 +63,9 @@
   S.screen('people/add', {
     dept: 'people',
     title: 'Choose people',
-    states: ['default', 'chosen', 'refused'],
+    states: ['default', 'chosen', 'to-group', 'refused'],
     why: 'Choose who is in the group.',
-    needs: 'Who may only be invited, not added (Privacy, groups).',
+    needs: 'Who may only be invited, not added (Privacy, groups). Last-seen time and the clock where they are.',
     render(c) {
       const P = S.people;
       const k = c.kit;
@@ -112,6 +114,14 @@
         none.textContent = none.hidden ? '' : c.t('people.new.none_title', { q: input.value.trim() });
       });
       k.on(el, {
+        // Her chat opens with the link already written; she presses Send there.
+        'send-link'() {
+          const no = refusedBy(c);
+          const link = P.link(addRoom(c));
+          S.conversationsB.view(no).draft = link;
+          S.conversations.setChat(no, { draft: link });
+          c.go(`conversations/chat?id=${no}`);
+        },
         add() {
           const no = chosen().find(P.refuses);
           const ids = chosen().filter((id) => !P.refuses(id));
@@ -121,10 +131,11 @@
             real.added = [...(real.added ?? []), ...ids];
             real.subscribers = (real.subscribers ?? 0) + ids.length;
           } else real.members = [...real.members, ...ids];
+          const unsaid = ids.length ? S.conversationsB?.note(real.id, { system: 'added', who: ids.length === 1 ? ids[0] : ids }) : undefined;
           delete S.prefs[ticksOf(room)];
           if (no) { c.params.refused = no; c.rerender(); } else c.back();
           if (!ids.length) return;
-          k.snack({ text: c.t(real.kind === 'channel' ? 'people.add.done_channel' : 'people.add.done', { names: ids.map((id) => W.get(id).name).join(', ') }), undo: () => { Object.assign(real, was); c.rerender(); } });
+          k.snack({ text: c.t(real.kind === 'channel' ? 'people.add.done_channel' : 'people.add.done', { names: ids.map((id) => W.get(id).name).join(', ') }), undo: () => { Object.assign(real, was); unsaid?.(); c.rerender(); } });
         },
       });
     },
@@ -140,7 +151,8 @@
       const changed = name.trim() !== room.name || about.trim() !== (room.about ?? '');
       return S.people.foot(c.kit.button({ label: c.t('people.save'), kind: 'filled', act: 'save', disabled: !name.trim() || !changed }));
     }
-    return S.people.foot(c.kit.button({ label: c.t('people.group.create'), kind: 'filled', act: 'create', disabled: !name.trim() || c.state === 'offline' }));
+    // While there is no name the button says what is missing, not a dead «Create».
+    return S.people.foot(c.kit.button({ label: c.t(name.trim() ? 'people.group.create' : 'people.make.name_first'), kind: 'filled', act: 'create', disabled: !name.trim() || c.state === 'offline' }));
   };
 
   const chosenRows = (c) => {
@@ -208,13 +220,20 @@
         },
         create() {
           const ids = [...el.querySelectorAll('[data-p]')].map((x) => x.dataset.p);
-          const id = S.people.make({ kind: 'group', name: name.value.trim(), members: ids });
+          // Whoever joins by invitation only is not added here either; the same page offers the link.
+          const no = ids.find(S.people.refuses);
+          const id = S.people.make({ kind: 'group', name: name.value.trim(), members: ids.filter((x) => !S.people.refuses(x)) });
+          S.conversationsB?.note(id, { system: 'created' });
           delete S.prefs[TICKS_NEW];
           delete S.prefs[NAME_KEY];
           S.peopleA.openChat(c, id);
+          if (no) c.go(`people/add?room=${id}&refused=${no}`);
         },
         save() {
-          Object.assign(W.get(room.id), { name: name.value.trim(), about: about.value.trim() || undefined });
+          const title = name.value.trim();
+          const renamed = title !== W.get(room.id).name;
+          Object.assign(W.get(room.id), { name: title, about: about.value.trim() || undefined });
+          if (renamed) S.conversationsB?.note(room.id, { system: 'renamed', title });
           c.back();
         },
       });
@@ -244,7 +263,8 @@
   const channelFoot = (c, v, room, asking) => {
     const changed = !room || v.name.trim() !== room.name || v.about.trim() !== (room.about ?? '') || v.link !== (room.handle ?? '');
     const usable = !!v.name.trim() && verdict(c, v.link, room, asking).ok && changed && c.state !== 'offline';
-    return S.people.foot(c.kit.button({ label: c.t(room ? 'people.save' : 'people.channel.create'), kind: 'filled', act: room ? 'save' : 'create', disabled: !usable }));
+    const label = room ? 'people.save' : v.name.trim() ? 'people.channel.create' : 'people.make.name_first';
+    return S.people.foot(c.kit.button({ label: c.t(label), kind: 'filled', act: room ? 'save' : 'create', disabled: !usable }));
   };
   const channelFace = (room) => room ?? { id: 'new-channel', kind: 'channel' };
 

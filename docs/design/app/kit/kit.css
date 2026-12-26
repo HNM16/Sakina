@@ -30,6 +30,8 @@
 .hd .t-title { font-size: calc(20px * min(var(--ts), 1.25)); }
 .hd .t-row { font-size: calc(16px * min(var(--ts), 1.25)); }
 .hd .t-sub { font-size: calc(14px * min(var(--ts), 1.25)); }
+/* A centred iOS title has less room between its buttons: it grows less still, so no word is broken. */
+.hd.centred .t-title { font-size: calc(20px * min(var(--ts), 1.1)); }
 .one { display: block; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .two { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; min-width: 0; }
 .ink { color: var(--ink); }
@@ -88,6 +90,11 @@ a.hd-who:active { background: var(--raised); }
 #phone .fab { background: var(--accent); color: var(--on-accent); }
 #phone > .page:not(.has-tabbar) > .fab { bottom: calc(16px + var(--inset-bottom)); }
 #phone .fab:active, #phone .fab.is-pressed { background: var(--accent-pressed); transition: none; }
+
+/* A turned phone: nothing lies under the notch or the rounded side. */
+#phone > .page, #phone > .overlay.kind-sheet, #phone > .tabbar { padding-left: var(--inset-left); padding-right: var(--inset-right); }
+#phone > .page > .fab { right: calc(16px + var(--inset-right)); }
+#phone > .page:has(> .body.chat) { background: var(--bar); } /* the side strips are the bars' tone */
 
 /* ---- icon button --------------------------------------------------------- */
 .ib { position: relative; isolation: isolate; flex: none; width: 48px; height: 48px; display: grid; place-items: center; border-radius: 50%; }
@@ -150,10 +157,12 @@ a.row:focus-visible, button.row:focus-visible, .row-main:focus-visible, .row.is-
 .row-icon { flex: none; display: flex; color: var(--mountain); }
 .row-sub { display: block; flex: 1; min-width: 0; color: var(--ink-2); }
 .row.unread .row-sub, .row-sub .who { color: var(--ink); }
+.row-sub.two { display: -webkit-box; } /* row({wrap:true}): a second line instead of a cut */
 .row-trail { flex: none; display: flex; align-items: center; gap: 6px; }
 .row-top > .row-trail { align-self: center; }
 .row.one-line .row-top { align-items: center; }
 .row.danger .row-title { color: var(--loss-ink); }
+.row + .row.danger { margin-top: 8px; } /* a shaking finger aims at the row above and misses the red one */
 .row.danger .row-lead, .row.danger .row-icon { color: var(--loss); }
 .row[aria-disabled=true] .row-title, .row[aria-disabled=true] .row-lead, .row[aria-disabled=true] .row-icon { color: var(--ink-off); }
 .row-chevron { color: var(--mountain); }
@@ -209,7 +218,7 @@ label.row:has(input.radio:focus-visible) { outline: 2px solid var(--ink); outlin
 
 /* ---- skeleton ------------------------------------------------------------ */
 .skeleton { animation: nafas var(--breath) ease-in-out infinite alternate; }
-.sk { display: block; background: var(--raised); border-radius: 4px; }
+.sk { display: block; background: var(--pressed); border-radius: 4px; }
 .sk-row { display: flex; align-items: center; gap: 12px; min-height: 72px; padding: 10px var(--gutter); }
 .sk-row.person { min-height: 64px; padding-top: 8px; padding-bottom: 8px; }
 .sk-row > .sk.round { width: 52px; height: 52px; border-radius: 50%; flex: none; }
@@ -228,7 +237,7 @@ label.row:has(input.radio:focus-visible) { outline: 2px solid var(--ink); outlin
 .field { display: block; }
 .field > .field-label { display: block; margin-bottom: 4px; color: var(--ink-2); }
 .field-box { display: flex; align-items: center; gap: 4px; min-height: 52px; padding: 0 14px; border-radius: var(--r-control); background: var(--field); }
-.hd .field-box, .composer .field-box { background: var(--field-bar); }
+.composer .field-box { background: var(--field-bar); }
 .field-box:focus-within, .field-box.is-focus { box-shadow: inset 0 0 0 2px var(--accent); }
 .field.error .field-box { box-shadow: inset 0 0 0 2px var(--loss); }
 #phone .field-box :is(input, textarea) { flex: 1; min-width: 0; width: 100%; border: 0; outline: 0; background: none; padding: 0; }
@@ -244,6 +253,8 @@ label.row:has(input.radio:focus-visible) { outline: 2px solid var(--ink); outlin
 #phone .field.area .field-box { align-items: stretch; }
 #phone .field.area textarea { resize: none; padding: 14px 0; line-height: calc(22px * var(--ts)); height: calc(66px * var(--ts) + 28px); min-height: calc(66px * var(--ts) + 28px); max-height: calc(132px * var(--ts) + 28px); }
 #phone .field input.t-code { font-size: calc(28px * var(--ts)); font-weight: 500; letter-spacing: .08em; font-variant-numeric: tabular-nums; }
+/* the phone's own blue does not belong here */
+#phone :is(input, textarea)::selection { background: color-mix(in srgb, var(--accent) 40%, transparent); }
 #phone .field input:disabled, #phone .field textarea:disabled { color: var(--ink-off); -webkit-text-fill-color: var(--ink-off); }
 #phone .field input:disabled::placeholder { color: var(--ink-off); }
 
@@ -252,14 +263,14 @@ label.row:has(input.radio:focus-visible) { outline: 2px solid var(--ink); outlin
 #phone .btn { text-align: center; }
 #phone .btn.fit { display: inline-flex; width: auto; max-width: 100%; }
 #phone .btn.filled { background: var(--accent); color: var(--on-accent); }
-#phone .btn.plain { background: var(--raised); color: var(--ink); }
-#phone .btn.danger { background: var(--raised); color: var(--loss-ink); }
+#phone .btn.plain { background: var(--btn); color: var(--ink); }
+#phone .btn.danger { background: var(--btn); color: var(--loss-ink); }
 #phone .btn.filled:active, #phone .btn.filled.is-pressed { background: var(--accent-pressed); transition: none; }
-#phone .btn.plain:active, #phone .btn.danger:active, #phone .btn.plain.is-pressed, #phone .btn.danger.is-pressed { background: var(--pressed); transition: none; }
+#phone .btn.plain:active, #phone .btn.danger:active, #phone .btn.plain.is-pressed, #phone .btn.danger.is-pressed { background: var(--btn-pressed); transition: none; }
 #phone .btn:disabled { background: var(--raised); color: var(--ink-off); cursor: default; }
 #phone .btn.busy { cursor: default; }
 #phone .btn.filled.busy:active { background: var(--accent); }
-#phone .btn.plain.busy:active, #phone .btn.danger.busy:active { background: var(--raised); }
+#phone .btn.plain.busy:active, #phone .btn.danger.busy:active { background: var(--btn); }
 .btn.is-focus, .ib.is-focus { outline: 2px solid var(--ink); outline-offset: 2px; }
 .btn.busy > span { animation: nafas-words var(--breath) ease-in-out infinite alternate; }
 
@@ -320,7 +331,7 @@ a.quote:active { background: var(--pressed); }
 .mine .photo { background: var(--mine-in); }
 .photo > svg.art { position: absolute; inset: 0; width: 100%; height: 100%; }
 /* the size stays readable while it loads: only the icon breathes */
-.photo.loading > .icon, .photo.loading > .get > .icon, .ctl.loading > .icon { animation: nafas var(--breath) ease-in-out infinite alternate; }
+.photo.loading > .icon, .photo.loading > .get > .icon, .photo.uploading:not(.offline) > .get > .icon:first-child, .ctl.loading > .icon { animation: nafas var(--breath) ease-in-out infinite alternate; }
 /* the corner on the sender's side is tight inside as well as out */
 .theirs.media > .photo:last-child { border-bottom-left-radius: 4px; }
 .mine.media > .photo:last-child { border-bottom-right-radius: 4px; }
@@ -334,6 +345,11 @@ a.quote:active { background: var(--pressed); }
 .photo > .chip.time { right: 8px; display: inline-flex; align-items: center; gap: 3px; }
 .photo > .chip.time .stamp { color: var(--on-chip); }
 .photo-alt { padding: 0 12px; color: var(--ink-2); text-align: center; }
+/* a video: play mark and length in the corner, a play circle once it is on the phone */
+.photo > .chip.length { top: 8px; bottom: auto; left: 8px; display: inline-flex; align-items: center; gap: 3px; }
+.photo > .play { position: relative; width: 52px; height: 52px; display: grid; place-items: center; border-radius: 50%; background: var(--chip); color: var(--on-chip); }
+/* going out: the chip alone stops it, so it is a full finger tall */
+#phone .photo > button.chip.get { min-height: 44px; color: var(--on-chip); }
 
 .voice, .file { display: flex; align-items: center; gap: 10px; width: calc(220px + 36px * var(--ts)); max-width: 100%; }
 .ctl { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border-radius: var(--r-control); background: var(--theirs-in); color: var(--ink); }
@@ -344,6 +360,10 @@ a.quote:active { background: var(--pressed); }
 .track { display: block; height: 4px; margin: 10px 0 8px; border-radius: 2px; overflow: hidden; background: var(--theirs-track); }
 .mine .track { background: var(--mine-track); }
 .track > i { display: block; height: 100%; background: var(--ink); }
+/* measured bars: the same bars twice, the played ones clipped to how far it has got */
+.voice .track.wave { position: relative; width: 158px; max-width: 100%; height: 20px; margin: 2px 0 4px; border-radius: 0; background: none; fill: var(--theirs-track); }
+.mine .voice .track.wave { fill: var(--mine-track); }
+.voice .track.wave > i { position: absolute; top: 0; left: 0; height: 20px; overflow: hidden; background: none; fill: var(--ink); }
 .meta { display: flex; flex-wrap: wrap; align-items: center; column-gap: 6px; color: var(--theirs-ink-2); }
 .mine .meta { color: var(--mine-ink-2); }
 .meta > .stamp { margin-left: auto; }
@@ -354,12 +374,18 @@ a.quote:active { background: var(--pressed); }
 .quote-body > .fn { flex: 1 1 0; }
 .fn > .fn-head { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .fn > .fn-tail { flex: none; }
+/* In a file message there is room for a second line, so nothing is cut there. Quotes and rows keep the middle cut. */
+.file-name { display: block; overflow-wrap: anywhere; }
+.file-ext { white-space: nowrap; }
 
 .day, .unread-line, .system { display: block; text-align: center; }
 .day { margin: 16px 0 8px; color: var(--ink-2); }
 .thread > .day:first-child { margin-top: 0; }
 .unread-line { margin: 20px 0 8px; color: var(--accent-ink); }
 .system { max-width: 280px; margin: 10px auto 0; color: var(--ink-2); }
+.system.has-mark { display: flex; align-items: center; justify-content: center; gap: 6px; }
+.system.has-mark > span { min-width: 0; }
+.system.has-action { min-height: 48px; margin-top: 6px; }
 .day + .msg, .unread-line + .msg { margin-top: 0; }
 
 /* ---- composer ------------------------------------------------------------ */
@@ -379,7 +405,9 @@ a.quote:active { background: var(--pressed); }
 .composer-reply { display: flex; align-items: center; gap: 4px; margin: 0 0 6px; }
 #phone[data-platform=ios] .composer-reply { margin-left: 48px; }
 .composer-reply > .quote { flex: 1; padding-inline: 14px; background: var(--raised); }
-.composer .rec { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 8px; }
+/* The clock keeps its width; a long cancel word wraps instead. */
+.composer .rec { flex: 1 0 auto; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 8px; white-space: nowrap; }
+.composer .rec + .textbtn { line-height: 1.25; text-align: end; }
 .composer .rec-mic { display: block; animation: nafas var(--breath) ease-in-out infinite alternate; }
 #phone .composer .textbtn { min-width: 48px; min-height: 44px; padding: 0 12px; border-radius: var(--r-control); }
 #phone .composer .textbtn:active { background: var(--raised); }
@@ -397,7 +425,8 @@ a.quote:active { background: var(--pressed); }
 .overlay .field-box { background: var(--field); }
 #phone > .overlay.kind-dialog { inset: 0; margin: auto; width: min(312px, 100% - 48px); height: fit-content; max-height: calc(100% - 48px); overflow-y: auto; padding: 24px 20px 16px; border-radius: var(--r-control); box-shadow: var(--shadow-menu); }
 .dialog-body { margin-top: 8px; }
-.dialog-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 24px; }
+/* The buttons stay in view and the words scroll above them: large text, a short or a turned phone. */
+.dialog-actions { position: sticky; bottom: -16px; display: flex; flex-direction: column; gap: 8px; margin: 16px 0 -16px; padding: 8px 0 16px; background: var(--paper); }
 #phone > .overlay.kind-dialog.enter { animation: fade-in var(--quick) ease-out both; }
 #phone > .overlay.kind-sheet.enter { animation: sheet-up var(--travel) var(--settle) both; }
 @keyframes fade-in { from { opacity: 0; } }
@@ -412,7 +441,7 @@ a.quote:active { background: var(--pressed); }
 #phone .menu-item.danger { color: var(--loss-ink); }
 .menu-item.danger { margin-top: 8px; }
 
-.snack-host { position: absolute; z-index: 45; left: 12px; right: 12px; bottom: 12px; }
+.snack-host { position: absolute; z-index: 45; left: calc(12px + var(--inset-left)); right: calc(12px + var(--inset-right)); bottom: 12px; }
 /* The room a live snack takes, so that it lies on no button. Above a foot it is part of the foot, so
    what hangs over the foot rises with it; with no foot the body ends sooner. Gone with the host. */
 #phone:has(> .snack-host:not(.over)) > .page:not(.leaving) > .foot::before { content: ''; display: block; height: var(--snack-room, 0px); }
@@ -459,10 +488,25 @@ a.quote:active { background: var(--pressed); }
 /* ---- reduced motion ------------------------------------------------------ */
 @media (prefers-reduced-motion: reduce) {
   .skeleton { animation: none; opacity: .7; }
-  .btn.busy > span, .pending, .photo.loading > .icon, .photo.loading > .get > .icon, .ctl.loading > .icon, .composer .rec-mic, .working > .sakina-mark { animation: none; }
+  .btn.busy > span, .pending, .photo.loading > .icon, .photo.loading > .get > .icon, .photo.uploading > .get > .icon:first-child, .ctl.loading > .icon, .composer .rec-mic, .working > .sakina-mark { animation: none; }
   .tob { display: none; }
   #phone > .overlay.enter { animation: none !important; }
   #phone input.switch, #phone input.switch::before, .row, .msg, .ib::before, .btn, .fab, .bubble, .menu-item { transition: none !important; }
 }
+/* ---- a tablet ------------------------------------------------------------ */
+/* One column, 600 wide, in the middle. Asked of the phone's own width, not the window's: on a desktop the
+   prototype draws a 390px phone inside a wide page. */
+#phone { container: phone / size; }
+@container phone (min-width: 640px) and (min-height: 600px) {
+  #phone > .page, #phone > .tabbar { --gutter: max(16px, calc((100cqw - 600px) / 2)); }
+  /* the header's title and buttons stand on the same column as the rows */
+  #phone > .page > .hd { padding-inline: calc(var(--gutter) - 12px); }
+  #phone > .page > .hd > .hd-title:first-child, #phone > .page > .hd.large .hd-title { padding-left: 12px; }
+  #phone .body.chat > .thread, #phone .composer { padding-inline: calc(var(--gutter) - 8px); }
+  #phone > .page > .fab { right: max(16px, calc((100cqw - 600px) / 2)); }
+  #phone > .overlay { --gutter: 16px; }
+  #phone > .overlay.kind-sheet { width: 600px; margin-inline: auto; }
+}
+
 /* a sheet is paper, not ground */
 :where(.overlay .swipe > .row) { background: var(--paper); }

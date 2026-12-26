@@ -13,7 +13,7 @@
     'conversations.archive': w('Архив', 'Бойгонӣ', 'Archive'),
     'conversations.to_archive': w('В архив', 'Ба бойгонӣ', 'Archive'),
     // one chat or several: the words must be true for both
-    'conversations.archived': w('Теперь в архиве, в начале списка', 'Ҳоло дар бойгонӣ, дар аввали рӯйхат', 'Archived, at the top of the list'),
+    'conversations.archived': w('Убрано в архив вверху списка', 'Акнун дар бойгонӣ, дар аввали рӯйхат', 'Archived, at the top of the list'),
     'conversations.picked': w('Выбрано: {n}', 'Интихобшуда: {n}', '{n} selected'),
 
     // the list with nothing in it: everything put aside, or nothing at all
@@ -48,12 +48,12 @@
     'conversations.unpin': w('Открепить', 'Аз боло гирифтан', 'Unpin'),
     'conversations.mute': w('Выключить звук', 'Садоро хомӯш кардан', 'Mute'),
     'conversations.unmute': w('Включить звук', 'Садоро фаъол кардан', 'Unmute'),
-    'conversations.mark_read': w('Отметить прочитанным', 'Чун хондашуда қайд кардан', 'Mark as read'),
+    'conversations.mark_read': w('Отметить прочитанным', 'Ҳамчун хондашуда қайд кардан', 'Mark as read'),
     'conversations.pick_more': w('Выбрать несколько', 'Якчандто интихоб кардан', 'Select several'),
     'conversations.delete_chat': w('Удалить чат', 'Сӯҳбатро нест кардан', 'Delete chat'),
     'conversations.leave_group': w('Выйти из группы', 'Аз гурӯҳ баромадан', 'Leave the group'),
-    'conversations.leave_channel': w('Выйти из канала', 'Аз канал баромадан', 'Leave the channel'),
-    'conversations.delete_chat_q': w('Удалить чат?', 'Сӯҳбат нест карда шавад?', 'Delete this chat?'),
+    'conversations.leave_channel': w('Отписаться от канала', 'Аз канал баромадан', 'Unsubscribe'),
+    'conversations.delete_chat_q': w('Удалить чат?', 'Сӯҳбатро нест мекунед?', 'Delete this chat?'),
     'conversations.delete_chat_body': w('{name}. Все сообщения исчезнут с ваших устройств, вернуть их будет нельзя. У собеседника они останутся.', '{name}. Ҳамаи паёмҳо аз дастгоҳҳои шумо нест мешаванд, онҳоро баргардондан мумкин намешавад. Дар телефони ҳамсӯҳбататон мемонанд.', '{name}. All messages disappear from your devices and cannot be brought back. The other person keeps theirs.'),
     'conversations.chat_deleted': w('Чат удалён', 'Сӯҳбат нест шуд', 'Chat deleted'),
 
@@ -62,11 +62,11 @@
     'conversations.people_chats': w('Люди и чаты', 'Одамон ва сӯҳбатҳо', 'People and chats'),
     'conversations.messages': w('Сообщения', 'Паёмҳо', 'Messages'),
     'conversations.search_here': w('Поиск в чате', 'Ҷустуҷӯ дар сӯҳбат', 'Search this chat'),
-    'conversations.none_title': w('«{q}» не нашлось', '«{q}» ёфт нашуд', 'Nothing for “{q}”'),
+    'conversations.none_title': w('По запросу «{q}» ничего не нашлось', '«{q}» ёфт нашуд', 'Nothing for “{q}”'),
     'conversations.none_body': w('Мы искали в чатах на этом телефоне. Нового человека можно найти по имени пользователя.', 'Мо дар сӯҳбатҳои ҳамин телефон ҷустем. Одами навро бо номи корбарӣ ёфтан мумкин аст.', 'We looked through the chats on this phone. New people can be found by username.'),
     'conversations.none_here_body': w('Мы искали только в этом чате.', 'Мо танҳо дар ҳамин сӯҳбат ҷустем.', 'We looked only in this chat.'),
     'conversations.search_all': w('Искать во всех чатах', 'Дар ҳамаи сӯҳбатҳо ҷустан', 'Search all chats'),
-    'conversations.find_person': w('Найти человека', 'Одамеро ёфтан', 'Find a person'),
+    'conversations.find_person': w('Найти человека', 'Одам ёфтан', 'Find a person'),
 
     // archive
     'conversations.from_archive': w('Вернуть', 'Аз бойгонӣ', 'Unarchive'),
@@ -80,7 +80,7 @@
     'conversations.forward': w('Переслать', 'Бозфиристодан', 'Forward'),
     'conversations.forwarded': w('Переслано', 'Бозфиристода', 'Forwarded'),
     'conversations.to_whom': w('Кому', 'Ба кӣ', 'To'),
-    'conversations.choose_whom': w('Выберите, кому', 'Интихоб кунед, ба кӣ', 'Choose who gets it'),
+    'conversations.choose_whom': w('Выберите чат', 'Сӯҳбатро интихоб кунед', 'Choose who gets it'),
     'conversations.to_names': w('Кому: {names}', 'Ба кӣ: {names}', 'To: {names}'),
     'conversations.sent_one': w('Отправлено: {name}', 'Фиристода шуд: {name}', 'Sent: {name}'),
     'conversations.sent_many': w('Отправлено в чаты: {n}', 'Ба {n} сӯҳбат фиристода шуд', 'Sent to {n} chats'),
@@ -95,8 +95,6 @@
 
     // chat
     'conversations.call': w('Позвонить', 'Занг задан', 'Call'),
-    'conversations.members': w('Участников: {n}', '{n} аъзо', '{n} members'),
-    'conversations.subscribers': w('Подписчиков: {n}', '{n} обуначӣ', '{n} subscribers'),
     'conversations.only_you': w('Видите только вы', 'Танҳо шумо мебинед', 'Only you can see this'),
     'conversations.joined': w('{who} теперь в группе', '{who} акнун дар гурӯҳ аст', '{who} is now in the group'),
     'conversations.group_made': w('Группа создана', 'Гурӯҳ сохта шуд', 'Group created'),
@@ -104,17 +102,17 @@
     'conversations.to_newest': w('К новым сообщениям', 'Ба паёмҳои нав', 'To the newest messages'),
     'conversations.to_newest_n': w('К новым сообщениям: {n}', 'Ба паёмҳои нав: {n}', 'To the newest messages: {n}'),
     'conversations.new_title': w('Вы ещё не писали друг другу', 'Шумо ҳанӯз ба ҳамдигар нанавиштаед', 'You have not written to each other yet'),
-    'conversations.new_common': w('Вы оба в группе «{room}».', 'Ҳардуятон дар гурӯҳи «{room}» ҳастед.', 'You are both in “{room}”.'),
+    'conversations.new_common': w('Общая группа: «{room}»', 'Ҳардуятон дар гурӯҳи «{room}» ҳастед.', 'You are both in the group “{room}”.'),
     'conversations.load_failed_title': w('Сообщения не загрузились', 'Паёмҳо бор нашуданд', 'Messages did not load'),
     'conversations.load_failed_body': w('Проверьте связь и попробуйте ещё раз. Писать можно уже сейчас.', 'Алоқаро санҷед ва аз нав кӯшиш кунед. Навиштан ҳозир ҳам мумкин аст.', 'Check your connection and try again. You can still write.'),
-    'conversations.waits_network': w('Уйдёт, когда появится связь', 'Баробари пайдо шудани алоқа меравад', 'Will go when you are back online'),
-    'conversations.no_download': w('Нет связи. Скачать можно позже.', 'Алоқа нест. Дертар боргирӣ кунед.', 'No connection. You can download it later.'),
-    'conversations.no_call': w('Нет связи. Позвонить можно позже.', 'Алоқа нест. Дертар занг занед.', 'No connection. You can call later.'),
+    'conversations.waits_network': w('Уйдёт, когда появится связь', 'Вақте алоқа пайдо шавад, меравад', 'Will go when you are back online'),
+    'conversations.no_download': w('Нет связи. Скачать можно позже.', 'Алоқа нест. Баъдтар боргирӣ кунед.', 'No connection. You can download it later.'),
+    'conversations.no_call': w('Нет связи. Позвонить можно позже.', 'Алоқа нест. Баъдтар занг занед.', 'No connection. You can call later.'),
     // the same words as on the person's page
     'conversations.unblock': w('Разблокировать', 'Манъро бардоштан', 'Unblock'),
     'conversations.editing': w('Изменить сообщение', 'Таҳрири паём', 'Edit message'),
     'conversations.original_gone': w('Сообщение удалено', 'Паём нест шудааст', 'Message deleted'),
-    'conversations.slide_cancel': w('Влево, чтобы отменить', 'Барои бекор ба чап кашед', 'Slide left to cancel'),
+    'conversations.slide_cancel': w('Влево, чтобы отменить', 'Ба чап кашед, бекор мешавад', 'Slide left to cancel'),
     'conversations.file_opens': w('Это образец. В приложении файл откроет ваш телефон.', 'Ин намуна аст. Дар барнома файлро телефонатон мекушояд.', 'This is a sample. In the app, your phone opens the file.'),
 
     // message menu, delete a message
@@ -124,10 +122,10 @@
     'conversations.edit': w('Изменить', 'Таҳрир кардан', 'Edit'),
     'conversations.delete': w('Удалить', 'Нест кардан', 'Delete'),
     'conversations.message_deleted': w('Сообщение удалено', 'Паём нест шуд', 'Message deleted'),
-    'conversations.delete_q': w('Удалить сообщение?', 'Паём нест карда шавад?', 'Delete this message?'),
+    'conversations.delete_q': w('Удалить сообщение?', 'Паёмро нест мекунед?', 'Delete this message?'),
     'conversations.delete_mine_body': w('Вернуть его будет нельзя.', 'Онро баргардондан мумкин намешавад.', 'It cannot be brought back.'),
     'conversations.delete_theirs_body': w('Оно исчезнет только с ваших устройств.', 'Он танҳо аз дастгоҳҳои шумо нест мешавад.', 'It disappears only from your devices.'),
-    'conversations.delete_both': w('Удалить у обоих', 'Барои ҳарду нест кардан', 'Delete for both of you'),
+    'conversations.delete_both': w('Удалить у всех', 'Барои ҳарду нест кардан', 'Delete for both of you'),
     'conversations.delete_all': w('Удалить у всех', 'Барои ҳама нест кардан', 'Delete for everyone'),
     'conversations.delete_only_me': w('Удалить только у меня', 'Танҳо барои ман нест кардан', 'Delete only for me'),
 
@@ -137,7 +135,7 @@
     'conversations.caption': w('Подпись', 'Шарҳ', 'Caption'),
     'conversations.size_normal': w('Обычное, {size}', 'Муқаррарӣ, {size}', 'Standard, {size}'),
     'conversations.size_normal_sub': w('Хватит для экрана телефона', 'Барои экрани телефон басанда аст', 'Enough for a phone screen'),
-    'conversations.size_full': w('Без сжатия, {size}', 'Бе фишурдан, {size}', 'Full size, {size}'),
+    'conversations.size_full': w('Без сжатия, {size}', 'Бо сифати аслӣ, {size}', 'Full size, {size}'),
     'conversations.size_full_sub': w('Для печати и документов', 'Барои чоп ва ҳуҷҷатҳо', 'For printing and documents'),
     'conversations.size_foot': w('Столько же потратит тот, кто скачает.', 'Касе, ки боргирӣ мекунад, ҳамин қадар сарф мекунад.', 'Whoever downloads it spends the same.'),
     'conversations.send_size': w('Отправить, {size}', 'Фиристодан, {size}', 'Send, {size}'),

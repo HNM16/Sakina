@@ -20,5 +20,3 @@
 .you-num { display: inline-block; } /* so the light band crosses the number only */
 .you-end { height: 24px; }
 .you-about > .sakina-mark { margin-inline: -6px; } /* the drawing starts 10% in from its box */
-/* in Tajik, or in large text, a title takes two lines in the sheet's head; one line looks as before */
-#phone > .overlay[data-screen^="you/"] .sheet-head > h2 { padding-block: 8px; }

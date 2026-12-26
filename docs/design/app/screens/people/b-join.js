@@ -16,7 +16,7 @@
     const { kit: k, t, esc, world: W } = c;
     const P = S.people;
     const known = new Set(P.known().map((p) => p.id));
-    // The one who invites is named above already.
+    // The owner is named above already. Nobody knows who sent the link: one link serves everyone.
     const names = room.members.filter((id) => id !== room.owner && id !== 'me' && known.has(id)).slice(0, 3).map((id) => W.get(id).name).join(', ');
     return k.sheet({
       title: t('people.join.group_title'),
@@ -69,7 +69,7 @@
     kind: 'sheet',
     over: 'conversations/list',
     states: ['group', 'channel', 'loading', 'offline', 'expired'],
-    why: 'What it is, who is there, who sent it.',
+    why: 'What it is and who is there, before going in.',
     needs: 'An invite link per room that can be replaced, a page behind the link, and one personal invitation with five uses instead of five with one.',
     render(c) {
       const other = { expired, offline, loading: opening }[c.state];
@@ -95,8 +95,10 @@
           if (top?.id === 'conversations/chat' && top.params.id === id) c.closeOverlay(); else c.go(`conversations/chat?id=${id}`);
         },
         join() {
+          const before = c.world.rooms[id]?.members?.includes('me');
           S.people.enter(c.world.get(id));
           c.world.messages[id] ??= [{ day: 'today' }]; // a room you just joined opens empty
+          if (!before) S.conversationsB?.note(id, { system: 'joined', who: 'me' });
           c.go(`conversations/chat?id=${id}`);
         },
       });

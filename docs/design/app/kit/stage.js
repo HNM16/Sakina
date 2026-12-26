@@ -12,6 +12,7 @@
   };
   g.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.k === 'theme') S.prefs.theme = b.dataset.v; // a choice: the phone's theme no longer decides
     if (b.dataset.k) S.set({ [b.dataset.k]: b.dataset.v });
     if (b.dataset.ref) { S.state.solo = null; location.hash = b.dataset.ref; S.boot(); }
     draw();

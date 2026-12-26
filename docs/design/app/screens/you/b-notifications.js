@@ -14,7 +14,7 @@
     dept: 'you',
     title: 'Notifications',
     why: 'It should ring for his mother and not for the building site at four in the morning.',
-    needs: 'Push on a real phone. The rest is decided on the phone',
+    needs: 'A push project from the owner; the alert in the reader\'s language; mute respected on the server; code on both phones that reads the message and rewrites the alert before it is shown. Until then only the first switch is shown.',
     states: ['default', 'off', 'denied'],
     render(c) {
       const { kit, t } = c;
@@ -27,7 +27,7 @@
       if (!on(c.state)) {
         return kit.page({ header, children: kit.empty({ title: t('you.notify.off_title'), body: t('you.notify.off_body'), action: { label: t('you.notify.turn_on'), kind: 'filled', act: 'turn_on' } }) });
       }
-      const sw = (name, key, value, sub) => kit.switchRow({ name, title: t(`you.notify.${key}`), sub: sub ? t(`you.notify.${key}_sub`) : undefined, on: value });
+      const sw = (name, key, value, sub) => kit.switchRow({ name, title: t(`you.notify.${key}`), sub: sub ? t(`you.notify.${key}_sub`, { from: S.world.night.from, to: S.world.night.to }) : undefined, on: value });
       return kit.page({
         header,
         children: [

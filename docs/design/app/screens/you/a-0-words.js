@@ -1,4 +1,5 @@
-// You and settings, employee A: the words (block A of you-brief.md, copied whole)
+// You and settings, employee A: the words (first written as block A of
+// you-brief.md; revised since by the copy review, so this file is the current one)
 // and what A's screens share, on Sakina.youA.
 (() => {
   const S = window.Sakina;
@@ -13,39 +14,39 @@
   'you.appearance': w('Текст и тема', 'Матн ва намуд', 'Text and theme'),
   'you.language': w('Язык', 'Забон', 'Language'),
   'you.about': w('О Сакине', 'Дар бораи Сакина', 'About Sakina'),
-  'you.sign_out': w('Выйти из аккаунта', 'Баромадан аз ҳисоб', 'Sign out'),
+  'you.sign_out': w('Выйти из аккаунта', 'Аз ҳисоб баромадан', 'Sign out'),
   'you.username': w('Имя пользователя', 'Номи корбарӣ', 'Username'),
   // values
   'you.used_of': w('{used} из {limit}\u00a0МБ', '{used} аз {limit}\u00a0МБ', '{used} of {limit}\u00a0MB'),
   'you.on': w('Включены', 'Фаъол', 'On'),
   'you.off': w('Выключены', 'Хомӯш', 'Off'),
   'you.none': w('Нет', 'Нест', 'None'),
-  'you.save': w('Сохранить', 'Нигоҳ доштан', 'Save'),
+  'you.save': w('Сохранить', 'Захира кардан', 'Save'),
   // profile
   'you.profile.qr': w('Показать мой QR-код', 'QR-коди маро нишон додан', 'Show my QR code'),
   'you.profile.edit': w('Изменить имя и фото', 'Ном ва аксро иваз кардан', 'Edit name and photo'),
-  'you.profile.unnamed': w('Без имени', 'Бе ном', 'No name'),
-  'you.profile.unnamed_sub': w('Так вас видят в чатах', 'Дар сӯҳбатҳо шуморо ҳамин хел мебинанд', 'This is how people see you in chats'),
-  'you.profile.add_name': w('Добавить имя', 'Навиштани ном', 'Add your name'),
+  'you.profile.unnamed_sub': w('Так вас видят в чатах. Это начало вашей почты.', 'Дар сӯҳбатҳо шуморо ҳамин хел мебинанд. Ин оғози почтаи шумост.', 'This is how people see you in chats. It is the start of your email.'),
+  'you.profile.no_handle': w('Придумайте @имя, чтобы вас нашли', '@ном интихоб кунед, то шуморо ёфта тавонанд', 'Choose an @name so people can find you'),
+  'you.profile.add_name': w('Добавить имя', 'Ном навиштан', 'Add your name'),
   // edit
   'you.edit': w('Имя и фото', 'Ном ва акс', 'Name and photo'),
-  'you.edit.pick': w('Выбрать фото', 'Интихоби акс', 'Choose a photo'),
+  'you.edit.pick': w('Выбрать фото', 'Акс гузоштан', 'Choose a photo'),
   'you.edit.another': w('Другое фото', 'Акси дигар', 'Another photo'),
-  'you.edit.remove': w('Убрать фото', 'Нест кардани акс', 'Remove photo'),
+  'you.edit.remove': w('Убрать фото', 'Аксро нест кардан', 'Remove photo'),
   'you.edit.name': w('Имя', 'Ном', 'Name'),
   'you.edit.name_error': w('Напишите имя. Хватит и одного слова.', 'Номатонро нависед. Як калима ҳам кифоя аст.', 'Write a name. One word is enough.'),
   'you.edit.about': w('О себе', 'Дар бораи худ', 'About you'),
   'you.edit.about_hint': w('Видно тем, кто откроет ваш профиль', 'Ҳар кӣ профили шуморо кушояд, мебинад', 'Shown to anyone who opens your profile'),
   'you.edit.email': w('Почта для входа', 'Почта барои даромадан', 'Email for signing in'),
   'you.edit.email_foot': w('На эту почту приходит код. Её видите только вы.', 'Рамз ба ҳамин почта меояд. Онро танҳо шумо мебинед.', 'Your code goes to this email. Only you can see it.'),
-  'you.edit.saving': w('Сохраняется', 'Нигоҳ дошта мешавад', 'Saving'),
-  'you.edit.failed': w('Не сохранилось: нет связи. Нажмите ещё раз, когда она появится.', 'Нигоҳ дошта нашуд: алоқа нест. Вақте пайдо шавад, бори дигар пахш кунед.', 'Not saved: no connection. Press again when it is back.'),
-  'you.edit.unsaved': w('Изменения не сохранены', 'Тағйирот нигоҳ дошта нашуд', 'Changes not saved'),
+  'you.edit.saving': w('Сохраняем', 'Захира мешавад', 'Saving'),
+  'you.edit.failed': w('Не сохранилось: нет связи. Нажмите ещё раз, когда она появится.', 'Захира нашуд: алоқа нест. Вақте пайдо шавад, аз нав пахш кунед.', 'Not saved: no connection. Press again when it is back.'),
+  'you.edit.unsaved': w('Изменения не сохранены', 'Тағйирот захира нашуд', 'Changes not saved'),
   // username
   'you.username.rule': w('Латинские буквы, цифры и _, не короче 5 знаков', 'Ҳарфҳои лотинӣ, рақамҳо ва _, на камтар аз 5 аломат', 'Latin letters, digits and _, at least 5 characters'),
   'you.username.checking': w('Проверяем', 'Санҷида мешавад', 'Checking'),
   'you.username.free': w('@{name} свободно', '@{name} озод аст', '@{name} is free'),
-  'you.username.taken': w('@{name} уже занято. Добавьте город или ремесло, например {try}', '@{name} банд аст. Шаҳр ё касбатонро илова кунед, масалан {try}', '@{name} is taken. Add your town or trade, for example {try}'),
+  'you.username.taken': w('@{name} уже занято. Добавьте город или профессию, например {try}', '@{name} банд аст. Шаҳр ё касбатонро илова кунед, масалан {try}', '@{name} is taken. Add your town or trade, for example {try}'),
   'you.username.short': w('Коротко. Нужно не меньше 5 знаков.', 'Кӯтоҳ аст. На камтар аз 5 аломат лозим.', 'Too short. It needs at least 5 characters.'),
   'you.username.letters': w('Здесь подходят только латинские буквы, цифры и _', 'Дар ин ҷо танҳо ҳарфҳои лотинӣ, рақамҳо ва _ мешаванд', 'Only Latin letters, digits and _ work here'),
   'you.username.start': w('Начните с буквы', 'Аз ҳарф сар кунед', 'Start with a letter'),
@@ -56,7 +57,7 @@
   // qr
   'you.qr': w('Мой QR-код', 'QR-коди ман', 'My QR code'),
   'you.qr.how': w('Наведите на код камеру другого телефона', 'Камераи телефони дигарро ба ин код рост кунед', 'Point another phone’s camera at this code'),
-  'you.qr.share': w('Отправить ссылку', 'Фиристодани пайванд', 'Send the link'),
+  'you.qr.share': w('Отправить ссылку', 'Пайвандро фиристодан', 'Send the link'),
   // appearance
   'you.size': w('Размер текста', 'Андозаи матн', 'Text size'),
   'you.size.smaller': w('Мельче', 'Хурдтар', 'Smaller'),
@@ -73,29 +74,50 @@
   'you.out.back': w('Чтобы вернуться, понадобится код из почты {email}.', 'Барои баргаштан рамз аз почтаи {email} лозим мешавад.', 'To come back you will need a code from {email}.'),
   'you.out.do': w('Выйти', 'Баромадан', 'Sign out'),
   'you.out.unsent_title': w('Не отправлено сообщений:\u00a0{n}', 'Паёмҳои нафиристода:\u00a0{n}', 'Messages not sent yet:\u00a0{n}'),
-  'you.out.unsent_body': w('Они в чате «{chat}». Если выйти сейчас, они пропадут.', 'Онҳо дар сӯҳбати «{chat}» ҳастанд. Агар ҳозир бароед, гум мешаванд.', 'They are in “{chat}”. If you sign out now, they are lost.'),
-  'you.out.open': w('Открыть чат', 'Кушодани сӯҳбат', 'Open the chat'),
+  'you.out.unsent_body': w('Кому: {chat}. Если выйти сейчас, неотправленное пропадёт.', 'Ба кӣ: {chat}. Агар ҳозир бароед, паёмҳои нафиристода гум мешаванд.', 'To: {chat}. If you sign out now, unsent messages are lost.'),
+  'you.out.open': w('Открыть чат', 'Сӯҳбатро кушодан', 'Open the chat'),
   'you.out.anyway': w('Всё равно выйти', 'Ба ҳар ҳол баромадан', 'Sign out anyway'),
+  // delete the account; the code step borrows arrival's words for a code
+  'you.delete': w('Удалить аккаунт', 'Ҳисобро нест кардан', 'Delete account'),
+  'you.delete.title': w('Удалить аккаунт?', 'Ҳисобро нест мекунед?', 'Delete your account?'),
+  'you.delete.gone': w('Исчезнут ваше имя, фото, @имя и все ваши чаты. Вы выйдете на всех устройствах.', 'Ном, акс, @ном ва ҳамаи сӯҳбатҳоятон нест мешаванд. Шумо дар ҳамаи дастгоҳҳо аз ҳисоб мебароед.', 'Your name, photo, @name and all your chats disappear. You are signed out on every device.'),
+  'you.delete.stays': w('Сообщения, которые вы отправили, останутся у людей и в группах.', 'Паёмҳое, ки фиристодаед, дар назди одамон ва дар гурӯҳҳо мемонанд.', 'Messages you have sent stay with people and in groups.'),
+  'you.delete.channels': w('Ваши каналы исчезнут вместе с записями: {names}.', 'Каналҳоятон бо навиштаҳояшон нест мешаванд: {names}.', 'Your channels disappear with their posts: {names}.'),
+  'you.delete.groups': w('Группы, где вы владелец, достанутся другому участнику: {names}.', 'Гурӯҳҳое, ки соҳибашон шумоед, ба иштирокчии дигар мегузаранд: {names}.', 'Groups you own pass to another member: {names}.'),
+  'you.delete.never': w('Вернуть аккаунт будет нельзя.', 'Ҳисобро баргардондан мумкин намешавад.', 'The account cannot be brought back.'),
+  'you.delete.last': w('Последний шаг: код из письма на {email}.', 'Қадами охирин: рамз аз нома ба {email}.', 'The last step is a code sent to {email}.'),
+  'you.delete.send': w('Прислать код', 'Рамз гирифтан', 'Send the code'),
+  'you.delete.sent': w('Отправили письмо на {email}.', 'Ба {email} нома фиристодем.', 'We sent an email to {email}.'),
+  'you.delete.doing': w('Удаляем', 'Нест мекунем', 'Deleting'),
+  'you.delete.offline': w('Нет связи. Удалить аккаунт можно, когда она появится.', 'Алоқа нест. Вақте пайдо шавад, ҳисобро нест кардан мумкин.', 'No connection. You can delete the account when it is back.'),
+  'you.delete.done': w('Аккаунт удалён', 'Ҳисоб нест шуд', 'Account deleted'),
   });
+
+  // what would be lost by signing out now, or by deleting the account
+  const notSent = (m) => m.from === 'me' && !m.gone && ['sending', 'failed'].includes(m.state);
 
   S.youA = {
     /** A language is never translated, so these are not in the word table. */
     languages: { ru: 'Русский', tg: 'Тоҷикӣ', en: 'English' },
-    /** The circle. A photo chosen on you/edit lives for this visit only. */
-    face(person, size) {
-      return person.photo
-        ? `<span class="av" style="--av:${size}px" aria-hidden="true"><img class="you-face" src="${S.esc(person.photo)}" alt=""></span>`
-        : S.kit.avatar(person, { size });
-    },
+    /** The address they signed in with. */
+    email: () => S.arrival?.email || 'nekruz@example.com',
+    /** With no name, the server shows the start of the address. */
+    emailName() { return this.email().split('@')[0]; },
     /** What would be lost by signing out now. */
     unsent() {
       const chats = [];
       let n = 0;
       for (const [id, list] of Object.entries(S.world.messages)) {
-        const k = list.filter((m) => m.from === 'me' && ['sending', 'failed'].includes(m.state)).length;
+        const k = list.filter(notSent).length;
         if (k) { n += k; chats.push(id); }
       }
       return { n, chats };
+    },
+    /** They never left the phone, so they go with it. The chat then shows what was really sent. */
+    dropUnsent() {
+      for (const [id, list] of Object.entries(S.world.messages)) {
+        list.forEach((m, i) => { if (notSent(m)) S.conversations.set(id, i, { gone: true }); });
+      }
     },
     /** Is this screen still somewhere in the way back? */
     open(id) {

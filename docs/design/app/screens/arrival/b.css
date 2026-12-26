@@ -1,10 +1,19 @@
 .arrival-pic { display: block; overflow: hidden; } /* the kit's grid would let a tall photo set its own height */
 .arrival-pic > img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .arrival-said { padding: 4px var(--gutter) 8px; color: var(--ink-2); }
-.arrival-actions { display: flex; flex-direction: column; gap: 8px; } /* as wide as every other button on the way in */
-.arrival-back { padding-bottom: 0; } /* the count belongs to the names, not to the page */
-.arrival-back ~ .group .sk.b { display: none; } /* one bar: a name is what comes */
+.arrival-back { padding-bottom: 8px; } /* the list begins right under the note */
 /* two lines of title need the air a one-line title gets for free */
 .overlay[data-screen='arrival/notifications'] .sheet-head { align-items: flex-start; padding-top: 16px; }
 /* a row that is a button shrinks to its words unless told the width it has */
 .arrival-step > button.row { width: calc(100% + 2 * var(--gutter)); }
+/* first-list: a search field that is really a way to people/new-chat, drawn as that page draws it */
+.arrival-find { padding: 4px var(--gutter) 8px; }
+.banner + .body > .arrival-find { padding-top: 12px; }
+/* the icons stand in the middle of the picture above them, and the words in one column with the name */
+[data-screen='arrival/first-list'] .people-lead { width: 52px; }
+.arrival-find > button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 48px; padding: 8px 14px; border-radius: var(--r-control); background: var(--field); color: var(--ink-2); }
+#phone .arrival-find > button { text-align: left; }
+.arrival-find > button > .icon { flex: none; color: var(--mountain); }
+.arrival-find > button:disabled, .arrival-find > button:disabled > .icon { color: var(--ink-off); }
+.arrival-find > button:active:not(:disabled) { background: var(--pressed); }
+.arrival-hint { padding: 16px var(--gutter) 24px; color: var(--ink-2); text-wrap: pretty; }

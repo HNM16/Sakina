@@ -13,7 +13,7 @@
     dept: 'people',
     title: 'Calls',
     tab: 'calls',
-    states: ['default', 'empty', 'offline'],
+    states: ['default', 'empty', 'offline', 'on-call'],
     why: 'See who rang, and ring nobody by brushing the list.',
     needs: 'Calls: docs/CALLS.md, relay first. Until then the Calls tab and every phone button are not shown.',
     render(c) {
@@ -22,7 +22,7 @@
       const offline = c.state === 'offline';
       const header = k.header({ large: true, title: t('kit.tab.calls') }) + (offline ? k.banner({ text: t('people.calls.offline') }) : '');
 
-      if (c.state === 'empty') {
+      if (c.state === 'empty' || !P.calls.length) { // a new person has called nobody
         return k.page({
           header,
           children: k.empty({ title: t('people.calls.empty_title'), body: t('people.calls.empty_body'), action: { label: t('people.calls.empty_do'), kind: 'filled', go: 'people/new-chat' } }),

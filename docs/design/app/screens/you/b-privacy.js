@@ -6,6 +6,19 @@
   const NEEDS = 'Server rules for online time, read receipts, groups and local time';
   const answer = (what) => B.pref(`privacy_${what}`, 'known');
 
+  /* Who I may see. What I hide from others is hidden from me too, so the answer
+   * to "who can see when I am online" also decides whose time I am shown.
+   * People and Conversations ask here. A person I chat with is someone there is
+   * a chat with; a group in common is not enough. */
+  const talked = (id) => S.world.chats.some((c) => c.id === id) || !!S.world.messages[id]?.some((m) => m.from && !m.gone);
+  /** The person's last time here ('online', '5m', ...), or undefined when it is not for me to see. */
+  S.lastSeen = (person) => {
+    const who = answer('seen');
+    return who === 'everyone' || (who === 'known' && talked(person?.id)) ? person?.lastSeen : undefined;
+  };
+  /** The same in words, as kit.seen writes them; '' when it is not shown. */
+  S.seen = (person) => S.kit.seen({ lastSeen: S.lastSeen(person) });
+
   S.screen('you/privacy', {
     dept: 'you',
     title: 'Privacy',

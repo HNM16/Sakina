@@ -18,8 +18,6 @@
 
 /* the pencil and the cross end where the field ends */
 .arrival-step > .row .ib { margin-right: -12px; }
-/* the phone's own blue does not belong here */
-.arrival-step input::selection { background: color-mix(in srgb, var(--accent) 40%, transparent); }
 /* a small phone with its keyboard up: question, field and button share 300px */
 @media (max-height: 400px) {
   .arrival-step, .banner + .body > .arrival-step { padding-top: 0; padding-bottom: 8px; }
@@ -33,10 +31,9 @@
 /* A only */
 .arrival-lang { display: flex; flex-direction: column; min-height: 100%; }
 .arrival-lang > .arrival-top { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; gap: 8px; padding: 24px var(--gutter); }
-.arrival-lang .sakina-mark { margin-left: -12px; } /* the drawing starts 10% in from its box */
-.arrival-lang h1 { color: var(--ink-2); }
+.arrival-lang .sakina-mark { width: min(232px, 34vh); height: min(232px, 34vh); margin-left: -23px; } /* the drawing starts 10% in from its box */
 .arrival-langs { padding-bottom: 16px; }
-.arrival-langs > .row { min-height: 72px; }
+.arrival-langs > .row { min-height: 60px; }
 .arrival-slot { display: flex; align-items: center; min-height: 48px; margin-top: 12px; }
 .arrival-slot > p { font-variant-numeric: tabular-nums; }
 .arrival-slot > p:not(.ink) { color: var(--ink-2); }
@@ -45,3 +42,10 @@
 .arrival-code .row-name { flex-basis: 0; }
 /* a dead code: still readable, plainly not a place to type */
 .arrival-code .field .field-box:has(input:disabled) { background: var(--bar); box-shadow: none; }
+/* a turned phone: all three languages stay above the edge */
+@media (orientation: landscape) and (max-height: 480px) {
+  .arrival-lang > .arrival-top { gap: 4px; padding-block: 12px 4px; }
+  .arrival-lang .sakina-mark { width: 56px; height: 56px; margin-left: -6px; }
+  .arrival-langs { padding-bottom: 8px; }
+  .arrival-langs > .row { min-height: 56px; }
+}

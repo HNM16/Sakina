@@ -42,7 +42,7 @@
     title: 'Person',
     states: ['default', 'stranger', 'blocked', 'in-room', 'offline'],
     why: 'Learn who this is before answering.',
-    needs: 'Block and unblock. Last-seen time.',
+    needs: 'Block and unblock. Last-seen time, the clock where they are, and who may see both. Mute, pin and archive kept on the account.',
     render(c) {
       const P = S.people;
       const k = c.kit;
@@ -52,15 +52,21 @@
       const offline = c.state === 'offline';
       // Where someone is, and when they are awake, is not for strangers.
       const handle = p.handle ? `@${p.handle}` : '';
-      const who = k.identity({ entity: p, sub: stranger || blocked ? [handle] : [handle, S.peopleA.presence(k, p, offline)] });
-      const header = k.header({ back: true }) + (offline ? k.banner() : '');
+      const who = k.identity({ entity: p, sub: stranger || blocked ? [handle] : [handle, S.peopleA.presence(k, p, offline, true)] });
+      // Pin, archive, delete the chat: what the chat list does by hold and swipe.
+      const header = k.header({ back: true, actions: [S.peopleA.more(c, p.id)] }) + (offline ? k.banner() : '');
       const admin = inRoom(c, p, roomOf(c));
+      const hasChat = !!S.conversations.chat(p.id);
+
+      // A stranger, or somebody blocked, can also be reported.
+      const report = k.row({ title: c.t('people.report.do'), danger: true, go: `people/report?id=${p.id}`, disabled: offline });
 
       if (blocked) {
         return k.page({
           header,
           children: [who, `<p class="people-pad air t-body">${c.esc(c.t('people.person.blocked_note'))}</p>`,
-            `<div class="people-pad">${k.button({ label: c.t('people.person.unblock'), kind: 'filled', act: 'unblock' })}</div>`, admin],
+            `<div class="people-pad">${k.button({ label: c.t('people.person.unblock'), kind: 'filled', act: 'unblock' })}</div>`, admin,
+            k.section({ children: report })],
         });
       }
 
@@ -69,7 +75,8 @@
       const shared = P.shared(p.id);
       const sharedRows = shared.map((r) => k.row({ lead: k.avatar(r), title: r.name, sub: P.count(r.members.length, 'members'), go: `conversations/chat?id=${r.id}` }));
       const copy = p.handle ? k.row({ title: c.t('people.copy_link'), sub: P.link(p), act: 'copy' }) : '';
-      const block = k.section({ children: k.row({ title: c.t('people.person.block'), act: 'block', danger: true, disabled: offline }) });
+      // What cuts them off stands together, last.
+      const block = k.section({ children: [stranger ? report : '', k.row({ title: c.t('people.person.block'), act: 'block', danger: true, disabled: offline })] });
 
       const children = stranger
         ? [who,
@@ -77,7 +84,7 @@
           `<div class="people-pad people-facts">${P.namesake(p) ? `<p class="t-row">${c.esc(c.t('people.person.not_same', { name: P.namesake(p).name }))}</p>` : ''}${shared.length ? '' : `<p class="t-body ink-2">${c.esc(c.t('people.person.no_shared'))}</p>`}</div>`,
           `<div class="people-pad">${write}</div>`,
           shared.length ? k.section({ title: c.t('people.person.shared'), children: sharedRows }) : '',
-          copy ? k.section({ children: copy }) : '',
+          copy || hasChat ? k.section({ children: [hasChat ? S.peopleA.muteRow(c, p.id) : '', copy] }) : '',
           block]
         : [who,
           p.bio ? `<p class="people-pad air t-body">${c.esc(p.bio)}</p>` : '',
@@ -86,7 +93,8 @@
           admin,
           media(c, p),
           shared.length ? k.section({ title: c.t('people.person.shared'), children: sharedRows }) : '',
-          k.section({ children: [S.peopleA.muteRow(c, p.id), copy] }),
+          // These are the longest chats people have, and search inside one starts here.
+          k.section({ children: [hasChat ? k.row({ title: c.t('conversations.search_here'), go: `conversations/search?chat=${p.id}` }) : '', S.peopleA.muteRow(c, p.id), copy] }),
           block];
       return k.page({ header, children });
     },

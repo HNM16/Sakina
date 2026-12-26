@@ -6,10 +6,10 @@
     'sys.added': w('Зарина добавила Ҷамшед Қодиров', 'Зарина Ҷамшед Қодировро илова кард', 'Зарина added Ҷамшед Қодиров'),
     'sys.continue': w('Продолжить', 'Давом додан', 'Continue'),
     'sys.sending_code': w('Отправляем код', 'Рамз меравад', 'Sending code'),
-    'sys.change': w('Изменить номер', 'Иваз кардан', 'Change number'),
-    'sys.delete': w('Удалить чат', 'Нест кардан', 'Delete chat'),
+    'sys.change': w('Изменить номер', 'Рақамро иваз кардан', 'Change number'),
+    'sys.delete': w('Удалить чат', 'Сӯҳбатро нест кардан', 'Delete chat'),
     'sys.deleting': w('Удаляем', 'Нест шуда истодааст', 'Deleting'),
-    'sys.long_button': w('Сохранить и вернуться к списку чатов', 'Нигоҳ доштан ва баргаштан ба рӯйхати сӯҳбатҳо', 'Save and go back to the chat list'),
+    'sys.long_button': w('Сохранить и вернуться к списку чатов', 'Захира кардан ва ба рӯйхати сӯҳбатҳо баргаштан', 'Save and go back to the chat list'),
     'sys.rest': w('обычная', 'оддӣ', 'rest'),
     'sys.pressed': w('нажата', 'пахшшуда', 'pressed'),
     'sys.focused': w('в фокусе', 'дар фокус', 'focused'),
@@ -21,7 +21,7 @@
     'sys.handle_hint': w('По нему вас найдут', 'Шуморо бо он меёбанд', 'People find you by it'),
     'sys.phone': w('Телефон', 'Телефон', 'Phone'),
     'sys.phone_error': w('Номер короткий. Проверьте цифры.', 'Рақам кӯтоҳ аст. Рақамҳоро санҷед.', 'The number is too short. Check the digits.'),
-    'sys.code': w('Код из письма', 'Рамз аз мактуб', 'Code from the email'),
+    'sys.code': w('Код из письма', 'Рамз аз нома', 'Code from the email'),
     'sys.about': w('О себе', 'Дар бораи худ', 'About you'),
     'sys.notifications': w('Уведомления', 'Огоҳиномаҳо', 'Notifications'),
     'sys.sound': w('Звук сообщений', 'Садои паёмҳо', 'Message sound'),
@@ -38,8 +38,8 @@
     'sys.long_title': w('Скачивать фото и голосовые по мобильной сети', 'Боргирии худкори аксу паёмҳои овозӣ тавассути шабакаи мобилӣ', 'Download photos and voice messages on mobile data'),
     'sys.settings_foot': w('Размер файла виден до скачивания.', 'Ҳаҷми файл пеш аз боргирӣ намоён аст.', 'A file’s size shows before you download it.'),
     'sys.chat_deleted': w('Чат удалён', 'Сӯҳбат нест шуд', 'Chat deleted'),
-    'sys.delete_q': w('Удалить чат с Мадиной?', 'Сӯҳбат бо Мадина нест шавад?', 'Delete the chat with Madina?'),
-    'sys.delete_body': w('Переписка исчезнет с этого телефона. Вернуть её будет нельзя.', 'Паёмҳо аз ин телефон нест мешаванд. Онҳоро баргардонда намешавад.', 'The messages will be removed from this phone. They cannot be brought back.'),
+    'sys.delete_q': w('Удалить чат с Мадиной?', 'Сӯҳбат бо Мадинаро нест мекунед?', 'Delete the chat with Madina?'),
+    'sys.delete_body': w('Переписка исчезнет с этого телефона. Вернуть её будет нельзя.', 'Паёмҳо аз ин телефон нест мешаванд. Онҳоро баргардондан мумкин намешавад.', 'The messages will be removed from this phone. They cannot be brought back.'),
     'sys.theme': w('Тема', 'Намуди зоҳирӣ', 'Theme'),
     'sys.members': w('Участников: {n}', 'Аъзоён: {n}', 'Members: {n}'),
     'sys.write': w('Написать', 'Навиштан', 'Message'),
@@ -50,14 +50,16 @@
     'sys.more': w('Ещё', 'Бештар', 'More'),
     'sys.no_call': w('Это образец, звонка не будет', 'Ин намуна аст, занг намеравад', 'This is a sample, no call is made'),
     'sys.sample_only': w('Это образец, действия нет', 'Ин намуна аст, амале нест', 'This is a sample, nothing happens'),
-    'sys.empty_title': w('Здесь будут ваши чаты', 'Сӯҳбатҳои шумо дар ин ҷо мешаванд', 'Your chats will be here'),
+    'sys.empty_title': w('Здесь будут ваши чаты', 'Сӯҳбатҳоятон дар ин ҷо пайдо мешаванд', 'Your chats will be here'),
     'sys.empty_body': w('Начните с тех, кому пишете чаще всего: найдите их по имени пользователя.', 'Аз наздикон оғоз кунед: онҳоро бо номи корбарӣ ёбед.', 'Start with the people you write to most: find them by username.'),
-    'sys.find_people': w('Найти людей', 'Ёфтани одамон', 'Find people'),
+    'sys.find_people': w('Найти людей', 'Одам ёфтан', 'Find people'),
     'sys.updating': w('Обновляем список чатов', 'Рӯйхати сӯҳбатҳо нав мешавад', 'Updating the chat list'),
     'sys.archive': w('В архив', 'Бойгонӣ', 'Archive'),
     'sys.archived': w('Чат в архиве', 'Сӯҳбат дар бойгонӣ аст', 'Chat archived'),
     'sys.privacy': w('Конфиденциальность', 'Махфият', 'Privacy'),
     'sys.devices': w('Устройства', 'Дастгоҳҳо', 'Devices'),
+    'sys.missed': w('Пропущенный звонок, 12:38', 'Занги беҷавоб, 12:38', 'Missed call, 12:38'),
+    'sys.called': w('Звонок, 12 мин', 'Занг, 12 дақ', 'Call, 12 min'),
   });
 
   const panel = (name, children, opts = {}) => S.kit.page({
@@ -67,7 +69,7 @@
   const chatPanel = (name, children) => panel(name, children, { ground: 'chat' }).replace('class="thread"', 'class="thread spec-thread"');
 
   /* ---- colour ----------------------------------------------------------- */
-  const TOKENS = ['ground', 'bar', 'raised', 'pressed', 'chat', 'paper', 'menu', 'menu-pressed', 'ink', 'ink-2', 'ink-off', 'mountain', 'accent', 'on-accent', 'accent-pressed', 'accent-ink', 'saffron', 'loss', 'loss-ink', 'mine', 'mine-ink-2', 'mine-in', 'mine-track', 'theirs', 'theirs-ink-2', 'theirs-in', 'theirs-track', 'field', 'field-bar', 'badge-quiet', 'on-badge-quiet', 'switch-off', 'snack', 'on-snack', 'snack-action', 'scrim', 'viewer', 'on-viewer', 'chip', 'on-chip', 'pic-1', 'pic-2', 'pic-3', 'pic-4', 'pic-5', 'pic-6', 'pic-7', 'pic-land', 'pic-water', 'pic-road', 'pic-mark'];
+  const TOKENS = ['ground', 'bar', 'raised', 'pressed', 'chat', 'paper', 'menu', 'menu-pressed', 'ink', 'ink-2', 'ink-off', 'mountain', 'accent', 'on-accent', 'accent-pressed', 'accent-ink', 'saffron', 'loss', 'loss-ink', 'mine', 'mine-ink-2', 'mine-in', 'mine-track', 'theirs', 'theirs-ink-2', 'theirs-in', 'theirs-track', 'field', 'field-bar', 'badge-quiet', 'on-badge-quiet', 'switch-off', 'btn', 'btn-pressed', 'snack', 'on-snack', 'snack-action', 'scrim', 'viewer', 'on-viewer', 'chip', 'on-chip', 'pic-1', 'pic-2', 'pic-3', 'pic-4', 'pic-5', 'pic-6', 'pic-7', 'pic-land', 'pic-water', 'pic-road', 'pic-mark', 'pic-red', 'pic-red-deep', 'pic-leaf', 'pic-leaf-deep', 'pic-sky', 'pic-snow', 'pic-rock-far', 'pic-rock', 'pic-rock-deep', 'pic-lake', 'pic-lake-deep', 'pic-cobalt', 'pic-cobalt-deep', 'pic-porcelain'];
   const colour = (c) => {
     const k = c.kit;
     const swatches = TOKENS.map((n) => `<span class="spec-sw"><i style="background:var(--${n})"></i><span class="t-num">${n}</span></span>`).join('');
@@ -102,6 +104,13 @@
       line([cell(k.avatar(r.saved), 'saved'), cell(k.avatar({ deleted: true }), 'deleted'), cell(k.avatar(r.mahalla), 'channel'), cell(k.avatar(r.sinf), 'Синфи 11')]),
       line(Object.values(p).slice(0, 6).map((person) => cell(k.avatar(person), person.id))),
     ]);
+  };
+
+  /* ---- the drawn pictures ------------------------------------------------ */
+  const drawings = (c) => {
+    const k = c.kit, p = c.world.people, r = c.world.rooms;
+    const four = [p.ocha, p.zarina, p.umed, r.oila];
+    return panel('drawings: 128, 52, 40, 32', [128, 52, 40, 32].map((size) => `<div class="spec-line">${(size === 128 ? four.slice(0, 2) : four).map((e) => k.avatar(e, { size })).join('')}</div>${size === 128 ? `<div class="spec-line">${four.slice(2).map((e) => k.avatar(e, { size })).join('')}</div>` : ''}`));
   };
 
   /* ---- identity --------------------------------------------------------- */
@@ -254,16 +263,17 @@
       k.bubble({ photo: { size: '240 КБ', w: 16, h: 9, art: 'non', alt: 'Нони гарм аз танӯр', state: 'failed', id: 'spec-lost' } }),
       k.bubble({ photo: { size: '240 КБ', w: 16, h: 9, alt: 'Нони гарм аз танӯр', id: 'spec-plain' } }),
       k.bubble({ mine: true, photo: { w: 4, h: 3, alt: 'Нони гарм аз танӯр', state: 'here', art: 'non', id: 'spec-non' }, time: '12:40', state: 'read' }),
-      k.bubble({ photo: { w: 16, h: 9, alt: 'Нақшаи кӯчаҳое, ки об намешавад', state: 'here', art: 'map', id: 'spec-map' }, text: 'Кӯчаҳое, ки дахл доранд', time: '11:05' }),
+      k.bubble({ photo: { w: 16, h: 9, alt: 'Нақшаи кӯчаҳое, ки об намешавад', state: 'here', art: 'map', id: 'spec-map' }, text: 'Дар ин кӯчаҳо об намешавад', time: '11:05' }),
     ]);
   };
 
   const sound = (c) => {
     const k = c.kit;
     return chatPanel('sound and files', [
-      k.bubble({ voice: { seconds: 42, size: '86 КБ', id: 'v1' }, time: '12:38' }),
-      k.bubble({ voice: { seconds: 18, size: '37 КБ', state: 'playing', progress: 0.45, id: 'v2' }, time: '12:39' }),
-      k.bubble({ mine: true, voice: { seconds: 7, size: '15 КБ', id: 'v3' }, time: '12:39', state: 'read' }),
+      k.bubble({ voice: { ...c.world.messages.ocha[3].voice, played: false, id: 'v1' }, time: '12:38' }),
+      k.bubble({ voice: { ...c.world.messages.ocha[3].voice, state: 'playing', progress: 0.45, id: 'v2' }, time: '12:39' }),
+      k.bubble({ mine: true, voice: { ...c.world.messages.ocha[3].voice, state: 'playing', progress: 0.3, id: 'v3' }, time: '12:39', state: 'read' }),
+      k.bubble({ mine: true, voice: { seconds: 7, size: '15 КБ', id: 'v5' }, time: '12:39', state: 'read' }),
       k.bubble({ voice: { seconds: 95, size: '190 КБ', state: 'loading', id: 'v4' }, time: '12:40' }),
       k.unreadLine(),
       k.bubble({ file: { name: 'рӯйхат_бозор.pdf', size: '180 КБ', id: 'f1' }, time: '09:15' }),
@@ -273,10 +283,24 @@
     ]);
   };
 
+  const videos = (c) => {
+    const k = c.kit;
+    const video = { video: true, seconds: 34, size: '8,2 МБ', w: 16, h: 9, art: 'non' };
+    return chatPanel('video: away, here; going out: photo, waiting for a line, file', [
+      k.bubble({ photo: { ...video, id: 'vid-away' }, time: '12:40' }),
+      k.bubble({ photo: { ...video, state: 'here', id: 'vid-here', act: 'noop' }, time: '12:41' }),
+      k.bubble({ mine: true, photo: { size: '3,1 МБ', w: 16, h: 9, art: 'non', state: 'uploading', id: 'up-photo' }, time: '12:42', state: 'sending' }),
+      k.bubble({ mine: true, photo: { ...video, state: 'uploading', offline: true, id: 'up-video' }, time: '12:43', state: 'sending', offline: true }),
+      k.bubble({ mine: true, file: { video: true, seconds: 34, name: 'тӯй_2026.mp4', size: '8,2 МБ', state: 'uploading', id: 'up-file' }, time: '12:44', state: 'sending' }),
+    ]);
+  };
+
   const lines = (c) => {
     const k = c.kit;
     return chatPanel('lines and composer: idle, text, reply, recording, closed', [
       k.dayLine('today'), k.unreadLine(), k.systemLine(c.t('sys.added')),
+      k.systemLine(c.t('sys.missed'), { icon: 'call_missed', tone: 'loss', action: { label: c.t('sys.call'), act: 'noop' } }),
+      k.systemLine(c.t('sys.called'), { icon: 'call', action: { label: c.t('sys.call'), act: 'noop' } }),
       '<div class="spec-composers">',
       k.composer(), k.composer({ value: 'Ҳа, меоям' }),
       k.composer({ reply: { author: 'Зарина', text: 'Соати 7, бо вақти мо' } }),
@@ -308,6 +332,7 @@
     return panel('largest text: rows, a settings value, switch', [
       chatRow(c, byId(c, 'oila')), chatRow(c, byId(c, 'mahalla')), chatRow(c, byId(c, 'brigada')),
       k.row({ leadIcon: 'language', title: t('sys.language'), meta: t('sys.language_value'), go: 'systems/sheet' }),
+      k.row({ lead: k.avatar(c.world.people.madina), title: c.world.people.madina.name, sub: [k.seen(c.world.people.madina), k.clock(c.world.people.madina)].join(', '), wrap: true, go: 'systems/chat' }),
       k.switchRow({ name: 'spec-large', title: t('sys.long_title') }),
       `<div class="spec-pad spec-stack">${k.field({ label: t('sys.handle'), prefix: '@', value: 'nekruz_r' })}${k.button({ label: t('sys.continue'), kind: 'filled', act: 'noop' })}</div>`,
     ]);
@@ -329,7 +354,7 @@
     });
   };
 
-  const PANELS = { colour, type, pictures, identity, rows, settings, first: firstLevel, controls, fields, bubbles, media, sound, lines, waiting, empty, largest, 'largest-chat': largestChat };
+  const PANELS = { colour, type, pictures, drawings, identity, rows, settings, first: firstLevel, controls, fields, bubbles, media, sound, videos, lines, waiting, empty, largest, 'largest-chat': largestChat };
 
   S.screen('systems/specimen', {
     dept: 'systems', title: 'Specimen', states: Object.keys(PANELS),
@@ -361,6 +386,7 @@
         send() { c.kit.snack({ text: c.t('sys.sample_only') }); },
         'cancel-record'() { c.kit.snack({ text: c.t('sys.sample_only') }); },
         'cancel-reply'(e, b) { b.closest('.composer-reply').remove(); },
+        'cancel-upload'(e, b) { b.closest('.msg').remove(); },
       });
     },
   });

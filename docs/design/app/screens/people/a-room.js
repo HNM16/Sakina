@@ -17,7 +17,7 @@
       return k.row({
         lead: k.avatar(p),
         title: p.name,
-        sub: me ? c.t('people.you') : S.peopleA.presence(k, p, c.state === 'offline'),
+        sub: me ? c.t('people.you') : S.peopleA.presence(k, p, c.state === 'offline'), wrap: true,
         trail: role === 'owner' || role === 'admin' ? `<span class="t-sub ink-2">${c.esc(c.t(`people.role.${role}`))}</span>` : '',
         go: me ? undefined : `people/person?id=${id}&room=${room.id}${c.state === 'owner' ? '&state=in-room' : ''}`,
       });
@@ -33,7 +33,7 @@
     title: 'Group or channel',
     states: ['owner', 'member', 'channel', 'own-channel', 'offline'],
     why: 'Who is in it, and how it is set.',
-    needs: 'Three settings on a room: who writes, adds and renames.',
+    needs: 'Three settings on a room: who writes, adds and renames. Last-seen time and the clock of each member. Mute, pin and archive kept on the account. A channel hides its subscribers from everyone but admins: the member list and the chat list both give them away today.',
     render(c) {
       const P = S.people;
       const k = c.kit;
@@ -50,7 +50,10 @@
       const add = mayAdd ? `<div class="people-pad">${k.button({ label: c.t('people.room.add'), kind: 'filled', go: `people/add?room=${room.id}`, disabled: offline })}</div>` : '';
       const header = k.header({
         back: true,
-        actions: edit && !offline ? [{ icon: 'edit', label: c.t('people.room.edit'), go: `people/create-${channel ? 'channel' : 'group'}?state=edit&id=${room.id}` }] : [],
+        actions: [
+          edit && !offline ? { icon: 'edit', label: c.t('people.room.edit'), go: `people/create-${channel ? 'channel' : 'group'}?state=edit&id=${room.id}` } : undefined,
+          S.peopleA.more(c, room.id),
+        ],
       }) + (offline ? k.banner() : '');
       const link = (query) => k.row({ title: c.t('people.room.link'), go: `people/invite?${query}` });
       const leave = (title, state, foot) => k.section({ children: k.row({ title, danger: true, go: `people/leave?id=${room.id}&state=${state}`, disabled: offline }), foot });
@@ -62,7 +65,7 @@
             k.identity({ entity: room, sub: [room.handle ? `@${room.handle}` : '', P.size(room)] }), about, add,
             k.section({ children: [link(`state=channel&id=${room.id}`), S.peopleA.muteRow(c, room.id)] }),
             // An owner has nobody to unsubscribe from: the channel is theirs to delete.
-            role === 'owner' ? leave(c.t('people.room.delete'), 'delete') : leave(c.t('people.room.unsubscribe'), 'channel', runs ? undefined : c.esc(c.t('people.room.privacy'))),
+            role === 'owner' ? leave(c.t('people.room.delete'), 'delete') : leave(c.t('people.room.unsubscribe'), 'channel'),
           ],
         });
       }
@@ -182,6 +185,12 @@
           if (real.admins) real.admins = real.admins.filter((id) => id !== 'me' && id !== real.owner);
           if (how === 'delete') P.remove(real); else P.exit(real);
           if (how === 'alone') delete W.messages[real.id];
+          else if (how !== 'delete') S.conversationsB?.note(real.id, { system: 'left', who: 'me' });
+          // No page of a room you have left may be found again in any tab.
+          for (const [tab, stack] of Object.entries(S.state.stacks)) {
+            const rest = stack?.filter((x) => x.params.id !== real.id);
+            S.state.stacks[tab] = rest?.length > 1 ? rest : undefined;
+          }
           S.state.stacks.chats = undefined;
           c.tab('chats');
           c.kit.snack({ text: c.t({ channel: 'people.leave.unsubscribed', delete: 'people.leave.deleted' }[how] ?? 'people.leave.left', { name: room.name }) });

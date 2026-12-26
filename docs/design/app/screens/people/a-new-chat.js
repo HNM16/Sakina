@@ -5,7 +5,7 @@
   const FULL = /^[a-z][a-z0-9_]{4,}$/; // an @name the server can be asked for
   const queryOf = (c) => c.params.q ?? SAMPLE[c.state] ?? '';
 
-  const person = (c, p, sub, go) => c.kit.row({ lead: c.kit.avatar(p), title: p.name, sub, go });
+  const person = (c, p, sub, go) => c.kit.row({ lead: c.kit.avatar(p), title: p.name, sub, go, wrap: true });
   const chatOf = (id) => `conversations/chat?id=${id}`;
 
   /** Nothing typed: the three ways to reach someone new, then the people you know. */
@@ -76,7 +76,7 @@
     title: 'New message',
     states: ['default', 'results', 'none', 'offline', 'first'],
     why: 'Write to someone in under five seconds, whether they are in your chats, next to you, or known by an @name.',
-    needs: 'Look up one person by exact @name. Names shared between people and channels. No search over strangers.',
+    needs: 'Look up one person by exact @name. Last-seen time and the clock where they are. Names shared between people and channels. No search over strangers.',
     render(c) {
       const k = c.kit;
       return k.page({

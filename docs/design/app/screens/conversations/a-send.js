@@ -16,8 +16,9 @@
   };
 
   /* ---- forward ----------------------------------------------------------- */
-  // Saved first, then the chats as listed. Not the archive, no one I blocked, and no channel: nobody writes there.
-  const targets = () => ['saved', ...W.chats.filter((x) => x.id !== 'saved' && !x.archived && W.get(x.id) && W.get(x.id).kind !== 'channel' && !V.blocked(x.id)).map((x) => x.id)];
+  // Saved first, then the chats as listed. Not the archive, no one I blocked, no channel, and no group where only
+  // admins write: what is sent there would be refused.
+  const targets = () => ['saved', ...W.chats.filter((x) => x.id !== 'saved' && !x.archived && W.get(x.id) && W.get(x.id).kind !== 'channel' && S.conversationsB.writable(x.id)).map((x) => x.id)];
   const chosen = () => targets().filter((id) => S.prefs[PREF]?.[id]);
 
   const actions = () => {
@@ -67,7 +68,7 @@
           lead: K.avatar(e, { size: 40 }),
           title: V.name(c, id),
           // a private photo to a group goes to this many people
-          sub: e.kind === 'group' ? c.t('conversations.members', { n: e.members.length }) : undefined,
+          sub: e.kind === 'group' ? S.people.count(e.members.length, 'members') : undefined,
         });
       });
       const none = `<p class="conversations-nochat t-sub ink-2" role="status" hidden>${c.esc(c.t('conversations.no_such_chat'))}</p>`;

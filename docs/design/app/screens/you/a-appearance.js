@@ -35,7 +35,8 @@
       // `largest` is a picture; once the slider has been touched, the slider wins.
       const step = c.state === 'largest' && !S.youA.sized ? STEPS : Number(S.prefs.size ?? 1);
       const letter = (act, key, size, off) => `<button type="button" class="ib ${size}" style="--ts:1" data-act="${act}" aria-label="${esc(t(key))}"${off ? ' disabled' : ''}>А</button>`;
-      const said = (time) => world.messages.ocha.find((m) => m.time === time);
+      // a new person has no chats: the two bubbles are still the sample ones
+      const said = (time) => (S.arrival?.sample ?? world.messages.ocha).find((m) => m.time === time);
       const preview = [said('20:33'), said('09:02')] // his last night, hers this morning
         .map((m) => k.bubble({ mine: m.from === 'me', text: m.text, time: m.time, state: m.state, swipe: false }));
       return k.page({
