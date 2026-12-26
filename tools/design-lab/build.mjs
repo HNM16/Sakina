@@ -8,7 +8,7 @@
  * Departments add files under docs/design/app/screens/<dept>/ and nothing else
  * has to change: the list of screens is the directory listing.
  */
-import { readFileSync, writeFileSync, readdirSync, statSync, mkdirSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync, readdirSync, statSync, mkdirSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -29,7 +29,12 @@ export function build({ out = "dev.html" } = {}) {
   writeFileSync(join(app, "kit/icons.js"), `window.Sakina.icons=${JSON.stringify(icons)};\n`);
   const js = walk(join(app, "screens"), ".js").map((f) => relative(app, f));
   const css = walk(join(app, "screens"), ".css").map((f) => relative(app, f));
+  // The iPhone team and the Android team each own a folder in the kit.
+  const teams = ["ios", "android"].map((p) => join(app, "kit", p)).filter(existsSync);
+  const own = (ext) => teams.flatMap((d) => walk(d, ext)).map((f) => relative(app, f));
   const html = readFileSync(join(app, "index.html"), "utf8")
+    .replace("<!--PLATFORM-CSS-->", own(".css").map((c) => `<link rel="stylesheet" href="${c}">`).join("\n"))
+    .replace("<!--PLATFORM-JS-->", own(".js").map((s) => `<script src="${s}"></script>`).join("\n"))
     .replace("<!--SCREEN-CSS-->", css.map((c) => `<link rel="stylesheet" href="${c}">`).join("\n"))
     .replace("<!--SCREENS-->", js.map((s) => `<script src="${s}"></script>`).join("\n"));
   writeFileSync(join(app, out), html);
@@ -39,7 +44,7 @@ export function build({ out = "dev.html" } = {}) {
 export function bundle(target) {
   const { html } = build();
   const used = new Set();
-  const everything = [...walk(join(app, "screens"), ".js"), join(app, "kit/kit.js"), join(app, "data/world.js")]
+  const everything = [...walk(join(app, "screens"), ".js"), join(app, "kit/kit.js"), join(app, "data/world.js"), ...["ios", "android"].map((p) => join(app, "kit", p)).filter(existsSync).flatMap((d) => walk(d, ".js"))]
     .map((f) => readFileSync(f, "utf8")).join("\n");
   const all = JSON.parse(readFileSync(join(app, "kit/icons.js"), "utf8").replace("window.Sakina.icons=", "").replace(/;\s*$/, ""));
   for (const k of Object.keys(all)) if (everything.includes(k.replace("-fill", ""))) used.add(k);

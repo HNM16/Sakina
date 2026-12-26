@@ -7,7 +7,7 @@
   --ink-2: #8496B3; --ink-off: #6F82A1; --mountain: #8496B3;
   --accent: #32BBC8; --on-accent: #0A1220; --accent-pressed: #68CFD9;
   --accent-ink: #32BBC8; --saffron: #E3AC55; --loss: #D25A54;
-  --loss-ink: #EC8A83; --mine: #0E4E64; --mine-ink-2: #B3D3DC;
+  --loss-ink: #EC8A83; --mine: #0E4E64; --mine-ink: #E7EDF7; --mine-ink-2: #B3D3DC;
   --mine-in: #1A5A72; --mine-track: #6A9DB1; --theirs: #18243A;
   --theirs-ink-2: #8FA0BC; --theirs-in: #22314B; --theirs-track: #5E7192;
   --field: #18243A; --field-bar: #18243A; --badge-quiet: #2B3C59;
@@ -32,7 +32,7 @@
   --ink-2: #3E4E67; --ink-off: #66778F; --mountain: #5A6C88;
   --accent: #127D87; --on-accent: #FFFFFF; --accent-pressed: #0B626B;
   --accent-ink: #0B626B; --saffron: #B07A1E; --loss: #B23B36;
-  --loss-ink: #A02F2B; --mine: #9DD6E0; --mine-ink-2: #23454E;
+  --loss-ink: #A02F2B; --mine: #9DD6E0; --mine-ink: #0C1524; --mine-ink-2: #23454E;
   --mine-in: #86C7D3; --mine-track: #3C7684; --theirs: #FFFFFF;
   --theirs-ink-2: #3E4E67; --theirs-in: #E7EDF5; --theirs-track: #6B7D99;
   --field: #DEE6F0; --field-bar: #FFFFFF; --badge-quiet: #C3D0DF;

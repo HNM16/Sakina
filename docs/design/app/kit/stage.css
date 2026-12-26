@@ -47,4 +47,11 @@ body.bare #stage { display: block; } body.bare #gallery { display: none; } body.
 .bench-start h2 { margin: 32px 0 8px; }
 .bench-look, .bench-go { display: grid; gap: 8px; }
 .bench-look { grid-template-columns: 1fr 1fr; }
+.bench-colors + .bench-look { margin-top: 12px; }
+.bench-colors { display: grid; }
+.bench-colors button { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 12px; margin: 0 -12px; border: 0; border-radius: var(--r-field, 12px); background: none; color: var(--ink); text-align: start; }
+.bench-colors button[aria-pressed=true] { background: var(--raised); font-weight: 600; }
+.bench-colors i { flex: none; width: 22px; height: 22px; border-radius: 50%; }
+.bench-here { padding: 8px var(--gutter) 32px; }
+.bench-here h2 { margin: 16px 0 8px; color: var(--ink-2); }
 .bench-go p { padding-top: 4px; }

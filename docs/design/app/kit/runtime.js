@@ -50,7 +50,7 @@
   S.prefs = { theme: 'phone' };
 
   const state = {
-    lang: 'ru', theme: phoneTheme(), platform: 'android', tab: 'chats',
+    lang: 'ru', theme: phoneTheme(), colors: '', platform: 'android', tab: 'chats',
     stacks: {}, overlay: null,
   };
   S.state = state;
@@ -408,7 +408,7 @@
   S.set = (patch) => {
     Object.assign(state, patch);
     const host = root();
-    host.dataset.theme = state.theme; host.dataset.platform = state.platform; host.lang = state.lang;
+    host.dataset.theme = state.theme; host.dataset.colors = state.colors ?? ''; host.dataset.platform = state.platform; host.lang = state.lang;
     paint('none');
     document.dispatchEvent(new CustomEvent('sakina:set'));
   };
@@ -419,7 +419,7 @@
     const h = decodeURIComponent(location.hash.slice(1));
     const entry = h ? parse(h) : null;
     const p = entry?.params ?? {};
-    for (const k of ['lang', 'theme', 'platform']) if (p[k]) state[k] = p[k];
+    for (const k of ['lang', 'theme', 'platform', 'colors']) if (p[k]) state[k] = p[k];
     if (p.theme) S.prefs.theme = p.theme; else if (S.prefs.theme === 'phone') state.theme = phoneTheme();
     Object.assign(past, { run: newRun(), at: 0, hash: location.hash, moving: null });
     if (entry?.id && screens.has(entry.id)) {

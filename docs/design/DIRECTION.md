@@ -118,16 +118,34 @@ Android and to the left of the field on iOS. New message is a button at the
 bottom right on Android and at the top right on iOS.
 
 Pages slide in from the right on both. Telegram for Android uses a shorter fade
-now, but the owner asked for the slide.
+now, but the owner asked for the slide. The four sections are one strip in the
+order of the tab bar: changing section moves the strip, through whatever lies
+between, in 280, 340 or 400 ms for one, two or three steps
+(`STRIP`, `RUN` and `GLIDE` in `kit/runtime.js`).
+
+**Each platform wears its own maker's newest style.** The owner asked for this on
+26 December 2026, and for iPhone and Mac it replaces the rule against glass below.
+
+- iPhone and Mac: Apple's Liquid Glass, on what floats over content and nowhere
+  else: the tab bar, the bars, the composer, menus, sheets. Never on a message, a
+  row or a page, and never glass on glass. With Reduce Transparency or Increase
+  Contrast on, it is a solid surface. Words on it are readable over the lightest
+  and the darkest thing that can pass underneath.
+- Android: Google's Material 3 Expressive, without glass. It must hold on a phone
+  with 3 GB of memory.
+- The arrangement, the words and what a gesture does stay the same on all of them.
+
+Each team owns its folder, `kit/ios/` and `kit/android/`; the Mac has
+[`docs/design/mac/`](mac/).
 
 ## Never
 
 These are what make an interface read as machine-made. A department head rejects
 a screen that has any of them.
 
-Gradients, glows, blur or glass (a photo's own tiny preview is content, not
-blur). A card around something that is not an object.
-Cards inside cards. A grid of icon tiles. A floating pill-shaped tab bar. An
+Gradients, glows, blur or glass, except Apple's glass on iPhone and Mac as said
+above (a photo's own tiny preview is content, not blur). A card around something that is not an object.
+Cards inside cards. A grid of icon tiles. A floating pill-shaped tab bar on Android. An
 icon in a tinted circle or tile beside settings rows (a bare icon on the first
 level of settings is fine). Small uppercase labels over
 sections. Dots or bullets between words (`·`). Emoji as interface icons.

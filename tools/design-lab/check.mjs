@@ -5,7 +5,7 @@
  *   node tools/design-lab/check.mjs conversations            one department
  *   node tools/design-lab/check.mjs conversations/chat       one screen
  *   node tools/design-lab/check.mjs all --quick              measurements only, no pictures
- *   options: --out <dir>  --full (all languages x themes x widths)
+ *   options: --out <dir>  --colors <palette>  --platform ios|android  --full (all languages x themes x widths)
  *
  * Fails on: script errors, words missing a language, text cut off, sideways
  * overflow, text under 4.5:1 (3:1 when large), tap targets under 44px,
@@ -24,7 +24,7 @@ for (const p of ["playwright", "/opt/node22/lib/node_modules/playwright"]) { try
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const app = join(root, "docs/design/app");
 const args = process.argv.slice(2);
-const what = args.find((a) => !a.startsWith("--") && args[args.indexOf(a) - 1] !== "--out") ?? "all";
+const what = args.find((a) => !a.startsWith("--") && !["--out", "--colors", "--platform"].includes(args[args.indexOf(a) - 1])) ?? "all";
 const quick = args.includes("--quick"), full = args.includes("--full");
 const out = args.includes("--out") ? args[args.indexOf("--out") + 1] : join(root, ".design-shots", what.replace("/", "-"));
 
@@ -35,6 +35,7 @@ build({ out: dev });
 const { unlinkSync } = await import("node:fs");
 process.on("exit", () => { try { unlinkSync(join(app, dev)); } catch {} });
 
+const colors = args.includes("--colors") ? args[args.indexOf("--colors") + 1] : ""; // one of kit/palettes.css
 const problems = [];
 const add = (where, kind, detail) => problems.push({ where, kind, detail });
 
@@ -100,20 +101,26 @@ const measure = () => {
 };
 
 mkdirSync(out, { recursive: true });
-const combos = full
+const everyone = full
   ? ["night", "day"].flatMap((theme) => ["ru", "tg", "en"].flatMap((lang) => [320, 360, 430].map((w) => ({ theme, lang, w, platform: w === 430 ? "ios" : "android" }))))
   : [{ theme: "night", lang: "ru", w: 360, platform: "android" }, { theme: "day", lang: "tg", w: 360, platform: "ios" }, { theme: "day", lang: "tg", w: 320, platform: "android" }];
+// One platform alone, dark and light, on its usual phone and its narrowest.
+const only = args.includes("--platform") ? args[args.indexOf("--platform") + 1] : "";
+const [usual, narrow] = only === "ios" ? [393, 375] : [360, 320];
+const combos = only
+  ? [{ theme: "night", lang: "ru", w: usual }, { theme: "day", lang: "tg", w: usual }, { theme: "day", lang: "tg", w: narrow }].map((c) => ({ ...c, platform: only }))
+  : everyone;
 const shots = { night: [], day: [] };
-for (const s of list) for (const st of s.states) for (const c of combos) {
+for (const s of list) for (const st of s.states) for (const c of combos.map((x) => ({ ...x, colors }))) {
   errs = [];
   await page.setViewportSize({ width: c.w, height: c.w === 320 ? 568 : 780 });
-  await page.evaluate(({ id, st, c }) => { window.Sakina.state.stacks = {}; location.hash = `${id}?state=${st}&lang=${c.lang}&theme=${c.theme}&platform=${c.platform}`; window.Sakina.boot(); }, { id: s.id, st, c });
+  await page.evaluate(({ id, st, c }) => { window.Sakina.state.stacks = {}; location.hash = `${id}?state=${st}&lang=${c.lang}&theme=${c.theme}&platform=${c.platform}${c.colors ? `&colors=${c.colors}` : ""}`; window.Sakina.boot(); }, { id: s.id, st, c });
   await page.waitForTimeout(60);
   await page.evaluate(() => document.fonts.ready);
   const where = `${s.id}?${st} ${c.lang}/${c.theme}/${c.w}`;
   errs.forEach((e) => add(where, "script error", e));
   for (const p of await page.evaluate(measure)) add(where, p.kind, p.detail);
-  if (!quick && (full || c.w === 360)) {
+  if (!quick && (full || c.w === usual)) {
     const f = join(out, `${s.id.replace("/", "-")}.${st}.${c.theme}.${c.lang}${full ? `.${c.w}` : ""}.png`);
     await page.screenshot({ path: f }); shots[c.theme].push(f);
   }

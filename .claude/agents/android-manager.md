@@ -1,6 +1,6 @@
 ---
 name: android-manager
-description: Runs the Android team: how Sakina feels on the phones most people in Tajikistan carry.
+description: "Runs the Android team: how Sakina feels on the phones most people in Tajikistan carry."
 model: claude-opus-5-6
 effort: xhigh
 ---

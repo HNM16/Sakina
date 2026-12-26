@@ -123,7 +123,7 @@ a.hd-who:active { background: var(--raised); }
 .identity h1 { overflow-wrap: break-word; }
 .identity > .names { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .identity .sub { color: var(--ink-2); }
-.badge { display: inline-flex; flex: none; align-items: center; justify-content: center; min-width: max(20px, calc(16px * var(--ts))); min-height: max(20px, calc(16px * var(--ts))); padding: 0 6px; border-radius: 999px; background: var(--accent); color: var(--on-accent); }
+.badge { display: inline-flex; flex: none; align-items: center; justify-content: center; min-width: max(20px, calc(16px * var(--ts))); min-height: max(20px, calc(16px * var(--ts))); padding: 0 6px; border-radius: 999px; background: var(--badge, var(--accent)); color: var(--on-badge, var(--on-accent)); }
 .badge.t-num { font-weight: 600; }
 .badge.muted { background: var(--badge-quiet); color: var(--on-badge-quiet); }
 
@@ -285,7 +285,8 @@ label.row:has(input.radio:focus-visible) { outline: 2px solid var(--ink); outlin
 @media (max-width: 374px) { #phone .msg-col { max-width: 86%; } }
 .bubble { position: relative; max-width: 100%; min-width: 0; padding: 7px 12px; border-radius: var(--r-bubble); transition: background-color var(--quick); }
 .bubble.theirs { background: var(--theirs); border-bottom-left-radius: var(--r-tail); }
-.bubble.mine { background: var(--mine); border-bottom-right-radius: var(--r-tail); }
+/* Everything written on it takes the ink made for it. */
+.bubble.mine { --ink: var(--mine-ink); --ink-2: var(--mine-ink-2); color: var(--mine-ink); background: var(--mine); border-bottom-right-radius: var(--r-tail); }
 .bubble.theirs:active { background: var(--theirs-in); transition: none; }
 .bubble.mine:active { background: var(--mine-in); transition: none; }
 .bubble:has(button:active, a:active).theirs { background: var(--theirs); }

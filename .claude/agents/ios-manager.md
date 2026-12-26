@@ -1,6 +1,6 @@
 ---
 name: ios-manager
-description: Runs the iPhone team: how Sakina feels to someone who has only ever used an iPhone.
+description: "Runs the iPhone team: how Sakina feels to someone who has only ever used an iPhone."
 model: claude-opus-5-6
 effort: xhigh
 ---

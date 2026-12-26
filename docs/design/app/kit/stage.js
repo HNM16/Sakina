@@ -7,7 +7,7 @@
   const draw = () => {
     const depts = {};
     for (const s of S.screens.values()) (depts[s.dept ?? 'other'] ??= []).push(s);
-    g.innerHTML = seg('theme', [['night', 'Night'], ['day', 'Day']]) + seg('lang', [['ru', 'Русский'], ['tg', 'Тоҷикӣ'], ['en', 'English']]) + seg('platform', [['android', 'Android'], ['ios', 'iOS']]) +
+    g.innerHTML = seg('theme', [['night', 'Night'], ['day', 'Day']]) + seg('lang', [['ru', 'Русский'], ['tg', 'Тоҷикӣ'], ['en', 'English']]) + seg('platform', [['android', 'Android'], ['ios', 'iOS']]) + seg('colors', [['', 'Now'], ['anor', 'Pomegranate'], ['zardolu', 'Apricot'], ['lojvard', 'Lapis'], ['surma', 'Black']]) +
       Object.entries(depts).map(([d, list]) => `<h2>${d}</h2>` + list.map((s) => `<button class="scr" data-ref="${s.id}">${s.title ?? s.id}</button>` + (s.states.length > 1 ? `<div class="row">${s.states.map((x) => `<button data-ref="${s.id}?state=${x}">${x}</button>`).join('')}</div>` : '')).join('')).join('');
   };
   g.addEventListener('click', (e) => {
