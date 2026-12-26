@@ -19,7 +19,7 @@
           title: t('you.qr'),
           actions: S.screens.has('people/scan') ? [{ icon: 'qr_code_scanner', label: t('people.new.scan'), go: 'people/scan' }] : [],
         }),
-        children: `<div class="you-qr">${code}<h2 class="t-title">${esc(me.name || S.youA.emailName())}</h2>${me.handle ? `<span class="t-sub">@${esc(me.handle)}</span>` : ''}<p class="t-body">${esc(t('you.qr.how'))}</p></div>`,
+        children: `<div class="you-qr">${code}<h2 class="t-title">${esc(me.name || t('you.profile.unnamed'))}</h2>${me.handle ? `<span class="t-sub">@${esc(me.handle)}</span>` : ''}<p class="t-body">${esc(t('you.qr.how'))}</p></div>`,
         foot: `<div class="you-foot">${k.button({ label: t('you.qr.share'), act: 'share' })}</div>`,
       });
     },

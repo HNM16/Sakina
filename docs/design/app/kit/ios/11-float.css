@@ -1,0 +1,55 @@
+/* iPhone: the page runs under its bars. 11-float.js measures --above (all that stands over the body) and
+   --foot-own (all that stands under it); the first values are for the moment before. --tabs is the room of
+   the tab bar (12-tabbar.css), and --foot, the two together, is what the body keeps clear at its end. */
+#phone[data-platform=ios] > .page { --above: calc(var(--bar-h) + var(--inset-top)); --foot-own: 0px; --tabs: 0px; --foot: calc(var(--foot-own) + var(--tabs)); --edge: var(--ground); }
+/* A wide screen: the bars stand on the column of the rows. */
+#phone[data-platform=ios] > :is(.page, .tabbar) { --glass-side: max(16px, var(--gutter)); --tabs-side: max(var(--glass-side), calc((100cqw - 480px) / 2)); }
+#phone[data-platform=ios] > .page:has(> .body.chat) { --edge: var(--chat); background: var(--chat); }
+#phone[data-platform=ios] > .page.has-tabbar { --tabs: calc(var(--tab-h) + var(--tab-up)); bottom: 0; }
+#phone[data-platform=ios][data-keys=up] > .page { --tabs: 0px; } /* the keys lie over the tabs (30-keyboard.js) */
+#phone[data-platform=ios] > .page > :is(.hd, .banner, .people-find, .people-callbar, .foot) { position: relative; z-index: 3; }
+/* The tab bar is not in the page's flow: the body reaches under it by its padding alone, and under a foot by both. */
+#phone[data-platform=ios] > .page:not([data-still]) > .body { margin-top: calc(-1 * var(--above)); padding-top: var(--above); padding-bottom: max(var(--foot), var(--inset-bottom)); scroll-padding: calc(var(--above) + 8px) 0 calc(var(--foot) + 8px); }
+#phone[data-platform=ios] > .page:not([data-still]) > .body:has(~ .foot) { margin-bottom: calc(-1 * var(--foot)); }
+#phone[data-platform=ios] > .page.has-tabbar > .foot { margin-bottom: var(--tabs); }
+#phone[data-platform=ios] > .page:not([data-still]) > :is(.hd, .foot) { background: none; }
+
+/* The scroll edge: the ground thickens under a bar's own words and is gone 14px past them. Never a line, never a slab. */
+#phone[data-platform=ios] > .page:not([data-still]) > .hd::before, #phone[data-platform=ios] > .page:not([data-still]) > .foot::after, #phone[data-platform=ios] > .page.has-tabbar::after { content: ''; position: absolute; z-index: -1; left: 0; right: 0; pointer-events: none; background: color-mix(in srgb, var(--edge) var(--glass-edge), transparent); -webkit-backdrop-filter: var(--glass-edge-filter); backdrop-filter: var(--glass-edge-filter); transition: opacity .18s; }
+#phone[data-platform=ios] > .page:not([data-still]) > .hd::before { top: 0; bottom: -14px; -webkit-mask-image: linear-gradient(var(--viewer) calc(100% - 14px), transparent); mask-image: linear-gradient(var(--viewer) calc(100% - 14px), transparent); opacity: var(--under, 0); transition: none; } /* --under: 11-float.js */
+/* A header whose every word stands on glass needs no ground of its own: the page is seen between the pieces, as it is
+   between those of the composer, and only fades towards the phone's clock. */
+#phone[data-platform=ios] > .page:not([data-still]) > .hd:not(:has(> .hd-title > *))::before { bottom: -4px; -webkit-mask-image: linear-gradient(var(--viewer) var(--inset-top), transparent); mask-image: linear-gradient(var(--viewer) var(--inset-top), transparent); }
+/* Somebody who asked for less to see through, or for more contrast, gets the whole ground there too. */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) { #phone[data-platform=ios][data-theme] > .page:not([data-still]) > .hd:not(:has(> .hd-title > *))::before { bottom: -14px; -webkit-mask-image: linear-gradient(var(--viewer) calc(100% - 14px), transparent); mask-image: linear-gradient(var(--viewer) calc(100% - 14px), transparent); } }
+/* A call that goes on stands under the header as a solid capsule. By day my own messages are as black as it is, so the
+   ground reaches past it and there is always a gap between the two. */
+#phone[data-platform=ios] > .page:has(> .people-callbar):not([data-still]) > .hd::before { bottom: auto; height: calc(var(--above) + 12px); -webkit-mask-image: linear-gradient(var(--viewer) calc(100% - 20px), transparent); mask-image: linear-gradient(var(--viewer) calc(100% - 20px), transparent); }
+#phone[data-platform=ios] > .page:has(> .body.chat):not([data-still]) > .hd::before { opacity: 1; }
+#phone[data-platform=ios] > .page:not([data-still]) > .foot::after { top: -20px; bottom: 0; -webkit-mask-image: linear-gradient(transparent, var(--viewer) 24px); mask-image: linear-gradient(transparent, var(--viewer) 24px); }
+#phone[data-platform=ios] > .page.has-tabbar::after { z-index: 2; bottom: 0; height: var(--tabs); -webkit-mask-image: linear-gradient(transparent 30%, var(--viewer)); mask-image: linear-gradient(transparent 30%, var(--viewer)); }
+#phone[data-platform=ios][data-tabs=small] > .page.has-tabbar::after { opacity: 0; } /* the small bar is one piece of glass: the page is seen beside it */
+
+/* ---- the snack -------------------------------------------------------------
+ * One solid piece over the page. Its room is made with padding, so the page is seen on both sides of it. */
+#phone[data-platform=ios] > .snack-host { left: max(16px, var(--inset-left), calc((100cqw - 480px) / 2)); right: max(16px, var(--inset-right), calc((100cqw - 480px) / 2)); }
+#phone[data-platform=ios] .snack { border-radius: 22px; box-shadow: var(--glass-shadow); }
+#phone[data-platform=ios] .snack button { border-radius: 18px; }
+#phone[data-platform=ios] .snack button:focus-visible { outline-color: var(--snack-action); outline-offset: -4px; } /* it is dark by day too: ink would not be seen on it */
+#phone[data-platform=ios]:has(> .snack-host:not(.over)) > .page:not(.leaving):has(> .body.chat) > .foot::before { background: none; }
+#phone[data-platform=ios]:has(> .snack-host:not(.over)) > .page:not(.leaving):not([data-still]) > .body:not(:has(~ .foot)) { margin-bottom: 0; padding-bottom: calc(max(var(--foot), var(--inset-bottom)) + var(--snack-room, 0px)); }
+/* the ground under a foot begins under the snack, not beside it (a composer keeps its own, 30-composer.css) */
+#phone[data-platform=ios]:has(> .snack-host:not(.over)) > .page:not(.leaving):not([data-still]) > .foot:not(:has(> .composer, > .conversations-mute))::after { top: calc(var(--snack-room, 0px) - 20px); }
+/* the call's capsule has gone down beside the small bar, and the snack goes down with it */
+#phone[data-platform=ios] > .snack-host { transition: transform .32s var(--glide); }
+#phone[data-platform=ios][data-tabs=small]:has(> .page:not(.leaving) > .foot.people-callfoot) > .snack-host:not(.over) { transform: translateY(68px); }
+@media (prefers-reduced-motion: reduce) { #phone[data-platform=ios] > .page.has-tabbar::after, #phone[data-platform=ios] > .snack-host { transition: none; } }
+
+/* ---- the keyboard's ring ----------------------------------------------------
+ * A piece that floats keeps the ring on its own glass. Two pixels outside, it would lie on whatever passes: a
+ * black ring over my own black message, or a white one over my white one at night, is not seen. */
+#phone[data-platform=ios] > .page > .hd > :is(.ib, .hd-who):focus-visible,
+#phone[data-platform=ios] > .page > .hd > :is(.hd-side, .hd-actions) > .ib:only-child:focus-visible,
+#phone[data-platform=ios] > .page > .foot :is(.conversations-down, .conversations-mute > .btn, .composer .ib[data-act], .composer .textbtn, .composer .conversations-stopped .ctl):focus-visible { outline-offset: -4px; }
+/* and the solid circle has it in the colour of its own arrow */
+#phone[data-platform=ios] > .page > .foot .composer .send:focus-visible { outline-color: var(--on-accent); outline-offset: -4px; }

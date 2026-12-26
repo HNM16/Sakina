@@ -336,7 +336,7 @@ label.row:has(input.radio:focus-visible) { outline: 2px solid var(--ink); outlin
 .stamp-line { display: flex; justify-content: flex-end; padding: 3px 8px 2px; }
 #phone .retry { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; align-content: center; column-gap: .3em; min-height: 44px; padding: 0 4px; text-align: end; border-radius: var(--r-control); }
 .retry > b { font-weight: 600; }
-.retry:active { background: var(--raised); }
+.retry:active { background: var(--pressed); } /* --raised is, by day, the chat's own tone */
 
 .quote { display: block; min-width: 0; padding: 5px 8px 6px; border-radius: 14px; text-align: start; }
 .quote-body { display: flex; align-items: center; gap: 4px; min-width: 0; }
@@ -380,8 +380,10 @@ a.quote:active { background: var(--pressed); }
 .voice, .file { display: flex; align-items: center; gap: 10px; width: calc(220px + 36px * var(--ts)); max-width: 100%; }
 .ctl { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border-radius: var(--r-control); background: var(--theirs-in); color: var(--ink); }
 .mine .ctl { background: var(--mine-in); }
-#phone button.ctl:active { background: var(--raised); }
-#phone .mine button.ctl:active { background: var(--pressed); }
+/* Held, a step towards the words of its own bubble: --raised is that bubble's own tone at night, and --pressed
+   is the tone of the icon in a message of yours. */
+#phone button.ctl:active { background: color-mix(in srgb, var(--theirs-in) 82%, var(--ink)); }
+#phone .mine button.ctl:active { background: color-mix(in srgb, var(--mine-in) 82%, var(--mine-ink)); }
 .voice-body, .file-body { flex: 1; min-width: 0; display: block; padding-right: 6px; }
 .track { display: block; height: 4px; margin: 10px 0 8px; border-radius: 2px; overflow: hidden; background: var(--theirs-track); }
 .mine .track { background: var(--mine-track); }
@@ -436,7 +438,7 @@ a.quote:active { background: var(--pressed); }
 .composer .rec + .textbtn { line-height: 1.25; text-align: end; }
 .composer .rec-mic { display: block; animation: nafas var(--breath) ease-in-out infinite alternate; }
 #phone .composer .textbtn { min-width: 48px; min-height: 44px; padding: 0 12px; border-radius: var(--r-control); }
-#phone .composer .textbtn:active { background: var(--raised); }
+#phone .composer .textbtn:active { background: var(--pressed); }
 .composer-note { display: block; min-height: 44px; padding: 12px var(--gutter); text-align: center; color: var(--ink-2); }
 
 /* ---- movement: pages and sheets ------------------------------------------- */
@@ -509,6 +511,7 @@ a.quote:active { background: var(--pressed); }
 .snack:not(:has(button)) { padding-right: 16px; }
 #phone .snack button { flex: none; max-width: 100%; margin-left: auto; min-height: 48px; min-width: 48px; padding: 4px 12px; border-radius: var(--r-control); color: var(--snack-action); text-align: center; }
 #phone .snack button:active { background: var(--menu-pressed); }
+#phone .snack button:focus-visible { outline-color: var(--snack-action); outline-offset: -4px; } /* it is dark by day too */
 
 /* ---- waiting, nothing, offline ------------------------------------------- */
 .empty { padding: 40px var(--gutter) 24px; }

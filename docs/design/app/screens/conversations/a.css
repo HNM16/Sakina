@@ -32,7 +32,9 @@
 .conversations-stage { flex: 1 1 0; min-height: 0; display: flex; overflow: auto; }
 #phone .conversations-stage > .photo { flex: none; margin: auto; width: 100%; max-width: none; border-radius: 0; }
 #phone .conversations-stage.zoomed > .photo { width: 250%; }
-#phone .conversations-stage > .photo:focus-visible { outline-offset: -2px; }
+/* on top of the picture, white with black inside, so that it shows on any photo */
+#phone .conversations-stage > .photo:focus-visible { outline: none; }
+#phone .conversations-stage > .photo:focus-visible::after { content: ''; position: absolute; inset: 0; box-shadow: inset 0 0 0 2px var(--on-viewer), inset 0 0 0 4px var(--viewer); pointer-events: none; }
 .conversations-viewer-foot { padding: 12px 8px; }
 .conversations-caption { padding: 0 8px 12px; }
 /* side by side while both words fit; one above the other when the text is large */

@@ -84,16 +84,11 @@
   /* ---- the bar ------------------------------------------------------------ */
   // Above the tab bar where there is one, under the header everywhere else.
   const SHOWN = { id: 'ocha', state: 'talking', sample: true }; // for people/calls?state=on-call in the gallery
-  document.addEventListener('painted', (e) => {
-    const host = document.getElementById('phone');
-    const page = host.querySelector(':scope > .page:not(.leaving)');
-    if (!page) return;
+  const drawBar = (page, sample) => {
     page.querySelectorAll('.people-callbar, .people-callfoot').forEach((n) => n.remove());
-    const sample = S.state.solo && e.detail?.id === 'people/calls' && e.detail.params.state === 'on-call';
     const l = sample ? { ...SHOWN, from: Date.now() - SAMPLE * 1000 } : S.state.solo ? null : live;
-    if (S.state.tab === 'arrival') { live = null; return; } // signed out: there is no call to go back to
     if (!l || page.dataset.screen === 'people/call') return;
-    const low = host.dataset.tabbar === 'on';
+    const low = page.classList.contains('has-tabbar');
     const bar = document.createElement('button');
     bar.type = 'button';
     bar.className = 'people-callbar';
@@ -113,7 +108,14 @@
       page.querySelector(':scope > main').after(foot);
     }
     foot.append(bar);
+  };
+  document.addEventListener('painted', (e) => {
+    const page = document.querySelector('#phone > .page:not(.leaving)');
+    if (S.state.tab === 'arrival') live = null; // signed out: there is no call to go back to
+    if (page) drawBar(page, S.state.solo && e.detail?.id === 'people/calls' && e.detail.params.state === 'on-call');
   });
+  // The page seen beneath a finger, or passing in the strip, has the bar too.
+  document.addEventListener('pictured', (e) => drawBar(e.detail.el, false));
 
   /* ---- the page ----------------------------------------------------------- */
   const key = (c, { act, icon, label, look = '', pressed }) =>

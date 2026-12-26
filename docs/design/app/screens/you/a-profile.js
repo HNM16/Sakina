@@ -26,7 +26,7 @@
 
       const grey = me.photo ? k.avatar({ ...me, name: '' }, { size: 96 }) : `<span class="av gone" style="--av:96px" aria-hidden="true">${k.icon('person', { size: 48 })}</span>`;
       const who = unnamed
-        ? meLink(`<div class="identity">${grey}<div class="names"><h1 class="t-title">${esc(Y.emailName())}</h1>${line(t('you.profile.unnamed_sub'))}${nudge}</div></div>`)
+        ? meLink(`<div class="identity">${grey}<div class="names"><h1 class="t-title">${esc(t('you.profile.unnamed'))}</h1>${line(t('you.profile.unnamed_sub'))}${nudge}</div></div>`)
           + `<div class="you-pad">${k.button({ label: t('you.profile.add_name'), kind: 'filled', go: editRef })}</div>`
         : meLink(k.identity({ entity: me, sub: handle ? `@${handle}` : '', children: nudge + line(me.bio) }));
 

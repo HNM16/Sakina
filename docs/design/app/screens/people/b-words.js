@@ -16,6 +16,8 @@
     'people.report.spam': w('Спам или реклама', 'Спам ё реклама', 'Spam or advertising'),
     'people.report.fraud': w('Обманывают или просят деньги', 'Фиреб медиҳанд ё пул мепурсанд', 'A scam, or asking for money'),
     'people.report.abuse': w('Оскорбления или угрозы', 'Таҳқир ё таҳдид', 'Insults or threats'),
+    'people.report.sexual': w('Сексуальные материалы', 'Маводи шаҳвонӣ', 'Sexual content'),
+    'people.report.child': w('Вред ребёнку', 'Зарар ба кӯдак', 'Harm to a child'),
     'people.report.other': w('Другое', 'Чизи дигар', 'Something else'),
     'people.report.sent': w('Жалоба отправлена', 'Шикоят фиристода шуд', 'Report sent'),
     'people.report.offline': w('Нет связи. Отправить можно, когда она появится.', 'Алоқа нест. Вақте пайдо шавад, фиристодан мумкин мешавад.', 'No connection. You can send it when you are back online.'),

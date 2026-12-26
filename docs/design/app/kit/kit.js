@@ -938,9 +938,14 @@
   });
 
   // CSS holds the one-line and five-line heights, both following --ts.
+  // Measuring makes the field one line for a moment and lets the chat slide, so its place is put back.
   const grow = (area) => {
+    const body = area.closest('.page')?.querySelector(':scope > .body.chat');
+    const place = body?.scrollTop;
+    const newest = !!body && body.scrollHeight - place - body.clientHeight < 2;
     area.style.height = '';
     area.style.height = `${area.scrollHeight}px`;
+    if (body) body.scrollTop = newest ? body.scrollHeight : place;
   };
   document.addEventListener('input', (e) => {
     const input = e.target;

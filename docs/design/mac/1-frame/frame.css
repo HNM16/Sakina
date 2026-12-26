@@ -1,0 +1,152 @@
+/* The frame: sidebar, rows, sizing, the window's buttons, the strip under the screen.
+   Colour only from the variables; every selector starts with #phone. */
+
+/* ---- the top of the sidebar --------------------------------------------------- */
+#phone .mac-side-top { flex: none; display: flex; justify-content: flex-end; align-items: center; gap: 4px; height: var(--mac-bar-h); padding: 0 12px; }
+#phone .mac-me > .av { --av-d: 24px; }
+/* While the pane slides, these two would pass under the window's own buttons: they come once there is room. */
+#phone .mac-side { container-type: inline-size; }
+@container (max-width: 191px) { #phone .mac-side-top { visibility: hidden; } }
+#phone .mac-search { flex: none; margin: 0 12px; }
+#phone.mac .mac-search .field-box { background: color-mix(in srgb, var(--ink) 7%, transparent); }
+#phone.mac .mac-search .field-box > .icon { color: var(--ink-2); }
+#phone.mac .mac-search input { font-size: calc(13px * var(--ts)); }
+#phone.mac .mac-clear { flex: none; display: grid; place-items: center; width: 20px; height: 20px; margin-right: 4px; border-radius: 50%; color: var(--ink-2); }
+#phone.mac .mac-clear:hover { background: var(--hover); color: var(--ink); }
+#phone.mac .mac-search input[value=""] { padding-right: 10px; }
+#phone.mac .mac-search input:not([value=""]) { padding-right: 4px; }
+
+#phone .mac-offline { flex: none; display: flex; align-items: center; gap: 6px; min-height: 28px; margin: 4px 12px 0; color: var(--ink-2); }
+#phone.mac .mac-offline > span { font-weight: 400; }
+
+/* Chats | Calls: one quiet track, the chosen half one tone up. No colour says which. */
+#phone .mac-seg { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 2px; margin: 8px 12px 0; padding: 2px; min-height: 28px; border-radius: 14px; background: color-mix(in srgb, var(--ink) 6%, transparent); }
+#phone .mac-seg > button { display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; min-height: 24px; padding: 0 8px; border-radius: 12px; color: var(--ink-2); font-weight: 500; text-align: center; }
+#phone .mac-seg > button:hover { color: var(--ink); }
+#phone .mac-seg > button[aria-selected=true] { background: color-mix(in srgb, var(--ink) 13%, transparent); color: var(--ink); font-weight: 600; }
+#phone.mac[data-theme=day] .mac-seg > button[aria-selected=true] { background: color-mix(in srgb, var(--paper) 82%, transparent); }
+#phone.mac .mac-seg .badge { min-width: 16px; min-height: 16px; padding: 0 4px; }
+#phone .mac-seg > button:focus-visible { outline-offset: -2px; }
+
+#phone .mac-sub { flex: none; display: flex; align-items: center; gap: 4px; min-height: 28px; margin: 8px 12px 0; }
+#phone .mac-sub > h2 { min-width: 0; }
+
+/* ---- the list ------------------------------------------------------------------ */
+/* a hairline above the list once something has passed under the field */
+#phone .mac-scroll { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; margin-top: 8px; }
+#phone .mac-scroll::before { content: ''; position: absolute; z-index: 2; inset: 0 0 auto; height: 1px; background: var(--g-edge); opacity: 0; pointer-events: none; }
+#phone .mac-scroll.scrolled::before { opacity: 1; }
+#phone .mac-list { position: relative; flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; padding: 0 8px 8px; }
+
+#phone.mac .mac-list .mac-row.row.chat { height: calc(16px + 48px * var(--ts)); min-height: 0; padding: 8px; gap: 10px; border-radius: 10px; }
+#phone.mac .mac-list .mac-row.row.chat > .row-lead .av { --av-d: 40px; }
+#phone.mac .mac-list .mac-row .row-lead > .av.saved > .icon { margin: 0; }
+/* one shape at every text size: the phone's large layout would give rows of different heights */
+#phone.mac .mac-list .mac-row.row.chat .row-text { display: block; }
+#phone.mac .mac-list .mac-row.row.chat .row-top { display: flex; align-items: center; gap: 6px; height: calc(16px * var(--ts)); }
+#phone.mac .mac-list .mac-row.row.chat .row-name { flex: 1; align-items: center; }
+#phone.mac .mac-list .mac-row.row.chat .row-name > .icon { margin: 0; width: 14px; height: 14px; }
+#phone.mac .mac-list .mac-row .row-title { display: block; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: calc(16px * var(--ts)); }
+#phone.mac .mac-list .mac-row.row.chat .row-meta { flex: none; order: 0; margin: 0; height: auto; display: flex; align-items: center; gap: 3px; }
+#phone.mac .mac-list .mac-row.row.chat .row-bottom { display: flex; align-items: flex-start; gap: 6px; height: calc(32px * var(--ts)); min-height: 0; }
+#phone.mac .mac-list .mac-row.row.chat .row-pre { flex: 1 1 0; display: flex; align-items: flex-start; min-width: 0; gap: 4px; }
+#phone.mac .mac-list .mac-row.row.chat .row-pre > .icon { width: 14px; height: 14px; margin: calc(8px * var(--ts) - 7px) 0 0; }
+#phone.mac .mac-list .mac-row.row.chat .row-sub { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; flex: 1; min-width: 0; white-space: normal; overflow: hidden; font-size: calc(13px * var(--ts)); line-height: calc(16px * var(--ts)); }
+#phone.mac .mac-list .mac-row.row.chat .row-trail { order: 0; flex: none; align-items: center; gap: 4px; height: auto; margin: 0; min-height: calc(16px * var(--ts)); }
+#phone.mac .mac-list .mac-row .row-trail > .pin { width: 14px; height: 14px; color: var(--saffron); }
+/* a call has one line under the name, so its two lines stand in the middle */
+#phone.mac .mac-list .mac-call.row.chat .row-bottom { height: calc(16px * var(--ts)); }
+#phone.mac .mac-list .mac-call.row.chat .row-sub { -webkit-line-clamp: 1; }
+#phone.mac .mac-list .mac-call > .mac-ib { margin-right: -2px; }
+/* large text: there is height for it, so the words about a call take a second line instead of a cut */
+#phone.mac[data-large] .mac-list .mac-call.row.chat .row-bottom { height: calc(32px * var(--ts)); }
+#phone.mac[data-large] .mac-list .mac-call.row.chat .row-sub { -webkit-line-clamp: 2; }
+
+#phone.mac .mac-list .mac-row:hover { background: var(--hover); }
+#phone.mac .mac-list .mac-row:active:not(:has(> .mac-ib:active)) { background: var(--down); transition: none; }
+#phone.mac .mac-list .mac-row:active { --ink-2: var(--ink); --mountain: var(--ink); } /* on the pressed tone the quiet words need all of the ink */
+#phone.mac .mac-list .mac-row.open { background: var(--picked); }
+#phone.mac .mac-list .mac-row.menued { box-shadow: inset 0 0 0 2px var(--ink-2); }
+#phone .mac-list .mac-row:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+/* the main colour only while the list itself has the keyboard */
+#phone.mac .mac-list:focus-within .mac-row.open { background: var(--accent); color: var(--on-accent); }
+#phone.mac .mac-list:focus-within .mac-row.open :is(.row-title, .row-meta, .row-sub, .who, .row-name > .icon, .row-pre > .icon, .row-trail > .pin, .row-meta > .icon, .mac-ib) { color: var(--on-accent); }
+/* and pressed it stays in that colour: the quiet tone under these words would hide them */
+#phone.mac .mac-list:focus-within .mac-row.open:active:not(:has(> .mac-ib:active)) { background: var(--accent-pressed); }
+#phone.mac .mac-list:focus-within .mac-row.open .badge { background: var(--on-accent); color: var(--accent); }
+#phone.mac .mac-list:focus-within .mac-row.open .mac-ib:focus-visible { outline: 2px solid var(--on-accent); outline-offset: -2px; }
+
+/* two fingers: the row goes left, and what will happen stands where it was */
+#phone .mac-cue { position: absolute; right: 8px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; overflow: hidden; border-radius: 10px; background: var(--picked); color: var(--ink); white-space: nowrap; }
+#phone .mac-cue > * { flex: none; }
+/* the word is shown once there is room for all of it, never a part of it */
+#phone .mac-cue > span { visibility: hidden; } #phone .mac-cue.armed > span { visibility: visible; }
+#phone .mac-cue.armed { background: var(--snack); color: var(--on-snack); }
+#phone.mac .mac-list .mac-row.pulled { z-index: 1; }
+
+/* ---- nothing here yet: a third from the top ------------------------------------ */
+#phone .mac-list.mac-blank { display: flex; flex-direction: column; }
+#phone .mac-blank::before { content: ''; flex: 1 1 0; }
+#phone .mac-blank::after { content: ''; flex: 2 1 0; }
+#phone .mac-none { flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px; text-align: center; }
+#phone .mac-none > p { color: var(--ink-2); max-width: 260px; }
+#phone.mac .mac-none > .btn { margin-top: 10px; }
+#phone.mac .mac-blank > [role=listbox] { flex: none; order: 1; }
+
+/* ---- the sidebar's edge --------------------------------------------------------- */
+#phone .mac-grip { position: absolute; z-index: 6; top: 0; right: 0; bottom: 0; width: 8px; cursor: col-resize; touch-action: none; }
+#phone .mac-grip:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+#phone .mac-window.narrow .mac-grip { display: none; }
+#phone .mac-window.gripping, #phone .mac-window.gripping * { cursor: col-resize; }
+/* the list keeps clear of the edge's 8 px, so a scroll bar is not under it */
+#phone .mac-scroll { padding-right: 0; }
+
+/* ---- the edges of the window ---------------------------------------------------- */
+#phone .mac-edge { position: absolute; z-index: 41; touch-action: none; }
+#phone .mac-edge.n, #phone .mac-edge.s { left: 12px; right: 12px; height: 5px; cursor: ns-resize; }
+#phone .mac-edge.e, #phone .mac-edge.w { top: 12px; bottom: 12px; width: 5px; cursor: ew-resize; }
+#phone .mac-edge.n { top: 0; } #phone .mac-edge.s { bottom: 0; } #phone .mac-edge.e { right: 0; } #phone .mac-edge.w { left: 0; }
+#phone .mac-edge:is(.nw, .ne, .sw, .se) { width: 12px; height: 12px; }
+#phone .mac-edge.nw { top: 0; left: 0; cursor: nwse-resize; } #phone .mac-edge.se { bottom: 0; right: 0; cursor: nwse-resize; }
+#phone .mac-edge.ne { top: 0; right: 0; cursor: nesw-resize; } #phone .mac-edge.sw { bottom: 0; left: 0; cursor: nesw-resize; }
+#phone .mac-window.full .mac-edge { display: none; }
+
+/* ---- closed, minimised, full ------------------------------------------------------ */
+#phone .mac-window.minimized { visibility: hidden; pointer-events: none; }
+#phone .mac-window.minimized * { visibility: hidden; }
+#phone .mac-window.full { border-radius: 0; box-shadow: none; }
+#phone.mac .mac-reopen { position: absolute; z-index: 6; left: 50%; bottom: 32px; transform: translateX(-50%); display: flex; align-items: center; justify-content: center; min-height: 36px; padding: 0 20px; border-radius: 18px; color: var(--ink); white-space: nowrap; box-shadow: 0 0 0 .5px var(--g-rim), inset 0 1px 0 var(--g-shine), var(--shadow-menu); }
+#phone.mac .mac-reopen:focus-visible { outline-offset: -4px; } /* on the glass: outside it the ring would lie on somebody's picture */
+
+/* ---- the strip under the screen ----------------------------------------------------- */
+#phone .mac-bench { display: flex; align-items: center; gap: 16px; height: 48px; padding: 0 12px; background: var(--bar); box-shadow: inset 0 1px 0 var(--raised); font-size: 12px; line-height: 16px; }
+#phone .mac-note { flex: 1 1 auto; min-width: 0; max-width: 320px; margin: 0; color: var(--ink-2); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+#phone .mac-picks, #phone .mac-looks { display: flex; align-items: center; gap: 6px; }
+#phone .mac-picks { flex: none; margin-left: auto; }
+#phone .mac-bench select, #phone .mac-popped select, #phone .mac-more { height: 28px; padding: 0 4px 0 8px; border: 0; border-radius: 8px; background: var(--field); color: var(--ink); font: inherit; font-size: 12px; cursor: pointer; }
+#phone .mac-bench select[name=scene] { width: 192px; text-overflow: ellipsis; }
+#phone .mac-more { display: none; padding: 0 12px; }
+#phone .mac-popped { display: flex; flex-direction: column; gap: 6px; padding: 10px; font-size: 12px; }
+#phone .mac-popped select { width: 100%; }
+@media (max-width: 1099px) {
+  #phone .mac-looks { display: none; }
+  #phone .mac-more { display: block; }
+}
+
+/* ---- movement ------------------------------------------------------------------------ */
+@media (prefers-reduced-motion: no-preference) {
+  #phone .mac-scroll::before { transition: opacity var(--quick); }
+  /* and the pane's own two buttons do not slide under the window's three */
+  #phone .mac-window:not(.no-sidebar) .mac-side-top { transition: visibility 0s linear .18s; }
+  /* the chat's bar makes room for the window's buttons at the pace of the pane, so that the name never
+     passes under them (the other three are the chat's own, which this line must not lose) */
+  #phone .mac-window:not(.opening, .sizing, .still, .narrow) .mac-toolbar { transition: padding-left var(--travel) var(--settle), background-color .16s linear, -webkit-backdrop-filter .16s linear, backdrop-filter .16s linear; }
+  #phone.mac .mac-list .mac-row.returning { transition: transform var(--base) var(--settle); }
+  #phone .mac-cue.returning { transition: width var(--base) var(--settle); }
+  #phone .mac-window.zooming { transition: left var(--travel) var(--settle), top var(--travel) var(--settle), width var(--travel) var(--settle), height var(--travel) var(--settle), border-radius var(--travel) var(--settle); }
+}
+@media (prefers-reduced-motion: reduce) { #phone.mac .mac-list .mac-row { transition: none; } }
+@media (prefers-contrast: more) {
+  #phone .mac-seg > button[aria-selected=true] { box-shadow: inset 0 0 0 1px var(--ink); }
+  #phone.mac .mac-list .mac-row.open { box-shadow: inset 0 0 0 1px var(--ink); }
+}

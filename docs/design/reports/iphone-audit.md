@@ -113,9 +113,10 @@ yet: at 834 the bars run from edge to edge.
 
 The page is the whole height. `11-float.js` measures what stands over and under the body and writes `--above`, `--foot`
 and `--tabs` on the page; the body gets them as negative margins and as padding, so it scrolls under everything and
-still starts and ends clear. `data-under` is on a page that has scrolled more than 2 px. `data-still` is on pages that
+still starts and ends clear. `--under` on the header goes from 0 to 1 over the first 16 px of scrolling. `data-still` is on pages that
 lay themselves out (`people/call`, `people/scan`). Under a bar's own words the ground thickens and blurs, and fades out
-over 14 to 24 px. No line, no slab.
+over 14 to 24 px. No line, no slab. Where every word of a header stands on glass (a chat, a person), it only fades
+towards the clock, and the page is seen between the pieces, as it is between those of the composer.
 
 `z` inside a page: body, 2 the bottom edge, 3 bars, 4 `.tabs-copy`. In the phone: 10 tab bar, 25 scrim, 26 lifted copy,
 30 overlay, 40 menus, 45 snack.

@@ -13,8 +13,8 @@
   /* Google's standard springs (damping .9; stiffness 1400, 700, 300), cut off at the target so that
      nothing ever passes its end: brand rule 3. Colour and fading have no weight: damping 1. */
   --a-fast: 150ms;      /* a small thing: a thumb, a tick, a corner */
-  --a-base: 210ms;      /* part of the screen: a dialog, a bar, a row that slides home */
-  --a-slow: 320ms;      /* the whole width or height: a page, a sheet */
+  --a-base: 210ms;      /* part of the screen */
+  --a-slow: 320ms;      /* the whole width: a page. A sheet has the voted times, 260 and 200, from kit.css */
   --a-spring: linear(0, .063, .2, .357, .505, .634, .737, .817, .877, .92, .95, .97, .983, .991, 1);
   --a-fade: 130ms;      /* anything on a control */
   --a-fade-slow: 190ms; /* a scrim, a bar's tone */

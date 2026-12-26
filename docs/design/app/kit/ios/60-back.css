@@ -1,0 +1,5 @@
+/* iPhone: a page follows the finger home. The movement, its times, the dark on the page beneath and the tab
+   bar that goes with its page are the shared kit's (R1; kit.css "movement"). Here only the moving page's
+   edge: a soft shadow to its left, so two pages of one tone are still two. */
+#phone[data-platform=ios] > .page[data-turn=over] { box-shadow: -8px 0 24px color-mix(in srgb, var(--viewer) 30%, transparent); }
+@media (prefers-contrast: more) { #phone[data-platform=ios] > .page[data-turn=over] { box-shadow: -1px 0 0 var(--ink); } }

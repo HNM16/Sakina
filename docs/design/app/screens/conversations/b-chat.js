@@ -270,7 +270,8 @@
     W.now = keep;
     // Where the line is too long it breaks between the clock and «seen», not before the last word. «в сети на этой
     // неделе» is a line of its own in the largest text and breaks as it needs.
-    const line = sub.filter(Boolean).map((x) => (x.length > 20 ? x : x.replaceAll(' ', '\u00a0'))).join(', ');
+    const parts = sub.filter(Boolean);
+    const line = parts.map((x) => (x.length > 20 || parts.length < 2 ? x : x.replaceAll(' ', '\u00a0'))).join(', ');
     return K.header({ back: true, lead: K.avatar(e, { size: 40 }), title: V.name(C, id), subtitle: line, go, actions: [action] });
   };
 
@@ -607,7 +608,8 @@
       const line = thread.querySelector('.unread-line');
       let n = 0;
       if (line) {
-        const edge = body.getBoundingClientRect().bottom;
+        // On an iPhone the page runs on behind the place you write, so what is below begins at its top.
+        const edge = Math.min(body.getBoundingClientRect().bottom, bottomBar.getBoundingClientRect().top);
         const after = [...thread.querySelectorAll('.msg.theirs')].filter((m) => line.compareDocumentPosition(m) & Node.DOCUMENT_POSITION_FOLLOWING);
         n = after.filter((m) => m.getBoundingClientRect().top >= edge - 4).length;
         below = Math.min(below ?? n, n); // only ever goes down

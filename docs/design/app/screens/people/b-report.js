@@ -2,7 +2,7 @@
 // people/report?id=<person or channel>, or a message as its bubble names it, <chat>-<n>.
 (() => {
   const S = window.Sakina;
-  const REASONS = ['spam', 'fraud', 'abuse', 'other'];
+  const REASONS = ['spam', 'fraud', 'abuse', 'sexual', 'child', 'other'];
 
   /** What is being reported: who or what, and for a message what it said. */
   const target = (c) => {
@@ -22,8 +22,8 @@
     kind: 'sheet',
     over: 'people/person?id=farrukh_s&state=stranger',
     states: ['default', 'chosen', 'offline'],
-    why: 'Tell somebody about a stranger, a channel or a message.',
-    needs: 'A place reports go to, and a person who reads them.',
+    why: 'Tell somebody about a person, a group, a channel or a message.',
+    needs: 'The server takes reports (its name for the fifth reason is child_harm). A person who reads them every day.',
     render(c) {
       const { kit: k, t, esc } = c;
       const { id, who, said } = target(c);

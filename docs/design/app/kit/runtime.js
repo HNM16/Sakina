@@ -491,7 +491,9 @@
       host.querySelectorAll(':scope > .away').forEach((n) => n.remove());
       host.append(away);
       [copy, ...copy.querySelectorAll('*')].forEach((n, i) => { const [y, x] = places[i]; if (y) n.scrollTop = y; if (x) n.scrollLeft = x; });
-      Promise.allSettled(away.getAnimations({ subtree: true }).map((a) => a.finished)).then(() => away.remove());
+      // A word that breathes inside it never ends, so only what does end is waited for.
+      const ends = away.getAnimations({ subtree: true }).filter((a) => a.effect.getComputedTiming().endTime !== Infinity);
+      Promise.allSettled(ends.map((a) => a.finished)).then(() => away.remove());
     };
   };
 

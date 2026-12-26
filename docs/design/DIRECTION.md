@@ -133,7 +133,12 @@ between, in 280, 340 or 400 ms for one, two or three steps
   Contrast on, it is a solid surface. Words on it are readable over the lightest
   and the darkest thing that can pass underneath.
 - Android: Google's Material 3 Expressive, without glass. It must hold on a phone
-  with 3 GB of memory.
+  with 3 GB of memory. Some of its numbers differ from decisions 4 and 5 on purpose:
+  controls rest at corner 16, tighten to 8 while held and go fully round when on;
+  sheets and dialogs 28; tab bar and app bar 64. The active tab has a 56 by 32 pill
+  in tone behind its filled icon, never in colour, and the bar stays docked. Lists
+  of one choice show a radio ring on every row. Sizes and springs are in
+  `kit/android/0-base.css`.
 - The arrangement, the words and what a gesture does stay the same on all of them.
 
 Each team owns its folder, `kit/ios/` and `kit/android/`; the Mac has

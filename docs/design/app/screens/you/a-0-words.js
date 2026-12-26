@@ -25,7 +25,8 @@
   // profile
   'you.profile.qr': w('Показать мой QR-код', 'QR-коди маро нишон додан', 'Show my QR code'),
   'you.profile.edit': w('Изменить имя и фото', 'Ном ва аксро иваз кардан', 'Edit name and photo'),
-  'you.profile.unnamed_sub': w('Так вас видят в чатах. Это начало вашей почты.', 'Дар сӯҳбатҳо шуморо ҳамин хел мебинанд. Ин оғози почтаи шумост.', 'This is how people see you in chats. It is the start of your email.'),
+  'you.profile.unnamed_sub': w('В чатах не видно, кто пишет.', 'Дар сӯҳбатҳо маълум нест, ки кӣ менависад.', 'In chats people cannot see who is writing.'),
+  'you.profile.unnamed': w('Имя не указано', 'Ном навишта нашудааст', 'No name yet'),
   'you.profile.no_handle': w('Придумайте @имя, чтобы вас нашли', '@ном интихоб кунед, то шуморо ёфта тавонанд', 'Choose an @name so people can find you'),
   'you.profile.add_name': w('Добавить имя', 'Ном навиштан', 'Add your name'),
   // edit
@@ -101,8 +102,6 @@
     languages: { ru: 'Русский', tg: 'Тоҷикӣ', en: 'English' },
     /** The address they signed in with. */
     email: () => S.arrival?.email || 'nekruz@example.com',
-    /** With no name, the server shows the start of the address. */
-    emailName() { return this.email().split('@')[0]; },
     /** What would be lost by signing out now. */
     unsent() {
       const chats = [];

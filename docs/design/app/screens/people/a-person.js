@@ -58,7 +58,7 @@
       const admin = inRoom(c, p, roomOf(c));
       const hasChat = !!S.conversations.chat(p.id);
 
-      // A stranger, or somebody blocked, can also be reported.
+      // Anybody can be reported; both shops ask for it.
       const report = k.row({ title: c.t('people.report.do'), go: `people/report?id=${p.id}`, disabled: offline });
 
       if (blocked) {
@@ -76,7 +76,7 @@
       const sharedRows = shared.map((r) => k.row({ lead: k.avatar(r), title: r.name, sub: P.count(r.members.length, 'members'), go: `conversations/chat?id=${r.id}` }));
       const copy = p.handle ? k.row({ title: c.t('people.copy_link'), sub: P.link(p), act: 'copy' }) : '';
       // What cuts them off stands together, last.
-      const block = k.section({ children: [stranger ? report : '', k.row({ title: c.t('people.person.block'), act: 'block', danger: true, disabled: offline })] });
+      const block = k.section({ children: [report, k.row({ title: c.t('people.person.block'), act: 'block', danger: true, disabled: offline })] });
 
       const children = stranger
         ? [who,

@@ -1,0 +1,166 @@
+/* The other windows: signing in, a call, settings, About. Solid, but for the settings bar and the
+   small card of a call, which are glass by the class mac-glass. Colour only from the variables. */
+
+#phone .mw-quiet { color: var(--ink-2); }
+#phone .mw-drag { position: absolute; inset: 0 0 auto; height: 52px; }
+/* the frame's button to open the chats again has no business before anybody has signed in */
+#phone .mac-desk:has(.mac-window[data-window=sign-in]) > .mac-reopen { display: none; }
+
+/* ---- signing in ------------------------------------------------------------- */
+#phone .mw-signin { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; text-align: center; }
+/* the mark stands 72 from the top; large letters scroll under the three buttons rather than push them */
+#phone .mw-in { flex: 1; min-height: 0; width: 100%; margin-top: 44px; padding: 28px 40px 8px; overflow-y: auto; display: flex; flex-direction: column; align-items: center; }
+#phone .mw-in > * { flex: none; }
+#phone .mw-in > .sakina-mark { margin-bottom: 24px; }
+#phone .mw-in > h1 { max-width: 100%; text-wrap: balance; }
+#phone .mw-sentence { max-width: 320px; margin-top: 8px; color: var(--ink-2); text-wrap: balance; }
+#phone .mw-address { display: block; color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
+#phone .mw-field { width: 280px; margin-top: 20px; }
+#phone .mw-field input { text-align: center; }
+/* the kit's red edge covers the ring of a field that has the keys: here the ring goes round it */
+#phone .mw-field.error .field-box:focus-within { outline: 2px solid var(--ink); outline-offset: 2px; }
+#phone.mac .mw-field input.t-code { height: calc(12px + 16px * var(--ts)); font-size: calc(22px * var(--ts)); line-height: 1.2; letter-spacing: .4em; padding-left: .4em; }
+/* room for the longest line in three languages, kept whether or not anything is said in it */
+#phone .mw-note { width: 320px; min-height: calc(34px * var(--ts) * var(--ts)); margin: 6px 0; text-wrap: balance; }
+#phone .mw-note > span { display: block; }
+#phone .mw-note .field-error { margin: 0; }
+/* the sign stands in the first line of its own words, however they wrap */
+#phone .mw-offline { color: var(--ink-2); }
+#phone :is(.mw-offline, .mw-weak-words) > .icon { display: inline-block; vertical-align: -3px; margin-right: 6px; }
+#phone.mac .mw-go > .btn { width: 280px; }
+#phone .mw-slot { min-height: 28px; display: grid; place-items: center; }
+#phone .mw-link { flex: none; min-height: 28px; margin-top: 4px; padding: 0 10px; border-radius: 8px; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+#phone .mw-link:hover { background: var(--hover); }
+#phone .mw-secret { max-width: 320px; margin-top: 12px; text-wrap: balance; }
+#phone .mw-langs { flex: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; padding: 8px 16px 16px; }
+#phone .mw-langs > button { min-height: 28px; padding: 0 14px; border-radius: 14px; color: var(--ink-2); }
+#phone .mw-langs > button:hover { background: var(--hover); color: var(--ink); }
+#phone .mw-langs > button[aria-pressed=true] { background: var(--picked); color: var(--ink); }
+
+/* ---- a call ----------------------------------------------------------------- */
+#phone .mw-call { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 0 16px 16px; text-align: center; }
+#phone .mw-call-who { flex: 1; min-height: 0; width: 100%; overflow-y: auto; display: flex; flex-direction: column; align-items: center; gap: 4px; padding-top: 52px; }
+#phone .mw-call-who > * { flex: none; }
+#phone .mw-call-who > .av { margin-bottom: 12px; }
+#phone .mw-name { max-width: 100%; overflow-wrap: break-word; }
+#phone .mw-call-who > .mw-line { font-variant-numeric: tabular-nums; }
+#phone .mw-small { color: var(--ink-2); font-variant-numeric: tabular-nums; }
+#phone .mw-muted { margin-top: 8px; }
+#phone .mw-weak { flex: none; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+#phone .mw-weak-words { text-wrap: balance; }
+#phone .mw-acts { flex: none; display: flex; flex-direction: column; align-items: stretch; gap: 8px; min-width: 220px; }
+#phone .mw-keys { flex: none; width: 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+#phone .mw-key { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; padding: 4px 2px; border-radius: 12px; }
+#phone.mac .mw-key-word { font-weight: 500; color: var(--ink); }
+#phone .mw-round { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; background: var(--raised); color: var(--ink); }
+#phone .mw-key:hover > .mw-round { background: var(--pressed); }
+#phone .mw-key.lit > .mw-round { background: var(--ink); color: var(--ground); }
+#phone .mw-key.stop > .mw-round { background: var(--loss); color: var(--on-loss, var(--on-accent)); }
+#phone .mw-key:active > .mw-round { transform: scale(.95); }
+
+/* the small card: glass over whatever is there */
+#phone.mac .mac-window[data-window=call] > .mac-window-body:has(> .mw-card) { background: none; }
+#phone .mw-card { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: 12px; padding: 12px; border-radius: var(--win-r); }
+#phone .mw-card-who { display: flex; align-items: center; gap: 12px; min-width: 0; }
+#phone .mw-card-names { flex: 1; min-width: 0; }
+#phone.mac .mw-card-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+#phone .mw-card-sub { color: var(--ink-2); font-variant-numeric: tabular-nums; }
+#phone .mw-card-acts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+#phone.mac .mw-card-acts > .btn { min-height: 32px; padding: 4px 8px; }
+#phone.mac .btn.mw-loss { background: var(--loss); color: var(--on-loss, var(--on-accent)); }
+#phone.mac .btn.mw-loss:hover { background: color-mix(in srgb, var(--loss) 88%, var(--ink)); }
+
+#phone .mw-late { display: flex; align-items: center; gap: 10px; margin-top: 16px; }
+
+/* ---- settings --------------------------------------------------------------- */
+/* 76 as drawn; larger letters in the six words make it taller, never tighter */
+#phone .mac-window[data-window=settings] { --mw-bar-h: max(76px, calc(34px + 32px * var(--ts))); }
+#phone .mw-set-bar { position: absolute; z-index: 10; inset: 0 0 auto; height: var(--mw-bar-h); display: flex; flex-direction: column; align-items: center; box-shadow: inset 0 -.5px 0 var(--g-edge); }
+#phone .mw-set-name { flex: none; height: 32px; padding-top: 4px; line-height: 28px; font-weight: 600; }
+#phone .mw-tabs { display: flex; gap: 2px; }
+#phone .mw-tab { display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 84px; min-height: 40px; padding: 2px 6px; border-radius: 9px; color: var(--ink-2); font-size: max(11px, calc(11px * var(--ts))); line-height: 1.2727; font-weight: 500; white-space: nowrap; }
+#phone .mw-tab:hover { background: var(--hover); color: var(--ink); }
+#phone .mw-tab[aria-selected=true] { background: var(--picked); color: var(--ink); }
+#phone .mw-tab:focus-visible { outline-offset: -2px; }
+#phone .mw-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-top: var(--mw-bar-h); scroll-padding-top: calc(var(--mw-bar-h) + 8px); }
+/* no bar for scrolling flashes by while a pane that fits is on its way to its height */
+#phone .mac-window.mw-sizing:not([data-scrolls]) .mw-scroll { overflow: hidden; }
+#phone .mw-col { --gutter: 0px; width: 480px; max-width: calc(100% - 32px); margin: 0 auto; padding: 16px 0 24px; }
+#phone .mw-group + .mw-group { margin-top: 24px; }
+#phone .mw-row { display: flex; align-items: center; gap: 12px; min-height: 32px; padding: 2px 0; }
+#phone .mw-label { flex: 1; min-width: 0; overflow-wrap: break-word; }
+#phone .mw-value { min-width: 0; text-align: end; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+#phone .mw-group .mw-quiet { margin-top: 4px; }
+#phone .mw-head { min-height: 24px; display: flex; align-items: center; font-weight: 600; }
+#phone .mw-end { justify-content: flex-start; }
+#phone .mw-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+#phone .mw-photo { gap: 16px; }
+#phone .mw-photo > .av { --av-d: 64px; }
+#phone .mw-with { flex: none; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; width: 300px; }
+#phone .mw-row > .mw-input { flex: none; width: 300px; }
+#phone .mw-with > .mw-input { flex: 1 1 calc(150px * var(--ts)); min-width: 0; }
+#phone .mw-at { flex: none; color: var(--ink-2); margin-right: -4px; }
+/* two lines kept for the words under the @name, so that the window does not move while it is typed */
+#phone .mw-col [data-handle] { min-height: calc(32px * var(--ts)); }
+#phone .mw-name-error { min-height: calc(16px * var(--ts)); margin: 0; text-align: end; }
+#phone .mw-sample-tag { flex: none; padding: 1px 8px; border-radius: 9px; background: var(--raised); color: var(--ink-2); }
+#phone .mw-bill { min-height: 24px; padding: 0; }
+/* with large letters the button goes under, rather than squeeze the words to one a line */
+#phone .mw-stored { flex-wrap: wrap; justify-content: flex-end; }
+#phone .mw-stored > .mw-label { flex-basis: calc(150px * var(--ts)); }
+#phone .mw-device { align-items: center; padding: 4px 0; }
+#phone .mw-device > .mw-label { display: flex; flex-direction: column; }
+#phone .mw-device .mw-quiet { margin: 0; }
+/* rows of the kit in this column: no cards, no lines round them */
+#phone.mac .mw-col .row { padding: 4px 0; border-radius: 0; background: none; }
+
+#phone .mw-select { position: relative; flex: none; max-width: 260px; display: inline-flex; align-items: center; }
+#phone .mw-select > select { -webkit-appearance: none; appearance: none; max-width: 100%; min-height: 28px; padding: 2px 28px 2px 10px; border: 0; border-radius: 8px; background: var(--field); color: var(--ink); font-family: inherit; }
+#phone .mw-select > select:hover { background: var(--pressed); }
+#phone .mw-select > .icon { position: absolute; right: 6px; pointer-events: none; color: var(--ink-2); }
+
+#phone .mw-seg { flex: none; display: flex; gap: 2px; padding: 2px; border-radius: 10px; background: var(--field); }
+#phone .mw-seg > label { position: relative; display: flex; }
+#phone .mw-seg input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+#phone .mw-seg span { display: flex; align-items: center; min-height: 24px; padding: 0 10px; border-radius: 8px; color: var(--ink-2); pointer-events: none; white-space: nowrap; }
+#phone .mw-seg label:hover span { color: var(--ink); }
+#phone .mw-seg input:checked + span { background: var(--picked); color: var(--ink); font-weight: 600; }
+#phone .mw-seg input:focus-visible + span { outline: 2px solid var(--ink); outline-offset: 0; }
+
+#phone .mw-size { flex: none; display: flex; align-items: center; gap: 8px; width: 300px; }
+#phone.mac .mw-letter { line-height: 1; }
+#phone.mac .mw-letter.small { font-size: 12px; }
+#phone.mac .mw-letter.large { font-size: 19px; }
+#phone .mw-range { flex: 1; min-width: 0; height: 28px; margin: 0; -webkit-appearance: none; appearance: none; background: none; }
+#phone .mw-range::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: var(--switch-off); }
+#phone .mw-range::-webkit-slider-thumb { -webkit-appearance: none; width: 20px; height: 20px; margin-top: -8px; border-radius: 50%; background: var(--ink); }
+#phone .mw-range::-moz-range-track { height: 4px; border-radius: 2px; background: var(--switch-off); }
+#phone .mw-range::-moz-range-thumb { width: 20px; height: 20px; border: 0; border-radius: 50%; background: var(--ink); }
+#phone .mw-range:focus-visible { border-radius: 10px; }
+
+/* the two messages, on the chat's own ground, edge to edge: a sample, not a card */
+#phone .mw-sample { background: var(--chat); padding: 12px 16px; }
+#phone .mw-sample-in { width: 480px; max-width: 100%; margin: 0 auto; }
+#phone.mac .mw-sample .t-body { font-size: calc(14px * var(--ts)); line-height: 1.4286; }
+#phone.mac .mac-window .mw-sample :is(.t-num, .stamp.t-num, .stamp.ghost) { font-size: max(11px, calc(11px * var(--ts))); }
+
+#phone .mw-unsent { margin-top: 12px; color: var(--ink); }
+
+/* ---- about ------------------------------------------------------------------ */
+#phone .mw-about { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 44px 24px 16px; text-align: center; }
+#phone .mw-about > * { flex: none; }
+#phone .mw-about > .sakina-mark { margin-bottom: 8px; }
+#phone .mw-meaning { margin-top: 12px; text-wrap: balance; }
+
+/* ---- movement: a state breathes while it waits; nothing else moves on its own ---- */
+#phone .mw-line.waiting { animation: nafas-words var(--breath) ease-in-out infinite alternate; }
+/* the settings window runs once to the height of its pane; a sheet it has to grow for comes after */
+@media (prefers-reduced-motion: no-preference) {
+  #phone .mac-window.mw-sizing { transition: height var(--travel) var(--settle), top var(--travel) var(--settle); }
+  #phone .mac-window.mw-for-sheet .mac-sheet { animation-delay: var(--travel); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #phone .mw-line.waiting, #phone .mac-window .btn.busy > span { animation: none; }
+  #phone .mw-key:active > .mw-round { transform: none; }
+}
+@media (prefers-contrast: more) { #phone .mw-seg, #phone .mw-select > select, #phone .mw-round { box-shadow: inset 0 0 0 1px var(--ink-2); } #phone .mw-quiet, #phone .mw-small, #phone .mw-card-sub { color: var(--ink); } }

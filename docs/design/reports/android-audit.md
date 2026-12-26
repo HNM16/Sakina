@@ -10,6 +10,10 @@ looked at the pictures. My own pictures of nine controls held down and of the se
 and closing, a sheet opening and a page dragged back, frame by frame. The contact sheets are in
 `.design-shots/android-audit*` (not committed). Nothing was seen on a phone.
 
+> **Changed after the audit.** Send does not grow in where the microphone was, menus, questions and the undo
+> bar have no movement of their own, and sheets keep 260 ms in and 200 out: the directors voted so
+> (`docs/decisions/2026-12-26-rnd-round-1.md`). Where this page says otherwise, the vote stands.
+
 ## Verdict
 
 The base is good and stays: tone instead of outlines, round people and square rooms, one filled button. The scanner

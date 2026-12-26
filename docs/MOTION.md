@@ -247,6 +247,22 @@ conversation is built from the bottom up, and a message that fails gives the
 phone's own error touch, only while that chat is open. None of it has been tried
 on a phone.
 
+## What only one platform has
+
+Designed, not built. The numbers live beside the design: `docs/design/app/kit/ios/` and
+`docs/design/app/kit/android/`.
+
+**iPhone.** Four things move that Android keeps still. All of them settle, none bounces.
+
+- *The lens* under the active tab travels with the strip of sections, on the strip's own curve.
+- *The bar makes room.* Reading on, the tab bar gets small; turning back, or reaching the top, it returns.
+- *The big title* shrinks into the header as the list passes under it. It follows the scroll, not a clock.
+- *A menu comes out of what was pressed*, and goes back into it.
+
+**Android.** A held control tightens its corners, a switched-on one turns round. Pages and corners use
+Google's standard spring with its end cut off, so nothing passes its place: brand rule 3 holds. Sheets
+keep the times above. On a slow phone the corners change at once and only finished pictures move.
+
 ## Reduce motion
 
 Every primitive has a path that removes it, not one that shortens it.

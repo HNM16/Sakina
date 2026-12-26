@@ -65,6 +65,7 @@
             k.identity({ entity: room, sub: [room.handle ? `@${room.handle}` : '', P.size(room)] }), about, add,
             k.section({ children: [link(`state=channel&id=${room.id}`), S.peopleA.muteRow(c, room.id)] }),
             // An owner has nobody to unsubscribe from: the channel is theirs to delete.
+            role === 'owner' ? '' : k.section({ children: k.row({ title: c.t('people.report.do'), go: `people/report?id=${room.id}`, disabled: offline }) }),
             role === 'owner' ? leave(c.t('people.room.delete'), 'delete') : leave(c.t('people.room.unsubscribe'), 'channel'),
           ],
         });
@@ -82,6 +83,7 @@
           k.section({ children: [mayAdd ? link(`id=${room.id}`) : '', S.peopleA.muteRow(c, room.id)] }),
           k.section({ children: rules }),
           members(c, room),
+          role === 'owner' ? '' : k.section({ children: k.row({ title: c.t('people.report.do'), go: `people/report?id=${room.id}`, disabled: offline }) }),
           leave(c.t('people.room.leave'), role === 'owner' ? 'owner' : 'group'),
         ],
       });

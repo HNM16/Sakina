@@ -1,0 +1,115 @@
+/* iPhone: the top. Headers, the big title, search, the two notices, the call that goes on.
+   What glass is made of is in 10-material.css; the ground that thickens under a header is 11-float.css.
+   On glass there are only fills (--glass-fill), never a second pane. */
+
+/* ---- the row of the header ------------------------------------------------ */
+/* Pieces stand 16 from the screen's side and 8 from each other; on a wide screen, on the column of the rows. */
+#phone[data-platform=ios] .hd { gap: var(--glass-gap); padding-left: max(var(--glass-side), var(--gutter)); padding-right: max(var(--glass-side), var(--gutter)); }
+#phone[data-platform=ios] .hd > .hd-title:first-child { padding-left: 0; }
+#phone[data-platform=ios] .hd.centred > .hd-side { min-width: 44px; justify-self: start; }
+#phone[data-platform=ios] .hd.centred > .hd-side.end { justify-self: end; }
+/* A name under a title stands low, where the edge already fades: the ground goes further down, and the words are stronger. */
+#phone[data-platform=ios] > .page:not([data-screen="conversations/viewer"]) > .hd .hd-title > .hd-sub { color: var(--glass-quiet); }
+#phone[data-platform=ios] > .page:not([data-still], [data-screen="conversations/viewer"]) > .hd:has(.hd-title > .hd-sub)::before { bottom: -18px; -webkit-mask-image: linear-gradient(var(--viewer) 78%, transparent); mask-image: linear-gradient(var(--viewer) 78%, transparent); }
+
+/* ---- bar buttons ---------------------------------------------------------- */
+/* 44 by 44. A lone one is a circle of glass; two that belong together share one piece. */
+#phone[data-platform=ios] .hd > .ib,
+#phone[data-platform=ios] .hd > :is(.hd-side, .hd-actions) > .ib { width: 44px; height: 44px; transition: transform var(--lift) var(--settle); }
+#phone[data-platform=ios] .hd > .ib,
+#phone[data-platform=ios] .hd > :is(.hd-side, .hd-actions) > .ib:only-child,
+#phone[data-platform=ios] .hd > :is(.hd-side, .hd-actions):has(> .ib + .ib) { background: var(--glass-tint); -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter); box-shadow: var(--glass-rim), var(--glass-shadow); }
+#phone[data-platform=ios] .hd > :is(.hd-side, .hd-actions):has(> .ib + .ib) { flex: none; border-radius: var(--glass-r); }
+/* Held. A lone circle takes the fill and grows; in a shared piece the piece stays still, and the one
+   under the finger gets a round fill of 36 and its icon grows. */
+#phone[data-platform=ios] .hd > .ib::before,
+#phone[data-platform=ios] .hd > :is(.hd-side, .hd-actions) > .ib:only-child::before { inset: 0; }
+#phone[data-platform=ios] .hd > .ib:is(:active, .is-pressed)::before,
+#phone[data-platform=ios] .hd > :is(.hd-side, .hd-actions) > .ib:is(:active, .is-pressed)::before { background: var(--glass-fill); transition: none; }
+#phone[data-platform=ios] .hd > .ib:is(:active, .is-pressed),
+#phone[data-platform=ios] .hd > :is(.hd-side, .hd-actions) > .ib:only-child:is(:active, .is-pressed) { transform: scale(1.06); transition: transform var(--press) var(--settle); }
+#phone[data-platform=ios] .hd > :is(.hd-side, .hd-actions) > .ib > .icon { transition: transform var(--lift) var(--settle); }
+#phone[data-platform=ios] .hd > :is(.hd-side, .hd-actions) > .ib:not(:only-child):is(:active, .is-pressed) > .icon { transform: scale(1.14); transition: transform var(--press) var(--settle); }
+/* The ring keeps inside a shared piece. */
+#phone[data-platform=ios] .hd > :is(.hd-side, .hd-actions) > .ib:not(:only-child):focus-visible { outline-offset: -2px; }
+
+/* ---- who you talk to ------------------------------------------------------ */
+#phone[data-platform=ios] .hd:has(> .hd-who) { padding-top: calc(var(--inset-top) + 4px); padding-bottom: 4px; }
+#phone[data-platform=ios] .hd > .hd-who { gap: 8px; min-height: 44px; padding: 2px 14px 2px 4px; border-radius: var(--glass-r); background: var(--glass-tint); -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter); box-shadow: var(--glass-rim), var(--glass-shadow); transition: transform var(--lift) var(--settle); }
+#phone[data-platform=ios] .hd > .hd-who .av { --av-d: 36px; }
+#phone[data-platform=ios] .hd > .hd-who .hd-sub { color: var(--glass-quiet); }
+#phone[data-platform=ios] .hd > a.hd-who:active { background: linear-gradient(var(--glass-fill), var(--glass-fill)), var(--glass-tint); transform: scale(1.02); transition: transform var(--press) var(--settle); }
+/* The narrowest phones: a smaller picture, and the line under the name may take two. Its time does not break. */
+@container phone (max-width: 359px) {
+  #phone[data-platform=ios] .hd > .hd-who { padding-left: 6px; padding-right: 10px; }
+  #phone[data-platform=ios] .hd > .hd-who .av { --av-d: 32px; }
+  #phone[data-platform=ios] .hd > .hd-who .hd-sub { overflow-wrap: normal; }
+}
+
+/* ---- the big title -------------------------------------------------------- */
+/* 20-top.js writes --gone on the header, 0 to 60: how far the page has scrolled. The title goes up with it
+   and a small one comes in the middle. The header's height and its buttons do not change. */
+#phone[data-platform=ios] .hd.large { padding-left: var(--gutter); }
+/* cut at the top of the header, softly: the title does not run on into the phone's clock */
+#phone[data-platform=ios] .hd.large > .hd-title { align-self: stretch; display: flex; flex-direction: column; justify-content: center; padding: 0; -webkit-mask-image: linear-gradient(transparent, var(--viewer) 10px); mask-image: linear-gradient(transparent, var(--viewer) 10px); }
+#phone[data-platform=ios] .hd.large > .hd-title > h1 { --left: clamp(0, (36 - var(--gone, 0)) / 24, 1); transform: translateY(calc(min(var(--gone, 0), 44) * -1px)); opacity: calc(var(--left) * var(--left)); }
+#phone[data-platform=ios] .hd.large > .ios-small { --room: 16px; position: absolute; top: var(--inset-top); bottom: 0; left: var(--glass-side); right: var(--room); display: flex; align-items: center; justify-content: center; pointer-events: none; opacity: calc((var(--gone, 0) - 28) / 24); }
+#phone[data-platform=ios] .hd.large:has(.ib) > .ios-small { --room: calc(max(var(--glass-side), var(--gutter)) + 44px + var(--glass-gap)); }
+#phone[data-platform=ios] .hd.large:has(.ib + .ib) > .ios-small { --room: calc(max(var(--glass-side), var(--gutter)) + 88px + var(--glass-gap)); }
+/* In the middle of the screen while there is room for it there; otherwise it gives way to the buttons. */
+#phone[data-platform=ios] .hd.large > .ios-small::before { content: ''; flex: 0 1000 calc(var(--room) - var(--glass-side)); }
+#phone[data-platform=ios] .hd.large > .ios-small > span { flex: 0 1 auto; font-size: calc(20px * min(var(--ts), 1.1)); }
+@media (prefers-reduced-motion: reduce) {
+  #phone[data-platform=ios] .hd.large > .hd-title > h1 { transform: none; opacity: 1; }
+  #phone[data-platform=ios] .hd.large[data-small] > .hd-title > h1 { opacity: 0; }
+  #phone[data-platform=ios] .hd.large > .ios-small { opacity: 0; }
+  #phone[data-platform=ios] .hd.large[data-small] > .ios-small { opacity: 1; }
+  /* only once a finger has scrolled: a page drawn again is as it was at once */
+  #phone[data-platform=ios] .hd.large[data-fade] > :is(.hd-title > h1, .ios-small) { transition: opacity .12s; }
+  #phone[data-platform=ios] .hd > .ib, #phone[data-platform=ios] .hd > .hd-who, #phone[data-platform=ios] .hd > :is(.hd-side, .hd-actions) > .ib, #phone[data-platform=ios] .hd > :is(.hd-side, .hd-actions) > .ib > .icon { transform: none !important; transition: none !important; }
+}
+
+/* ---- search --------------------------------------------------------------- */
+#phone[data-platform=ios] > .page > .people-find { padding: 4px max(var(--glass-side), var(--gutter)) 8px; }
+#phone[data-platform=ios] > .page > .banner + .people-find { padding-top: 0; }
+#phone[data-platform=ios] .hd > .conversations-find { padding-right: 0; }
+#phone[data-platform=ios] :is(.people-find, .conversations-find) .field-box { min-height: 44px; gap: 8px; padding: 0 0 0 12px; border-radius: var(--glass-r); background: var(--glass-tint); -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter); box-shadow: var(--glass-rim), var(--glass-shadow); }
+#phone[data-platform=ios] :is(.people-find, .conversations-find) .field-box:is(:focus-within, .is-focus) { box-shadow: inset 0 0 0 2px var(--glass-ring), var(--glass-shadow); }
+#phone[data-platform=ios] :is(.people-find, .conversations-find) .field-box > .icon { color: var(--glass-quiet); }
+#phone[data-platform=ios] :is(.people-find, .conversations-find) .field.search input { height: max(44px, calc(32px * var(--ts))); color: var(--ink); }
+/* the words stop where the round end begins: with no cross beside them they would run into it */
+#phone[data-platform=ios] :is(.people-find, .conversations-find) .field.search input:has(+ .ib[hidden]) { margin-right: 14px; padding-right: 0; }
+#phone[data-platform=ios] :is(.people-find, .conversations-find) input::placeholder { color: var(--glass-quiet); }
+/* the cross: a round of 28 inside a target of 44 */
+#phone[data-platform=ios] :is(.people-find, .conversations-find) .field-box > .ib { width: 44px; height: 44px; color: var(--ink); }
+#phone[data-platform=ios] :is(.people-find, .conversations-find) .field-box > .ib::before { inset: 8px; background: var(--glass-fill); }
+#phone[data-platform=ios] :is(.people-find, .conversations-find) .field-box > .ib > .icon { width: 18px; height: 18px; }
+#phone[data-platform=ios] :is(.people-find, .conversations-find) .field-box > .ib:focus-visible { outline-offset: -4px; }
+#phone[data-platform=ios] :is(.people-find, .conversations-find) .field-box > .ib:active > .icon { transform: scale(1.14); }
+
+/* ---- the notices ---------------------------------------------------------- */
+/* The box keeps the room (11-float.js measures it): 4 under the header, 8 before what follows. The piece
+   of glass is drawn inside it. The banner of a call is the call's own (50-pictures.css). */
+#phone[data-platform=ios] > .page:not([data-screen="people/call"]) > .banner { --side: max(var(--glass-side), var(--gutter)); min-height: 52px; padding: 14px calc(var(--side) + 14px) 18px; background: none; }
+#phone[data-platform=ios] > .page:not([data-screen="people/call"]) > .banner::before { content: ''; position: absolute; z-index: -1; inset: 4px var(--side) 8px; border-radius: 20px; pointer-events: none; background: var(--glass-tint); -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter); box-shadow: var(--glass-rim), var(--glass-shadow); }
+#phone[data-platform=ios] > .page:not([data-screen="people/call"]) > .banner button { min-height: 44px; margin: -10px -8px -10px 0; padding: 0 10px; border-radius: 16px; }
+#phone[data-platform=ios] > .page:not([data-screen="people/call"]) > .banner button:active { background: var(--glass-fill); }
+/* Large text: less air at the sides, or «охирин: 12:58», held together by the words themselves, is broken
+   inside the time on a narrow phone. */
+#phone[data-platform=ios][data-large] > .page:not([data-screen="people/call"]) > .banner { --side: var(--gutter); gap: 6px; padding-inline: calc(var(--side) + 10px); }
+/* A small phone with its keyboard up (arrival/code): the notice keeps to its words. */
+@media (max-height: 460px) {
+  #phone[data-platform=ios] > .page[data-screen^="arrival/"] > .banner { min-height: 0; padding-top: 8px; padding-bottom: 8px; }
+  #phone[data-platform=ios] > .page[data-screen^="arrival/"] > .banner::before { inset-block: 2px; }
+}
+
+/* ---- a call that goes on -------------------------------------------------- */
+/* Solid, and the one thing under a header that is. The box keeps the room; it is cut to the capsule. */
+#phone[data-platform=ios] > .page > .people-callbar { --side: max(var(--glass-side), var(--gutter)); min-height: 56px; padding: 10px calc(var(--side) + 14px) 14px; background: var(--accent); clip-path: inset(4px var(--side) 8px round var(--glass-r)); }
+#phone[data-platform=ios] > .page > .people-callbar:first-child { padding-top: calc(10px + var(--inset-top)); clip-path: inset(calc(4px + var(--inset-top)) var(--side) 8px round var(--glass-r)); }
+#phone[data-platform=ios] > .page > .people-callbar:active { background: var(--accent-pressed); }
+#phone[data-platform=ios] > .page > .people-callbar + .people-find { padding-top: 0; }
+/* the ring is drawn inside the capsule: one round the box would be cut away with it */
+#phone[data-platform=ios] > .page > .people-callbar:focus-visible { outline: none; }
+#phone[data-platform=ios] > .page > .people-callbar:focus-visible::after { content: ''; position: absolute; inset: 7px calc(var(--side) + 3px) 11px; border: 2px solid var(--on-accent); border-radius: 19px; pointer-events: none; }
+#phone[data-platform=ios] > .page > .people-callbar:first-child:focus-visible::after { top: calc(7px + var(--inset-top)); }
