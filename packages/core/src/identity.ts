@@ -51,6 +51,11 @@ const PLUS_ADDRESSING_DOMAINS = new Set([
 /**
  * Domains that are the same mailbox under different names.
  *
+ * An entry belongs here only when the provider gives one person the same local
+ * part on every domain listed. The code goes to the address as typed and the
+ * account is looked up by the canonical one, so two domains that different
+ * people can register must never be merged.
+ *
  * Yandex and Mail.ru matter more here than they would elsewhere: across Central
  * Asia and among Tajik migrants in Russia they are far more common than Gmail,
  * and Yandex in particular serves one mailbox under half a dozen country
@@ -70,9 +75,6 @@ const DOMAIN_ALIASES: Record<string, string> = {
   "protonmail.ch": "proton.me",
   "me.com": "icloud.com",
   "mac.com": "icloud.com",
-  "hotmail.com": "outlook.com",
-  "live.com": "outlook.com",
-  "msn.com": "outlook.com",
 };
 
 /** Providers that ignore dots in the local part. Gmail is famously one. */
@@ -129,6 +131,15 @@ export interface CanonicalEmail {
   domain: string;
 }
 
+/** A throwaway domain includes its subdomains, so the domain and its parents count. */
+function isDisposable(domain: string, extra: Set<string> | undefined): boolean {
+  const labels = domain.split(".");
+  return labels.slice(0, -1).some((_, i) => {
+    const suffix = labels.slice(i).join(".");
+    return DISPOSABLE_DOMAINS.has(suffix) || extra?.has(suffix) === true;
+  });
+}
+
 export function canonicalizeEmail(raw: string, policy: EmailPolicy = {}): CanonicalEmail {
   const value = raw.trim();
 
@@ -147,7 +158,7 @@ export function canonicalizeEmail(raw: string, policy: EmailPolicy = {}): Canoni
     throw new DomainError("forbidden", "that email domain is not accepted right now");
   }
 
-  if (DISPOSABLE_DOMAINS.has(domain) || policy.extraDisposableDomains?.has(domain)) {
+  if (isDisposable(domain, policy.extraDisposableDomains)) {
     throw new DomainError("forbidden", "disposable email addresses are not accepted");
   }
 

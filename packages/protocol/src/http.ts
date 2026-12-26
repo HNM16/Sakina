@@ -189,7 +189,7 @@ export const UploadRequestBody = z.object({
   /** Original filename, used for the extension and shown for documents. */
   name: z.string().min(1).max(255),
   mime: z.string().min(1).max(160),
-  size: z.number().int().positive(),
+  size: z.number().int().positive().safe(),
   /** True when this is the poster frame for a video or a preview for a photo. */
   thumbnail: z.boolean().default(false),
 });
@@ -220,8 +220,8 @@ export const MediaLimits = z.object({
 export const ChatListResponse = z.object({ chats: z.array(ChatSummary) });
 
 export const HistoryQuery = z.object({
-  after_seq: z.coerce.number().int().nonnegative().optional(),
-  before_seq: z.coerce.number().int().positive().optional(),
+  after_seq: z.coerce.number().int().nonnegative().safe().optional(),
+  before_seq: z.coerce.number().int().positive().safe().optional(),
   limit: z.coerce.number().int().positive().max(200).default(50),
 });
 

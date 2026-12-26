@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, isNull, sql } from "drizzle-orm";
+import { and, count, desc, eq, gt, isNull, lt, sql } from "drizzle-orm";
 import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
 import type { Database } from "@sakina/db";
 import { otpCodes } from "@sakina/db";
@@ -10,6 +10,12 @@ export const OTP_TTL_SECONDS = 600;
 export const OTP_MAX_ATTEMPTS = 5;
 /** Cooldown between code requests for one identity. */
 export const OTP_RESEND_COOLDOWN_SECONDS = 60;
+/**
+ * Codes one identity may be sent. Each code allows OTP_MAX_ATTEMPTS guesses, so
+ * these are what bound the guesses against one account over time.
+ */
+export const OTP_MAX_CODES_PER_HOUR = 10;
+export const OTP_MAX_CODES_PER_DAY = 20;
 
 function hashCode(canonical: string, code: string, pepper: string): string {
   // Peppered HMAC, not a bare hash: a leaked otp_codes table must not be
@@ -97,31 +103,44 @@ export async function issueOtp(
   }
 
   const cooldown = options.resendCooldownSeconds ?? OTP_RESEND_COOLDOWN_SECONDS;
-  const cooldownStart = new Date(Date.now() - cooldown * 1000);
-  const recent = cooldown <= 0 ? [] : await db
-    .select({ id: otpCodes.id })
-    .from(otpCodes)
-    .where(
-      and(
-        eq(otpCodes.kind, kind),
-        eq(otpCodes.canonical, canonical),
-        gt(otpCodes.createdAt, cooldownStart),
-      ),
-    )
-    .limit(1);
-
-  if (recent[0]) {
-    throw new DomainError("rate_limited", "a code was already sent; wait before requesting another");
-  }
-
   const code = generateOtpCode();
   const expiresAt = new Date(Date.now() + OTP_TTL_SECONDS * 1000);
 
-  await db.insert(otpCodes).values({
-    kind,
-    canonical,
-    codeHash: hashCode(canonical, code, pepper),
-    expiresAt,
+  // The limits are read and the row written under one lock per identity, so
+  // requests arriving together are counted one after another.
+  await db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`otp:${kind}:${canonical}`}))`);
+
+    const sentSince = async (seconds: number): Promise<number> => {
+      const rows = await tx
+        .select({ n: count() })
+        .from(otpCodes)
+        .where(
+          and(
+            eq(otpCodes.kind, kind),
+            eq(otpCodes.canonical, canonical),
+            gt(otpCodes.createdAt, new Date(Date.now() - seconds * 1000)),
+          ),
+        );
+      return rows[0]?.n ?? 0;
+    };
+
+    if (cooldown > 0 && (await sentSince(cooldown)) > 0) {
+      throw new DomainError("rate_limited", "a code was already sent; wait before requesting another");
+    }
+    if (
+      (await sentSince(60 * 60)) >= OTP_MAX_CODES_PER_HOUR ||
+      (await sentSince(24 * 60 * 60)) >= OTP_MAX_CODES_PER_DAY
+    ) {
+      throw new DomainError("rate_limited", "too many codes requested; try again later");
+    }
+
+    await tx.insert(otpCodes).values({
+      kind,
+      canonical,
+      codeHash: hashCode(canonical, code, pepper),
+      expiresAt,
+    });
   });
 
   return { code, expiresAt, isTestIdentity: false };
@@ -145,29 +164,40 @@ export async function verifyOtp(
     return;
   }
 
+  // Only the newest code counts. Once it is used, older ones stay dead.
   const rows = await db
     .select()
     .from(otpCodes)
-    .where(
-      and(eq(otpCodes.kind, kind), eq(otpCodes.canonical, canonical), isNull(otpCodes.consumedAt)),
-    )
+    .where(and(eq(otpCodes.kind, kind), eq(otpCodes.canonical, canonical)))
     .orderBy(desc(otpCodes.createdAt))
     .limit(1);
 
   const row = rows[0];
-  if (!row) throw new DomainError("unauthorized", "no pending code for this address");
+  if (!row || row.consumedAt) {
+    throw new DomainError("unauthorized", "no pending code for this address");
+  }
   if (row.expiresAt.getTime() < Date.now()) throw new DomainError("unauthorized", "code expired");
-  if (row.attempts >= OTP_MAX_ATTEMPTS) {
+
+  // An attempt is taken before the code is compared, in one statement, so the
+  // ceiling holds however many guesses arrive at once.
+  const claimed = await db
+    .update(otpCodes)
+    .set({ attempts: sql`${otpCodes.attempts} + 1` })
+    .where(and(eq(otpCodes.id, row.id), lt(otpCodes.attempts, OTP_MAX_ATTEMPTS)))
+    .returning({ id: otpCodes.id });
+  if (!claimed[0]) {
     throw new DomainError("rate_limited", "too many attempts; request a new code");
   }
 
   if (!constantTimeEqual(row.codeHash, hashCode(canonical, code, pepper))) {
-    await db
-      .update(otpCodes)
-      .set({ attempts: sql`${otpCodes.attempts} + 1` })
-      .where(eq(otpCodes.id, row.id));
     throw new DomainError("unauthorized", "invalid code");
   }
 
-  await db.update(otpCodes).set({ consumedAt: new Date() }).where(eq(otpCodes.id, row.id));
+  // A code signs in once.
+  const consumed = await db
+    .update(otpCodes)
+    .set({ consumedAt: new Date() })
+    .where(and(eq(otpCodes.id, row.id), isNull(otpCodes.consumedAt)))
+    .returning({ id: otpCodes.id });
+  if (!consumed[0]) throw new DomainError("unauthorized", "no pending code for this address");
 }

@@ -12,6 +12,8 @@
  */
 import WebSocket from "ws";
 import { randomUUID } from "node:crypto";
+import { createRequire } from "node:module";
+import { Worker } from "node:worker_threads";
 
 const API = process.env.API_URL ?? "http://127.0.0.1:4000";
 const WS_URL = process.env.WS_URL ?? "ws://127.0.0.1:4001/ws";
@@ -57,8 +59,11 @@ async function register(email, deviceName) {
   return { user, tokens, deviceId };
 }
 
-/** A socket wrapper that lets a test await a specific frame type. */
-function connect(session) {
+/**
+ * A socket wrapper that lets a test await a specific frame type. `open` says
+ * hello and returns without waiting for the answer.
+ */
+function open(session) {
   const socket = new WebSocket(WS_URL);
   const inbox = [];
   const waiters = [];
@@ -68,6 +73,9 @@ function connect(session) {
     inbox,
     send: (frame) => socket.send(JSON.stringify(frame)),
     close: () => socket.close(),
+    /** Every frame of `type` that nobody has awaited yet. */
+    of: (type) => inbox.filter((f) => f.t === type),
+    closed: new Promise((resolve) => socket.on("close", resolve)),
     /** Resolves with the next frame of `type` matching `predicate`. */
     next(type, predicate = () => true, timeoutMs = 5000) {
       const existing = inbox.findIndex((f) => f.t === type && predicate(f));
@@ -104,10 +112,17 @@ function connect(session) {
         t: "hello",
         d: { v: 1, token: session.tokens.access_token, device_id: session.deviceId },
       });
-      client.next("ready").then((ready) => resolve({ ...client, ready }), reject);
+      resolve(client);
     });
   });
 }
+
+async function connect(session) {
+  const client = await open(session);
+  return { ...client, ready: await client.next("ready") };
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const suffix = Date.now().toString().slice(-7);
 const emailA = `alice${suffix}@example.com`;
@@ -248,6 +263,438 @@ check(
 aliceWs.close();
 bobBack.close();
 malloryWs.close();
+
+// ---------------------------------------------------------------------------
+// The rules of the socket. Each block uses accounts of its own, so that one
+// block's spent allowance is never another's.
+// ---------------------------------------------------------------------------
+
+/** A new account for one block of checks. */
+const person = (name) => register(`${name}.${suffix}@example.com`, name);
+
+/** An HTTP call signed by `session`, for calls that may have no body. */
+async function call(session, method, path, body) {
+  const res = await fetch(`${API}${path}`, {
+    method,
+    headers: {
+      authorization: `Bearer ${session.tokens.access_token}`,
+      ...(body ? { "content-type": "application/json" } : {}),
+    },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  });
+  const text = await res.text();
+  if (!res.ok) throw new Error(`${method} ${path} -> ${res.status} ${text}`);
+  return text ? JSON.parse(text) : null;
+}
+
+const directChat = (from, to) =>
+  call(from, "POST", "/v1/chats", { kind: "direct", peer_id: to.user.id });
+
+/** The frame, or null when none came in time: a check reports it rather than dying. */
+const awaited = (client, type, predicate, timeoutMs = 3000) =>
+  client.next(type, predicate, timeoutMs).catch(() => null);
+
+const closedWithin = (client, ms) =>
+  Promise.race([client.closed.then(() => true), sleep(ms).then(() => false)]);
+
+/** True when the socket still answers. */
+async function answers(client) {
+  client.send({ t: "ping", d: {} });
+  return !!(await awaited(client, "pong"));
+}
+
+/** Sends one message frame and returns its client_id. */
+function post(client, chatId, payload, clientId = randomUUID()) {
+  client.send({ t: "send", d: { client_id: clientId, chat_id: chatId, payload } });
+  return clientId;
+}
+
+const words = (text) => ({ type: "text", text });
+const acked = (client, id) => awaited(client, "sent", (f) => f.d.client_id === id);
+const refused = (client, id) => awaited(client, "error", (f) => f.d.ref === id);
+
+// --- a socket and its session ----------------------------------------------
+console.log("\nsessions");
+
+const leaver = await person("leaver");
+const leaverWs = await connect(leaver);
+await call(leaver, "POST", "/v1/auth/logout", { refresh_token: leaver.tokens.refresh_token });
+const leftInTime = await closedWithin(leaverWs, 2000);
+check(
+  "signing out closes the socket at once",
+  leftInTime && leaverWs.of("error").some((f) => f.d.code === "unauthorized"),
+);
+
+const stale = await open(leaver);
+const staleClosed = await closedWithin(stale, 2000);
+check(
+  "a session that ended cannot say hello",
+  staleClosed &&
+    stale.of("ready").length === 0 &&
+    stale.of("error").some((f) => f.d.code === "unauthorized"),
+);
+
+const deskPhone = await person("twophones");
+const lostPhone = await person("twophones");
+const deskWs = await connect(deskPhone);
+const lostWs = await connect(lostPhone);
+await call(deskPhone, "DELETE", `/v1/devices/${lostPhone.deviceId}`);
+const lostClosed = await closedWithin(lostWs, 2000);
+check(
+  "signing out another phone closes its socket",
+  lostClosed && (await answers(deskWs)),
+);
+for (const ws of [leaverWs, stale, deskWs, lostWs]) ws.close();
+
+const caller = await person("caller");
+const calls = [];
+// Enough of them that two windows in a row could not let them all in.
+for (let i = 0; i < 150; i++) {
+  const ws = await open(caller);
+  calls.push(await Promise.race([
+    ws.next("ready").then(() => "in", () => "none"),
+    ws.next("error").then((f) => f.d.code, () => "none"),
+  ]));
+  ws.close();
+}
+const letIn = calls.filter((c) => c === "in").length;
+check(
+  "handshakes are counted by account",
+  letIn >= 10 && letIn < 150 &&
+    calls.filter((c) => c === "rate_limited").length === 150 - letIn,
+  `${letIn} of 150 let in`,
+);
+
+// --- how much one socket is read --------------------------------------------
+console.log("\nvolume");
+
+// Padded, so that one read from the network cannot hold the whole flood.
+const paddedPing = JSON.stringify({ t: "ping", d: {} }) + " ".repeat(80);
+
+const burst = await connect(await person("burst"));
+for (let i = 0; i < 200; i++) burst.send({ t: "ping", d: {} });
+for (let i = 0; i < 50 && burst.of("pong").length < 200; i++) await sleep(100);
+check("a burst is answered in full", burst.of("pong").length === 200, `${burst.of("pong").length} of 200`);
+
+const talker = await person("talker");
+const hearer = await person("hearer");
+const quiet = await directChat(talker, hearer);
+const talkerWs = await connect(talker);
+const hearerWs = await connect(hearer);
+
+const heavy = await connect(await person("heavy"));
+const murmur = await connect(await person("murmur"));
+const floodStart = performance.now();
+for (let i = 0; i < 3000; i++) heavy.socket.send(paddedPing);
+for (let i = 0; i < 3000; i++) murmur.socket.pong(Buffer.alloc(100));
+murmur.send({ t: "ping", d: {} });
+
+// One more account sends without a pause, from a thread of its own so that
+// its work does not delay the clock below.
+const pest = await person("pest");
+const flooder = new Worker(
+  `const { workerData, parentPort } = require("node:worker_threads");
+   const WebSocket = require(workerData.ws);
+   const socket = new WebSocket(workerData.url);
+   socket.on("open", () => socket.send(workerData.hello));
+   socket.on("message", (raw) => {
+     if (JSON.parse(raw).t !== "ready") return;
+     parentPort.postMessage("ready");
+     setInterval(() => {
+       if (socket.bufferedAmount > 1e6) return;
+       for (let i = 0; i < 3000; i++) socket.send('{"t":"ping","d":{}}');
+     }, 5);
+   });`,
+  {
+    eval: true,
+    workerData: {
+      ws: createRequire(import.meta.url).resolve("ws"),
+      url: WS_URL,
+      hello: JSON.stringify({
+        t: "hello",
+        d: { v: 1, token: pest.tokens.access_token, device_id: pest.deviceId },
+      }),
+    },
+  },
+);
+await new Promise((resolve) => flooder.once("message", resolve));
+await sleep(500);
+const waits = [];
+for (let i = 0; i < 8; i++) {
+  const t0 = performance.now();
+  const id = post(talkerWs, quiet.id, words(`ҳанӯз ${i}`));
+  const arrived = await awaited(hearerWs, "message", (f) => f.d.client_id === id, 5000);
+  waits.push(arrived ? performance.now() - t0 : Infinity);
+  await sleep(150);
+}
+await flooder.terminate();
+const worst = Math.max(...waits);
+check("others are not kept waiting meanwhile", worst < 500, `worst ${Math.round(worst)} ms`);
+
+await sleep(Math.max(0, 2000 - (performance.now() - floodStart)));
+const early = heavy.of("pong").length;
+const controlEarly = murmur.of("pong").length;
+while (
+  (heavy.of("pong").length < 3000 || murmur.of("pong").length < 1) &&
+  performance.now() - floodStart < 25_000
+) {
+  await sleep(100);
+}
+const all = heavy.of("pong").length;
+check(
+  "a flood waits its turn",
+  early < 3000 && all === 3000 && heavy.socket.readyState === heavy.socket.OPEN,
+  `${early} within 2 s, ${all} within 25 s`,
+);
+check(
+  "control frames are counted like any other",
+  controlEarly === 0 && murmur.of("pong").length === 1,
+  `${controlEarly} answered within 2 s, ${murmur.of("pong").length} within 25 s`,
+);
+for (const ws of [burst, heavy, murmur, talkerWs, hearerWs]) ws.close();
+
+// --- the same news ----------------------------------------------------------
+console.log("\nrepeats");
+
+const author = await person("author");
+const viewer = await person("viewer");
+const story = await directChat(author, viewer);
+const authorWs = await connect(author);
+const viewerWs = await connect(viewer);
+await acked(authorWs, post(authorWs, story.id, words("як")));
+
+const readUpTo = (seq) => viewerWs.send({ t: "read", d: { chat_id: story.id, up_to_seq: seq } });
+for (let i = 0; i < 10; i++) readUpTo(1);
+await sleep(700);
+check(
+  "the same read is passed on once",
+  authorWs.of("read").length === 1,
+  `${authorWs.of("read").length} notices for 10 reads`,
+);
+authorWs.inbox.length = 0;
+
+await acked(authorWs, post(authorWs, story.id, words("ду")));
+readUpTo(2);
+const newer = await awaited(authorWs, "read", (f) => f.d.up_to_seq === 2);
+check("a newer read is passed on", !!newer);
+
+const type = () => viewerWs.send({ t: "typing", d: { chat_id: story.id } });
+for (let i = 0; i < 5; i++) type();
+await sleep(700);
+const atOnce = authorWs.of("typing").length;
+await sleep(1600);
+type();
+await sleep(500);
+check(
+  "typing is passed on once in two seconds",
+  atOnce === 1 && authorWs.of("typing").length === 2,
+  `${atOnce} for 5 at once, ${authorWs.of("typing").length} after a pause`,
+);
+authorWs.close();
+viewerWs.close();
+
+// --- what a client may write ------------------------------------------------
+console.log("\nwhat a client may write");
+
+const writer = await person("writer");
+const reader = await person("reader");
+const third = await person("third");
+const page = await directChat(writer, reader);
+const elsewhere = await directChat(writer, third);
+const writerWs = await connect(writer);
+const readerWs = await connect(reader);
+
+const attachment = (chatId, extra = {}) => ({
+  type: "media",
+  kind: "image",
+  key: `chat/${chatId}/image/${randomUUID()}.png`,
+  mime: "image/png",
+  size: 10,
+  ...extra,
+});
+const voice = (chatId) => ({
+  type: "voice",
+  key: `chat/${chatId}/file/${randomUUID()}.ogg`,
+  duration_ms: 900,
+});
+
+const forged = [
+  { type: "system", event: "member_added", meta: {} },
+  { type: "payment", transaction_id: randomUUID(), amount_minor: 100, currency: "TJS", status: "completed" },
+  { type: "service_card", service_id: "bill", title: "Барқ" },
+];
+const forgedAnswers = [];
+for (const payload of forged) forgedAnswers.push(await refused(writerWs, post(writerWs, page.id, payload)));
+const ownPicture = await acked(writerWs, post(writerWs, page.id, attachment(page.id)));
+const ownVoice = await acked(writerWs, post(writerWs, page.id, voice(page.id)));
+check(
+  "clients write only text, attachments and voice",
+  forgedAnswers.every((f) => f?.d.code === "forbidden") && !!ownPicture && !!ownVoice,
+);
+
+const borrowed = await refused(writerWs, post(writerWs, page.id, attachment(elsewhere.id)));
+const borrowedVoice = await refused(writerWs, post(writerWs, page.id, voice(elsewhere.id)));
+const borrowedPreview = await refused(
+  writerWs,
+  post(writerWs, page.id, attachment(page.id, { thumb_key: attachment(elsewhere.id).key })),
+);
+check(
+  "an attachment belongs to the chat it is sent in",
+  !!borrowed && !!borrowedVoice && !!borrowedPreview,
+);
+
+const disguised = await refused(
+  writerWs,
+  post(writerWs, page.id, attachment(page.id, { mime: "video/mp4" })),
+);
+check("an attachment is the kind it says", disguised?.d.code === "bad_frame");
+
+const longMime = (length) => "image/png;".padEnd(length, "x");
+const fits = await acked(
+  writerWs,
+  post(writerWs, page.id, attachment(page.id, { mime: longMime(160) })),
+);
+const oversized = [
+  () => post(writerWs, page.id, attachment(page.id, { mime: longMime(161) })),
+  () => post(writerWs, page.id, { ...words("x"), reply_to_seq: 1e300 }),
+  () => writerWs.send({ t: "read", d: { chat_id: page.id, up_to_seq: 1e300 } }),
+  () => writerWs.send({ t: "sync", d: { cursors: [{ chat_id: page.id, last_seq: 1e300 }] } }),
+];
+let turnedAway = 0;
+for (const attempt of oversized) {
+  attempt();
+  if (await awaited(writerWs, "error", (f) => f.d.code === "bad_frame", 1500)) turnedAway += 1;
+}
+check("every field has a size", !!fits && turnedAway === oversized.length, `${turnedAway} of ${oversized.length} turned away`);
+
+const smudged = post(writerWs, page.id, words("Са\u0000лом\ud800!"));
+const kept = await awaited(readerWs, "message", (f) => f.d.client_id === smudged);
+check("a pasted control mark does not lose the message", kept?.d.payload.text === "Салом!");
+
+const mine = post(writerWs, page.id, words("махфӣ"));
+const first = await acked(writerWs, mine);
+post(writerWs, page.id, words("махфӣ"), mine);
+const second = await acked(writerWs, mine);
+post(readerWs, page.id, words("?"), mine);
+const other = await refused(readerWs, mine);
+check(
+  "a retry is answered only to its sender",
+  !!first && second?.d.id === first.d.id && other?.d.code === "forbidden" &&
+    !readerWs.of("sent").some((f) => f.d.client_id === mine),
+);
+
+readerWs.send({
+  t: "sync",
+  d: { cursors: [page.id, page.id, page.id.toUpperCase()].map((id) => ({ chat_id: id, last_seq: 0 })) },
+});
+await sleep(800);
+check(
+  "one page per chat, however often it is named",
+  readerWs.of("sync").length === 1,
+  `${readerWs.of("sync").length} page(s)`,
+);
+writerWs.close();
+readerWs.close();
+
+// --- the send allowance -----------------------------------------------------
+console.log("\nallowance");
+
+const spender = await person("spender");
+const spenderToo = await person("spender");
+const sink = await directChat(spender, await person("sink"));
+const phones = [await connect(spender), await connect(spenderToo)];
+for (const phone of phones) {
+  for (let i = 0; i < 20; i++) post(phone, sink.id, words(`${i}`));
+}
+const tally = () => ({
+  sent: phones.reduce((n, p) => n + p.of("sent").length, 0),
+  held: phones.reduce((n, p) => n + p.of("error").filter((f) => f.d.code === "rate_limited").length, 0),
+});
+for (let i = 0; i < 50 && tally().sent + tally().held < 40; i++) await sleep(100);
+check(
+  "the send allowance is the account's, not the socket's",
+  tally().sent === 30 && tally().held === 10,
+  `${tally().sent} sent, ${tally().held} held back`,
+);
+for (const phone of phones) phone.close();
+
+// --- who hears of whom ------------------------------------------------------
+console.log("\nwho hears of whom");
+
+const host = await person("host");
+const stayer = await person("stayer");
+const goer = await person("goer");
+const circle = await call(host, "POST", "/v1/chats", {
+  kind: "group",
+  title: "Ҳамсояҳо",
+  member_ids: [stayer.user.id, goer.user.id],
+});
+const hostWs = await connect(host);
+const stayerWs = await connect(stayer);
+const goerWs = await connect(goer);
+const before = post(hostWs, circle.id, words("пеш"));
+const heardBefore = await awaited(goerWs, "message", (f) => f.d.client_id === before);
+await call(host, "DELETE", `/v1/chats/${circle.id}/members/${goer.user.id}`);
+const toldSo = await awaited(goerWs, "chat_removed", (f) => f.d.chat_id === circle.id);
+const after = post(hostWs, circle.id, words("баъд"));
+const heardByStayer = await awaited(stayerWs, "message", (f) => f.d.client_id === after);
+await sleep(500);
+check(
+  "someone removed receives nothing more",
+  !!heardBefore && !!toldSo && !!heardByStayer &&
+    !goerWs.of("message").some((f) => f.d.client_id === after),
+);
+for (const ws of [hostWs, stayerWs, goerWs]) ws.close();
+
+const editor = await person("editor");
+const fanOne = await person("fanone");
+const fanTwo = await person("fantwo");
+const channel = await call(editor, "POST", "/v1/chats", {
+  kind: "channel",
+  title: "Хабарҳо",
+  member_ids: [fanOne.user.id, fanTwo.user.id],
+});
+const editorWs = await connect(editor);
+const fanOneWs = await connect(fanOne);
+const fanTwoWs = await connect(fanTwo);
+const news = post(editorWs, channel.id, words("хабар"));
+const issue = await awaited(fanOneWs, "message", (f) => f.d.client_id === news);
+fanOneWs.send({ t: "read", d: { chat_id: channel.id, up_to_seq: issue?.d.seq ?? 0 } });
+fanOneWs.send({ t: "typing", d: { chat_id: channel.id } });
+const editorSaw = await awaited(editorWs, "read", (f) => f.d.user_id === fanOne.user.id);
+await sleep(500);
+const listed = fanTwoWs.ready.d.chats.find((c) => c.id === channel.id);
+const namesFanOne = fanTwoWs.inbox.filter(
+  (f) => (f.t === "read" || f.t === "typing") && f.d.user_id === fanOne.user.id,
+);
+check(
+  "a subscriber is not told about other subscribers",
+  !!editorSaw && !!listed && !listed.members.some((m) => m.id === fanOne.user.id) && namesFanOne.length === 0,
+  `${namesFanOne.length} notice(s) reached the other subscriber`,
+);
+for (const ws of [editorWs, fanOneWs, fanTwoWs]) ws.close();
+
+// --- the door ---------------------------------------------------------------
+// Last: it fills the doorway for this address.
+console.log("\nstrangers");
+
+await sleep(500);
+const strangers = Array.from({ length: 110 }, () => {
+  const socket = new WebSocket(WS_URL);
+  socket.on("error", () => {});
+  return socket;
+});
+await sleep(1500);
+const waiting = strangers.filter((s) => s.readyState === WebSocket.OPEN).length;
+for (const socket of strangers) socket.close();
+await sleep(500);
+const afterwards = await connect(await person("latecomer")).catch(() => null);
+check(
+  "strangers at the door are limited",
+  waiting <= 100 && waiting >= 90 && !!afterwards,
+  `${waiting} of 110 left waiting`,
+);
+afterwards?.close();
 
 console.log(failures === 0 ? "\nAll checks passed.\n" : `\n${failures} check(s) FAILED.\n`);
 process.exit(failures === 0 ? 0 : 1);

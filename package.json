@@ -38,7 +38,7 @@
   "devDependencies": {
     "tsx": "^4.19.2",
     "typescript": "^5.7.3",
-    "ws": "^8.21.2"
+    "ws": "^8.23.4"
   },
   "packageManager": "pnpm@10.33.0",
   "engines": {

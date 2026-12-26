@@ -25,7 +25,7 @@ export const PROTOCOL_VERSION = 1;
 export const HelloFrame = z.object({
   t: z.literal("hello"),
   d: z.object({
-    v: z.number().int().default(PROTOCOL_VERSION),
+    v: z.number().int().safe().default(PROTOCOL_VERSION),
     token: z.string().min(1), // short-lived access JWT
     device_id: Uuid,
   }),
@@ -43,7 +43,7 @@ export const SendFrame = z.object({
 /** Read receipts are a cursor, not per-message flags: O(1) per member instead of O(messages). */
 export const ReadFrame = z.object({
   t: z.literal("read"),
-  d: z.object({ chat_id: Uuid, up_to_seq: z.number().int().nonnegative() }),
+  d: z.object({ chat_id: Uuid, up_to_seq: z.number().int().nonnegative().safe() }),
 });
 
 export const TypingFrame = z.object({
@@ -56,7 +56,7 @@ export const SyncFrame = z.object({
   t: z.literal("sync"),
   d: z.object({
     cursors: z
-      .array(z.object({ chat_id: Uuid, last_seq: z.number().int().nonnegative() }))
+      .array(z.object({ chat_id: Uuid, last_seq: z.number().int().nonnegative().safe() }))
       .max(500),
   }),
 });

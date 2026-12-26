@@ -39,6 +39,16 @@ Every frame is `{ "t": <tag>, "d": <payload> }`.
 | `error` | `{ code, message, ref? }` | `ref` echoes the failing `client_id`. |
 | `pong` | `{}` | |
 
+A client sends `text`, `media` and `voice` payloads. The other types are written
+by the server only. An attachment's `key` (and `thumb_key`) must have been
+issued for the chat the message is sent to, and a media `kind` must be the one
+its `mime` type says.
+
+Every field has a size: `text` 4096 characters, `caption` 1024, `name` 255,
+`mime`, `key` and `thumb_key` 160, `waveform` 128 buckets, and a whole number is
+at most 2^53 - 1. NUL and lone surrogates are removed from `text` and `caption`
+before storing; `text` must not be empty after that.
+
 Error codes: `bad_frame`, `unauthorized`, `forbidden`, `not_found`,
 `rate_limited`, `payload_too_large`, `internal`.
 
@@ -114,6 +124,7 @@ Small on purpose — HTTP handles only what a socket is bad at.
 | `POST` | `/v1/auth/otp/verify` | Verify, register device, issue tokens. |
 | `POST` | `/v1/auth/refresh` | Rotate. The presented token is revoked. |
 | `POST` | `/v1/auth/logout` | Revoke every session on the device. |
+| `DELETE` | `/v1/devices/:id` | Sign another of your devices out (ids from `/v1/me`). |
 | `GET` | `/v1/me` | Profile and device list. |
 | `GET` | `/v1/chats` | Chat summaries. |
 | `POST` | `/v1/chats` | Create direct or group. Direct is unique per pair. |
@@ -121,6 +132,11 @@ Small on purpose — HTTP handles only what a socket is bad at.
 | `POST` | `/v1/chats/:id/read` | Read cursor, for clients without a socket. |
 
 Errors are `{ "error": { "code", "message" } }`.
+
+An account may make 1200 requests a minute; past that the answer is 429.
+
+A group holds at most 1000 people, and adding past that is answered 409. A
+channel has no limit.
 
 Access tokens are 15-minute JWTs bound to a `device_id`. Refresh tokens are
 opaque, stored only as SHA-256 hashes, and rotate on every use — a stolen token

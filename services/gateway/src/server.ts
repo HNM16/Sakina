@@ -3,6 +3,7 @@ import { WebSocketServer, type WebSocket } from "ws";
 import { createDb } from "@sakina/db";
 import {
   chatsRepo,
+  clientPayload,
   createTokenSigner,
   DomainError,
   enqueuePush,
@@ -10,6 +11,7 @@ import {
   markOnline,
   messagesRepo,
   PRESENCE_TTL_SECONDS,
+  sessionsRepo,
   usersRepo,
 } from "@sakina/core";
 import {
@@ -20,6 +22,7 @@ import {
   type ServerFrame,
 } from "@sakina/protocol";
 import { createBus } from "./bus.js";
+import { createDoor } from "./admission.js";
 import { ConnectionRegistry, sendFrame, type Connection } from "./registry.js";
 import type { Env } from "./env.js";
 
@@ -28,15 +31,62 @@ const HELLO_TIMEOUT_MS = 10_000;
 const HEARTBEAT_INTERVAL_MS = 30_000;
 /** Per chat, per sync frame. Beyond this the client is told to backfill over HTTP. */
 const SYNC_PAGE_SIZE = 200;
+/** Per account, per send window: read cursors and typing notices together. */
+const SIGNAL_RATE_LIMIT = 300;
+/** Per account, per send window. A client sends one `sync` per connect. */
+const SYNC_RATE_LIMIT = 10;
+/** Per account, per send window. A phone says `hello` once per connection. */
+const HELLO_RATE_LIMIT = 60;
+/** A sync pauses while this much is still waiting to leave the socket. */
+const SYNC_BUFFER_LIMIT = 4 * 1024 * 1024;
+const SYNC_DRAIN_TIMEOUT_MS = 30_000;
+/** Frames a socket may send before `hello` succeeds. A client sends one. */
+const FRAMES_BEFORE_HELLO = 5;
+/** Devices one account may have connected at once. The oldest gives way. */
+const SOCKETS_PER_ACCOUNT = 20;
+/** Frames being worked on per socket before it stops being read from. */
+const FRAMES_IN_FLIGHT = 32;
+/**
+ * Frames of any sort a socket is read for in one send window before it rests
+ * until the window ends. Never under four times the send allowance.
+ */
+const MIN_FRAMES_PER_WINDOW = 1000;
+/** The largest honest frame, a `sync` of 500 cursors, is about 36 KB. */
+const MAX_FRAME_BYTES = 64 * 1024;
+/** Sockets looked up in one query when sessions are checked again. */
+const SESSION_CHECK_BATCH = 5000;
+/** Pieces one message may arrive in. */
+const MAX_FRAGMENTS = 128;
+/** Typing by one account in one chat is passed on once in this long. */
+const TYPING_REPEAT_MS = 2_000;
 
 export async function startGateway(env: Env) {
   const { db, sql } = createDb(env.DATABASE_URL);
   const signer = createTokenSigner(env.JWT_SECRET);
   const registry = new ConnectionRegistry();
+  const budget = createBudget(env.SEND_RATE_WINDOW_MS);
+  const framesPerWindow = Math.max(MIN_FRAMES_PER_WINDOW, 4 * env.SEND_RATE_LIMIT);
+  /** Counts session notices, so a `hello` can tell that one arrived meanwhile. */
+  let sessionNotices = 0;
 
-  const bus = createBus(env.REDIS_URL, (envelope) => {
-    registry.deliver(envelope.user_ids, envelope.frame, envelope.exclude_device_id);
-  });
+  const bus = createBus(
+    env.REDIS_URL,
+    (envelope) => {
+      // Membership changes are announced on this channel, so the cached member
+      // list is dropped with them: someone removed stops receiving at once.
+      const { frame } = envelope;
+      if (frame.t === "chat_removed") chatsRepo.invalidateMemberCache(frame.d.chat_id);
+      else if (frame.t === "chat") chatsRepo.invalidateMemberCache(frame.d.id);
+      registry.deliver(envelope.user_ids, envelope.frame, envelope.exclude_device_id);
+    },
+    (userIds) => {
+      sessionNotices += 1;
+      const open = [...new Set(userIds)].flatMap((id) => registry.get(id));
+      void closeEndedSessions(open).catch((err) =>
+        console.error("gateway session check failed:", err),
+      );
+    },
+  );
 
   const httpServer: Server = createServer((req, res) => {
     if (req.url === "/health") {
@@ -47,10 +97,58 @@ export async function startGateway(env: Env) {
     res.writeHead(404).end();
   });
 
-  const wss = new WebSocketServer({ server: httpServer, path: "/ws", maxPayload: 256 * 1024 });
+  const wss = new WebSocketServer({
+    server: httpServer,
+    path: "/ws",
+    maxPayload: MAX_FRAME_BYTES,
+    // The type definitions do not list this one yet.
+    ...({ maxFragments: MAX_FRAGMENTS } as object),
+  });
 
-  wss.on("connection", (socket: WebSocket) => {
+  const enter = createDoor(env.TRUST_PROXY, env.MAX_PENDING_PER_CLIENT);
+
+  wss.on("connection", (socket: WebSocket, request) => {
+    const leaveDoor = enter(request);
+    if (!leaveDoor) {
+      socket.on("error", () => {});
+      socket.terminate();
+      return;
+    }
+
     let conn: Connection | null = null;
+    let framesBeforeHello = 0;
+    let inFlight = 0;
+    // A socket belongs to one account: one `hello` is handled at a time.
+    let greeting = false;
+    let framesRead = 0;
+    let windowStartedAt = Date.now();
+    let resting: NodeJS.Timeout | null = null;
+
+    // Reading stops for two reasons, too much in hand and too much this window,
+    // and starts again only here, when neither holds. Nothing is dropped: what
+    // is not read waits in the sender's TCP window.
+    const readOn = () => {
+      if (socket.isPaused && !resting && inFlight < FRAMES_IN_FLIGHT) socket.resume();
+    };
+
+    const countFrame = () => {
+      const now = Date.now();
+      if (!resting && now - windowStartedAt >= env.SEND_RATE_WINDOW_MS) {
+        windowStartedAt = now;
+        framesRead = 0;
+      }
+      if (++framesRead < framesPerWindow || resting) return;
+      socket.pause();
+      resting = setTimeout(
+        () => {
+          resting = null;
+          framesRead = 0;
+          windowStartedAt = Date.now();
+          readOn();
+        },
+        windowStartedAt + env.SEND_RATE_WINDOW_MS - now,
+      );
+    };
 
     const helloTimer = setTimeout(() => {
       if (!conn) {
@@ -59,20 +157,44 @@ export async function startGateway(env: Env) {
       }
     }, HELLO_TIMEOUT_MS);
 
+    // Control frames cost a read like any other, so they are counted too.
+    socket.on("ping", countFrame);
     socket.on("pong", () => {
+      countFrame();
       if (conn) conn.alive = true;
     });
 
     socket.on("message", (raw) => {
+      countFrame();
+      if (conn) {
+        // A frame read is a sign of life too: a pong waits behind it in line.
+        conn.alive = true;
+        if (conn.ended) return;
+      }
+      if (!conn && ++framesBeforeHello > FRAMES_BEFORE_HELLO) return socket.terminate();
+      if (++inFlight >= FRAMES_IN_FLIGHT) socket.pause();
       void (async () => {
         const frame = decodeClientFrame(raw.toString());
         if (!frame) return fail(socket, "bad_frame", "unparseable frame");
 
         try {
           if (!conn) {
-            if (frame.t !== "hello") return fail(socket, "unauthorized", "expected hello");
-            conn = await handleHello(frame, socket);
-            if (conn) clearTimeout(helloTimer);
+            if (frame.t !== "hello" || greeting) {
+              return fail(socket, "unauthorized", "expected hello");
+            }
+            greeting = true;
+            try {
+              conn = await handleHello(frame, socket);
+            } finally {
+              greeting = false;
+            }
+            if (conn) {
+              clearTimeout(helloTimer);
+              leaveDoor();
+              // It may have closed while `hello` was being answered, when there
+              // was nothing yet for the close handler to remove.
+              if (socket.readyState !== socket.OPEN) teardown();
+            }
             return;
           }
 
@@ -84,21 +206,31 @@ export async function startGateway(env: Env) {
           console.error("gateway frame error:", err);
           fail(socket, "internal", "internal error", refOf(frame));
         }
-      })();
+      })().finally(() => {
+        inFlight -= 1;
+        readOn();
+      });
     });
 
     const teardown = () => {
       clearTimeout(helloTimer);
-      if (!conn) return;
-      registry.remove(conn);
-      // Cleared eagerly so a push is not suppressed for a device that just
-      // left. If the process dies instead, the TTL handles it.
-      void markOffline(bus.redis, conn.deviceId).catch(() => {});
+      if (resting) clearTimeout(resting);
+      leaveDoor();
+      if (conn) leave(conn);
     };
 
     socket.on("close", teardown);
     socket.on("error", teardown);
   });
+
+  /**
+   * Takes a socket out of delivery. The phone goes offline with its newest
+   * socket only: cleared eagerly so a push is not suppressed for a device that
+   * just left. If the process dies instead, the TTL handles it.
+   */
+  function leave(conn: Connection): void {
+    if (registry.remove(conn)) void markOffline(bus.redis, conn.deviceId).catch(() => {});
+  }
 
   async function handleHello(
     frame: Extract<ClientFrame, { t: "hello" }>,
@@ -125,6 +257,21 @@ export async function startGateway(env: Env) {
       return null;
     }
 
+    if (!budget.take(`hello:${claims.sub}`, HELLO_RATE_LIMIT)) {
+      fail(socket, "rate_limited", "too many connections; slow down");
+      socket.close();
+      return null;
+    }
+
+    const noticesBefore = sessionNotices;
+
+    // Signed out, removed or banned since the token was issued.
+    if (!(await sessionsRepo.isSessionLive(db, claims.sub, claims.did))) {
+      fail(socket, "unauthorized", "invalid token");
+      socket.close();
+      return null;
+    }
+
     const user = await usersRepo.findById(db, claims.sub);
     if (!user) {
       fail(socket, "unauthorized", "unknown user");
@@ -137,18 +284,27 @@ export async function startGateway(env: Env) {
       userId: claims.sub,
       deviceId: claims.did,
       alive: true,
-      sendCount: 0,
-      windowStartedAt: Date.now(),
     };
 
+    if (socket.readyState !== socket.OPEN) return null;
     const replaced = registry.add(connection);
     if (replaced && replaced.socket !== socket) replaced.socket.close();
-
-    await usersRepo.touchDevice(db, claims.did);
+    const mine = registry.get(claims.sub);
+    for (const extra of mine.slice(0, Math.max(0, mine.length - SOCKETS_PER_ACCOUNT))) {
+      leave(extra);
+      extra.socket.close();
+    }
 
     // Visible to every gateway node, so the push worker can tell whether this
-    // device needs a notification or already has the message on screen.
+    // device needs a notification or already has the message on screen. Sent in
+    // the same turn as the registration, so it cannot overtake a later goodbye.
     await markOnline(bus.redis, claims.did, PRESENCE_TTL_SECONDS);
+
+    // A notice that arrived while the session was being looked up found no
+    // socket to check.
+    if (sessionNotices !== noticesBefore) await closeEndedSessions([connection]);
+
+    await usersRepo.touchDevice(db, claims.did);
 
     const chats = await chatsRepo.listChatsForUser(db, claims.sub);
 
@@ -185,7 +341,7 @@ export async function startGateway(env: Env) {
     conn: Connection,
     frame: Extract<ClientFrame, { t: "send" }>,
   ): Promise<void> {
-    if (!withinRateLimit(conn, env)) {
+    if (!budget.take(`send:${conn.userId}`, env.SEND_RATE_LIMIT)) {
       throw new DomainError("rate_limited", "too many messages; slow down");
     }
 
@@ -193,7 +349,7 @@ export async function startGateway(env: Env) {
       chatId: frame.d.chat_id,
       senderId: conn.userId,
       clientId: frame.d.client_id,
-      payload: frame.d.payload,
+      payload: clientPayload(frame.d.chat_id, frame.d.payload),
     });
 
     // The ack goes back even on a dedup: the client is retrying precisely
@@ -239,18 +395,33 @@ export async function startGateway(env: Env) {
     conn: Connection,
     frame: Extract<ClientFrame, { t: "read" }>,
   ): Promise<void> {
+    takeSignal(conn);
     if (!(await chatsRepo.isMember(db, frame.d.chat_id, conn.userId))) {
       throw new DomainError("forbidden", "not a member of this chat");
     }
 
-    await chatsRepo.setReadCursor(db, frame.d.chat_id, conn.userId, frame.d.up_to_seq);
+    const upToSeq = await chatsRepo.setReadCursor(
+      db,
+      frame.d.chat_id,
+      conn.userId,
+      frame.d.up_to_seq,
+    );
 
-    const memberIds = await chatsRepo.getMemberIdsCached(db, frame.d.chat_id);
+    // The same news is passed on once; a cursor that moved is new.
+    const news = `read:${conn.userId}:${frame.d.chat_id.toLowerCase()}:${upToSeq}`;
+    if (!budget.take(news, 1)) return;
+
+    // In a channel a read cursor goes to the people who run it and to the
+    // reader's other devices, never to other subscribers.
+    const recipients =
+      (await chatsRepo.getChatKind(db, frame.d.chat_id)) === "channel"
+        ? [...new Set([...(await chatsRepo.getAdminIds(db, frame.d.chat_id)), conn.userId])]
+        : await chatsRepo.getMemberIdsCached(db, frame.d.chat_id);
     await bus.publish({
-      user_ids: memberIds,
+      user_ids: recipients,
       frame: {
         t: "read",
-        d: { chat_id: frame.d.chat_id, user_id: conn.userId, up_to_seq: frame.d.up_to_seq },
+        d: { chat_id: frame.d.chat_id, user_id: conn.userId, up_to_seq: upToSeq },
       },
       exclude_device_id: conn.deviceId,
     });
@@ -260,10 +431,20 @@ export async function startGateway(env: Env) {
     conn: Connection,
     frame: Extract<ClientFrame, { t: "typing" }>,
   ): Promise<void> {
+    takeSignal(conn);
     const memberIds = await chatsRepo.getMemberIdsCached(db, frame.d.chat_id);
     if (!memberIds.includes(conn.userId)) {
       throw new DomainError("forbidden", "not a member of this chat");
     }
+
+    // Only someone who may post can be seen typing.
+    if ((await chatsRepo.getChatKind(db, frame.d.chat_id)) === "channel") {
+      const membership = await chatsRepo.getMembership(db, frame.d.chat_id, conn.userId);
+      if (!membership || !chatsRepo.canPost(membership.kind, membership.role)) return;
+    }
+
+    const news = `typing:${conn.userId}:${frame.d.chat_id.toLowerCase()}`;
+    if (!budget.take(news, 1, TYPING_REPEAT_MS)) return;
 
     // Typing is ephemeral and never stored — it does not consume a seq.
     await bus.publish({
@@ -282,7 +463,15 @@ export async function startGateway(env: Env) {
     conn: Connection,
     frame: Extract<ClientFrame, { t: "sync" }>,
   ): Promise<void> {
-    for (const cursor of frame.d.cursors) {
+    if (!budget.take(`sync:${conn.userId}`, SYNC_RATE_LIMIT)) {
+      throw new DomainError("rate_limited", "too many sync requests; slow down");
+    }
+
+    // One page per chat, however many times a frame names it.
+    const cursors = new Map(frame.d.cursors.map((c) => [c.chat_id.toLowerCase(), c]));
+
+    for (const cursor of cursors.values()) {
+      if (!(await drained(conn.socket))) return;
       if (!(await chatsRepo.isMember(db, cursor.chat_id, conn.userId))) continue;
 
       const { messages, hasMore } = await messagesRepo.getHistory(db, {
@@ -298,11 +487,16 @@ export async function startGateway(env: Env) {
     }
   }
 
+  function takeSignal(conn: Connection): void {
+    if (!budget.take(`signal:${conn.userId}`, SIGNAL_RATE_LIMIT)) {
+      throw new DomainError("rate_limited", "too many requests; slow down");
+    }
+  }
+
   const heartbeat = setInterval(() => {
     for (const conn of registry.all()) {
       if (!conn.alive) {
-        registry.remove(conn);
-        void markOffline(bus.redis, conn.deviceId).catch(() => {});
+        leave(conn);
         conn.socket.terminate();
         continue;
       }
@@ -312,7 +506,29 @@ export async function startGateway(env: Env) {
       // what keeps a live connection from expiring out of the set.
       void markOnline(bus.redis, conn.deviceId, PRESENCE_TTL_SECONDS).catch(() => {});
     }
+    void closeEndedSessions(registry.all()).catch((err) =>
+      console.error("gateway session sweep failed:", err),
+    );
   }, HEARTBEAT_INTERVAL_MS);
+
+  /**
+   * A socket lives only as long as the session behind it. Checked when a change
+   * is announced and on every heartbeat, so signing out, removing a device and
+   * a ban reach open sockets. The database decides, not the announcement.
+   */
+  async function closeEndedSessions(open: Connection[]): Promise<void> {
+    for (let from = 0; from < open.length; from += SESSION_CHECK_BATCH) {
+      const batch = open.slice(from, from + SESSION_CHECK_BATCH);
+      const live = new Set(await sessionsRepo.liveHolders(db, batch));
+      for (const conn of batch) {
+        if (live.has(conn)) continue;
+        conn.ended = true;
+        leave(conn);
+        fail(conn.socket, "unauthorized", "session ended");
+        conn.socket.close();
+      }
+    }
+  }
 
   await new Promise<void>((resolve) => {
     httpServer.listen(env.GATEWAY_PORT, env.GATEWAY_HOST, resolve);
@@ -333,14 +549,43 @@ export async function startGateway(env: Env) {
   };
 }
 
-function withinRateLimit(conn: Connection, env: Env): boolean {
-  const now = Date.now();
-  if (now - conn.windowStartedAt > env.SEND_RATE_WINDOW_MS) {
-    conn.windowStartedAt = now;
-    conn.sendCount = 0;
+/**
+ * Fixed-window counters, kept per account rather than per socket so that the
+ * allowance is the same however many sockets ask.
+ */
+function createBudget(windowMs: number) {
+  const windows = new Map<string, { endsAt: number; used: number }>();
+  let sweptAt = Date.now();
+
+  return {
+    take(key: string, limit: number, spanMs = windowMs): boolean {
+      const now = Date.now();
+      if (now - sweptAt > windowMs) {
+        for (const [k, w] of windows) if (now >= w.endsAt) windows.delete(k);
+        sweptAt = now;
+      }
+      let window = windows.get(key);
+      if (!window || now >= window.endsAt) {
+        window = { endsAt: now + spanMs, used: 0 };
+        windows.set(key, window);
+      }
+      window.used += 1;
+      return window.used <= limit;
+    },
+  };
+}
+
+/** Waits for a slow reader to catch up. False when the socket is no longer worth writing to. */
+async function drained(socket: WebSocket): Promise<boolean> {
+  const deadline = Date.now() + SYNC_DRAIN_TIMEOUT_MS;
+  while (socket.readyState === socket.OPEN && socket.bufferedAmount > SYNC_BUFFER_LIMIT) {
+    if (Date.now() > deadline) {
+      socket.terminate();
+      return false;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50));
   }
-  conn.sendCount += 1;
-  return conn.sendCount <= env.SEND_RATE_LIMIT;
+  return socket.readyState === socket.OPEN;
 }
 
 function refOf(frame: ClientFrame): string | undefined {

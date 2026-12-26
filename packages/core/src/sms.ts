@@ -41,6 +41,18 @@ export class StubSmsProvider implements SmsProvider {
   }
 }
 
+/**
+ * Stands where no sender is configured on a real deployment: the request fails,
+ * and the code is written nowhere.
+ */
+export class UnavailableSmsProvider implements SmsProvider {
+  readonly name = "unavailable";
+
+  async sendOtp(): Promise<void> {
+    throw new SmsDeliveryError("no SMS provider is configured", this.name);
+  }
+}
+
 export class SmsDeliveryError extends Error {
   constructor(
     message: string,

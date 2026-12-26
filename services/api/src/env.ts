@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { parseTestIdentities } from "@sakina/core";
 
 const Env = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
@@ -7,11 +8,22 @@ const Env = z.object({
   DATABASE_URL: z.string().default("postgres://sakina:sakina@localhost:5432/sakina"),
   JWT_SECRET: z.string().min(16).default("dev-only-secret-change-me-please"),
   OTP_PEPPER: z.string().min(16).default("dev-only-pepper-change-me-please"),
-  /** When true the API returns the OTP in the response so you can log in without SMS. */
+  /**
+   * When true the API returns the OTP in the response so you can log in without
+   * SMS, to callers on this machine or its own network only. Left unset it is on
+   * only where nothing real is configured; see [loadEnv].
+   */
   OTP_DEV_MODE: z
     .string()
-    .default("true")
-    .transform((v) => v === "true"),
+    .optional()
+    .transform((v) => (v === undefined ? undefined : v === "true")),
+  /** How many reverse proxies sit in front. Limits count the caller's address. */
+  TRUST_PROXY: z.coerce.number().int().nonnegative().default(0),
+  /**
+   * Code requests accepted from one network in an hour. Many homes share one
+   * operator address.
+   */
+  OTP_REQUESTS_PER_IP_PER_HOUR: z.coerce.number().int().positive().default(300),
   CORS_ORIGIN: z.string().default("*"),
   /**
    * Used only to publish chat changes onto the gateway's fan-out channel, so
@@ -84,7 +96,12 @@ const Env = z.object({
     .transform((v) => v === "true"),
 });
 
-export type Env = z.infer<typeof Env>;
+export type Env = Omit<z.infer<typeof Env>, "OTP_DEV_MODE"> & { OTP_DEV_MODE: boolean };
+
+/** One repeated digit, or a straight run up or down. */
+function isObviousCode(code: string): boolean {
+  return /^(\d)\1{5}$/.test(code) || "01234567890".includes(code) || "09876543210".includes(code);
+}
 
 export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   const parsed = Env.safeParse(source);
@@ -93,7 +110,21 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     process.exit(1);
   }
 
-  if (parsed.data.NODE_ENV === "production") {
+  // A real secret or a real sender means this is not somebody's laptop, so dev
+  // mode has to be asked for by name.
+  const onlyStandIns =
+    parsed.data.NODE_ENV !== "production" &&
+    parsed.data.JWT_SECRET.startsWith("dev-only") &&
+    parsed.data.OTP_PEPPER.startsWith("dev-only") &&
+    parsed.data.EMAIL_PROVIDER === "console" &&
+    parsed.data.SMS_PROVIDER === "stub";
+  const env: Env = { ...parsed.data, OTP_DEV_MODE: parsed.data.OTP_DEV_MODE ?? onlyStandIns };
+
+  if (env.NODE_ENV === "production") {
+    // The sample pairs are in this repository, so they are not secrets.
+    if ([...parseTestIdentities(env.TEST_IDENTITIES).values()].some(isObviousCode)) {
+      throw new Error("TEST_IDENTITIES codes must not be repeated or sequential digits in production");
+    }
     if (parsed.data.OTP_DEV_MODE) {
       throw new Error("OTP_DEV_MODE must be false in production");
     }
@@ -121,5 +152,5 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     throw new Error("EMAIL_HTTP_URL is required when EMAIL_PROVIDER=http");
   }
 
-  return parsed.data;
+  return env;
 }

@@ -1,6 +1,6 @@
 import { and, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import type { Database } from "@sakina/db";
-import { devices, identities, users } from "@sakina/db";
+import { devices, identities, sessions, users } from "@sakina/db";
 import type { Platform, PublicUser } from "@sakina/protocol";
 import { DomainError } from "../errors.js";
 import type { IdentityKind } from "../otp.js";
@@ -42,6 +42,9 @@ export interface ResolveIdentityInput {
   displayName: string;
 }
 
+/** The transaction an account is being created in. */
+export type AccountTx = Parameters<Parameters<Database["transaction"]>[0]>[0];
+
 export interface ResolvedIdentity {
   user: typeof users.$inferSelect;
   /** False when this identity already belonged to someone — a returning user. */
@@ -56,10 +59,14 @@ export interface ResolvedIdentity {
  * racing with `john+a@gmail.com` and `j.ohn@gmail.com` both canonicalise to the
  * same string, so exactly one insert wins and the loser reads back the winner's
  * account instead of creating a second one.
+ *
+ * `admit` holds the conditions for a new account (limits, invite). It runs in
+ * the creating transaction: if it throws, no account exists afterwards.
  */
 export async function resolveIdentity(
   db: Database,
   input: ResolveIdentityInput,
+  admit?: (tx: AccountTx, userId: string) => Promise<void>,
 ): Promise<ResolvedIdentity> {
   const existing = await findByIdentity(db, input.kind, input.canonical);
   if (existing) return { user: existing, isNewUser: false };
@@ -82,9 +89,12 @@ export async function resolveIdentity(
         verifiedAt: new Date(),
       });
 
+      await admit?.(tx, user.id);
+
       return { user, isNewUser: true };
     });
   } catch (err) {
+    if (err instanceof DomainError) throw err;
     // Lost the race on the unique index — the other request's account is the
     // real one. The orphaned user row is rolled back with the transaction.
     const raced = await findByIdentity(db, input.kind, input.canonical);
@@ -126,31 +136,47 @@ export interface UpsertDeviceInput {
   pushToken?: string | undefined;
 }
 
+/**
+ * A push token belongs to one device: every other row holding it gives it up.
+ * The lock lines up devices that register the same token at the same moment, and
+ * lasts until the surrounding transaction ends.
+ */
+async function releasePushToken(tx: AccountTx, token: string, deviceId: string): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`push:${token}`}))`);
+  await tx
+    .update(devices)
+    .set({ pushToken: null, pushProvider: "none" })
+    .where(and(eq(devices.pushToken, token), ne(devices.id, deviceId)));
+}
+
 export async function upsertDevice(db: Database, input: UpsertDeviceInput) {
-  const created = await db
-    .insert(devices)
-    .values({
-      id: input.deviceId,
-      userId: input.userId,
-      platform: input.platform,
-      name: input.name,
-      pushToken: input.pushToken ?? null,
-      lastSeenAt: new Date(),
-    })
-    .onConflictDoUpdate({
-      target: devices.id,
-      set: {
+  return db.transaction(async (tx) => {
+    if (input.pushToken) await releasePushToken(tx, input.pushToken, input.deviceId);
+    const created = await tx
+      .insert(devices)
+      .values({
+        id: input.deviceId,
         userId: input.userId,
         platform: input.platform,
         name: input.name,
         pushToken: input.pushToken ?? null,
         lastSeenAt: new Date(),
-        revokedAt: null,
-      },
-    })
-    .returning();
+      })
+      .onConflictDoUpdate({
+        target: devices.id,
+        set: {
+          userId: input.userId,
+          platform: input.platform,
+          name: input.name,
+          pushToken: input.pushToken ?? null,
+          lastSeenAt: new Date(),
+          revokedAt: null,
+        },
+      })
+      .returning();
 
-  return created[0]!;
+    return created[0]!;
+  });
 }
 
 export async function listDevices(db: Database, userId: string) {
@@ -158,6 +184,37 @@ export async function listDevices(db: Database, userId: string) {
     .select()
     .from(devices)
     .where(and(eq(devices.userId, userId), isNull(devices.revokedAt)));
+}
+
+/**
+ * Signs one of the caller's own devices out: its sessions end, its push token is
+ * dropped and it leaves the device list. Returns false if it is not theirs.
+ */
+export async function retireDevice(
+  db: Database,
+  userId: string,
+  deviceId: string,
+): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    const now = new Date();
+    // The device row first, which is what every change to its sessions waits for.
+    const retired = await tx
+      .update(devices)
+      .set({ revokedAt: now, pushToken: null, pushProvider: "none" })
+      .where(and(eq(devices.id, deviceId), eq(devices.userId, userId)))
+      .returning({ id: devices.id });
+    await tx
+      .update(sessions)
+      .set({ revokedAt: now })
+      .where(
+        and(
+          eq(sessions.userId, userId),
+          eq(sessions.deviceId, deviceId),
+          isNull(sessions.revokedAt),
+        ),
+      );
+    return retired.length > 0;
+  });
 }
 
 export async function touchDevice(db: Database, deviceId: string): Promise<void> {
@@ -206,15 +263,18 @@ export interface SetPushTokenInput {
 
 /** Registering a token clears any previous failure state — it is a new token. */
 export async function setPushToken(db: Database, input: SetPushTokenInput): Promise<void> {
-  await db
-    .update(devices)
-    .set({
-      pushToken: input.token,
-      pushProvider: input.provider,
-      pushFailures: 0,
-      pushDisabledAt: null,
-    })
-    .where(and(eq(devices.id, input.deviceId), eq(devices.userId, input.userId)));
+  await db.transaction(async (tx) => {
+    await releasePushToken(tx, input.token, input.deviceId);
+    await tx
+      .update(devices)
+      .set({
+        pushToken: input.token,
+        pushProvider: input.provider,
+        pushFailures: 0,
+        pushDisabledAt: null,
+      })
+      .where(and(eq(devices.id, input.deviceId), eq(devices.userId, input.userId)));
+  });
 }
 
 export async function clearPushToken(db: Database, deviceId: string): Promise<void> {

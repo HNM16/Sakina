@@ -1,9 +1,19 @@
-import { and, eq, gt, isNull, or } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, or } from "drizzle-orm";
 import { createHmac } from "node:crypto";
+import type { Redis } from "ioredis";
 import type { Database } from "@sakina/db";
-import { bans, deviceFingerprints, deviceFingerprintUsers } from "@sakina/db";
+import {
+  bans,
+  deviceFingerprints,
+  deviceFingerprintUsers,
+  devices,
+  sessions,
+  users,
+} from "@sakina/db";
 import type { Platform } from "@sakina/protocol";
 import { DomainError } from "../errors.js";
+import { publishSessionsChanged } from "../fanout.js";
+import type { AccountTx } from "./users.js";
 
 /**
  * Making a ban stick when someone comes back with a new address.
@@ -74,31 +84,33 @@ export async function recordFingerprint(
 ): Promise<string> {
   const fingerprintHash = hashFingerprint(input.value, pepper);
 
-  const upserted = await db
-    .insert(deviceFingerprints)
-    .values({
-      platform: input.platform,
-      fingerprintHash,
-      source: input.source,
-      attested: input.attested,
-    })
-    .onConflictDoUpdate({
-      target: [deviceFingerprints.platform, deviceFingerprints.fingerprintHash],
-      set: { lastSeenAt: new Date(), attested: input.attested },
-    })
-    .returning({ id: deviceFingerprints.id });
+  return db.transaction(async (tx) => {
+    const upserted = await tx
+      .insert(deviceFingerprints)
+      .values({
+        platform: input.platform,
+        fingerprintHash,
+        source: input.source,
+        attested: input.attested,
+      })
+      .onConflictDoUpdate({
+        target: [deviceFingerprints.platform, deviceFingerprints.fingerprintHash],
+        set: { lastSeenAt: new Date(), attested: input.attested },
+      })
+      .returning({ id: deviceFingerprints.id });
 
-  const fingerprintId = upserted[0]?.id;
-  if (!fingerprintId) throw new DomainError("conflict", "fingerprint upsert returned no row");
+    const fingerprintId = upserted[0]?.id;
+    if (!fingerprintId) throw new DomainError("conflict", "fingerprint upsert returned no row");
 
-  // The link table is the ban-propagation graph: one row per (device, account)
-  // pair ever seen together.
-  await db
-    .insert(deviceFingerprintUsers)
-    .values({ fingerprintId, userId })
-    .onConflictDoNothing();
+    // The link table is the ban-propagation graph: one row per (device, account)
+    // pair ever seen together.
+    await tx
+      .insert(deviceFingerprintUsers)
+      .values({ fingerprintId, userId })
+      .onConflictDoNothing();
 
-  return fingerprintId;
+    return fingerprintId;
+  });
 }
 
 export async function findFingerprint(
@@ -129,7 +141,7 @@ export interface ActiveBan {
 }
 
 async function activeBanFor(
-  db: Database,
+  db: Database | AccountTx,
   subject: "user" | "device",
   subjectId: string,
 ): Promise<ActiveBan | null> {
@@ -152,12 +164,31 @@ async function activeBanFor(
     : null;
 }
 
-export function banOnUser(db: Database, userId: string): Promise<ActiveBan | null> {
+export function banOnUser(db: Database | AccountTx, userId: string): Promise<ActiveBan | null> {
   return activeBanFor(db, "user", userId);
 }
 
 export function banOnDevice(db: Database, fingerprintId: string): Promise<ActiveBan | null> {
   return activeBanFor(db, "device", fingerprintId);
+}
+
+/** Which of these accounts are under a ban right now. */
+export async function bannedUserIds(db: Database, userIds: string[]): Promise<Set<string>> {
+  if (userIds.length === 0) return new Set();
+
+  const rows = await db
+    .select({ id: bans.subjectId })
+    .from(bans)
+    .where(
+      and(
+        eq(bans.subject, "user"),
+        inArray(bans.subjectId, userIds),
+        isNull(bans.liftedAt),
+        or(isNull(bans.expiresAt), gt(bans.expiresAt, new Date())),
+      ),
+    );
+
+  return new Set(rows.map((r) => r.id));
 }
 
 /**
@@ -203,6 +234,15 @@ export interface BanInput {
  * Ban an account and every device it has been seen on, then every *other*
  * account those devices have been seen on.
  *
+ * Only a strong identifier (see [isStrongSource]) carries a ban to a device and
+ * on to other accounts. Every banned account is signed out everywhere at once.
+ * With `redis`, open sockets are told and close at once; without it they close
+ * at the gateway's next heartbeat.
+ *
+ * A ban and a sign-in take turns: both hold the device's row, then the
+ * account's, so a sign-in either comes first and is ended here or comes after
+ * and finds the ban.
+ *
  * One hop, not transitive. Two accounts sharing a phone is common — a family,
  * a shared handset, a repaired device passed on — so walking further would
  * eventually ban a village. One hop catches the actual pattern (one person,
@@ -212,15 +252,34 @@ export async function banUserAndDevices(
   db: Database,
   userId: string,
   input: BanInput,
+  redis?: Redis,
 ): Promise<{ users: string[]; devices: string[] }> {
-  return db.transaction(async (tx) => {
+  const banned = await db.transaction(async (tx) => {
     const fingerprints = await tx
-      .select({ fingerprintId: deviceFingerprintUsers.fingerprintId })
+      .select({
+        fingerprintId: deviceFingerprintUsers.fingerprintId,
+        source: deviceFingerprints.source,
+      })
       .from(deviceFingerprintUsers)
+      .innerJoin(
+        deviceFingerprints,
+        eq(deviceFingerprints.id, deviceFingerprintUsers.fingerprintId),
+      )
       .where(eq(deviceFingerprintUsers.userId, userId));
 
-    const deviceIds = fingerprints.map((f) => f.fingerprintId);
+    const deviceIds = fingerprints
+      .filter((f) => isStrongSource(f.source as FingerprintSource))
+      .map((f) => f.fingerprintId);
     const userIds = new Set<string>([userId]);
+
+    if (deviceIds.length > 0) {
+      await tx
+        .select({ id: deviceFingerprints.id })
+        .from(deviceFingerprints)
+        .where(inArray(deviceFingerprints.id, deviceIds))
+        .orderBy(deviceFingerprints.id)
+        .for("no key update");
+    }
 
     for (const fingerprintId of deviceIds) {
       const siblings = await tx
@@ -230,6 +289,13 @@ export async function banUserAndDevices(
 
       for (const sibling of siblings) userIds.add(sibling.userId);
     }
+
+    await tx
+      .select({ id: users.id })
+      .from(users)
+      .where(inArray(users.id, [...userIds]))
+      .orderBy(users.id)
+      .for("no key update");
 
     const rows = [
       ...[...userIds].map((id) => ({
@@ -250,8 +316,31 @@ export async function banUserAndDevices(
 
     if (rows.length > 0) await tx.insert(bans).values(rows);
 
+    const now = new Date();
+    // Retired devices get no notifications either. Their rows first, which is
+    // what every change to their sessions waits for.
+    await tx
+      .update(devices)
+      .set({ revokedAt: now, pushToken: null, pushProvider: "none" })
+      .where(inArray(devices.userId, [...userIds]));
+    await tx
+      .update(sessions)
+      .set({ revokedAt: now })
+      .where(and(inArray(sessions.userId, [...userIds]), isNull(sessions.revokedAt)));
+
     return { users: [...userIds], devices: deviceIds };
   });
+
+  // After the commit, so whoever hears it reads the ban. The ban stands whether
+  // or not the notice gets through.
+  if (redis) {
+    try {
+      await publishSessionsChanged(redis, banned.users);
+    } catch (err) {
+      console.error("could not announce ended sessions", err);
+    }
+  }
+  return banned;
 }
 
 export async function liftBans(

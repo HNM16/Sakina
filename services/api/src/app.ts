@@ -15,11 +15,15 @@ import {
   S3Storage,
   HttpSmsProvider,
   HTTP_STATUS,
+  isOwnProxy,
+  networkForLog,
   parseTestIdentities,
   ResendEmailProvider,
+  sessionsRepo,
   signupRepo,
   StubSmsProvider,
   TelegramGatewaySmsProvider,
+  UnavailableSmsProvider,
   type EmailProvider,
   type SmsProvider,
   type StorageProvider,
@@ -28,6 +32,7 @@ import {
 import { Redis } from "ioredis";
 import type { Env } from "./env.js";
 import { registerAuthRoutes } from "./routes/auth.js";
+import { registerLimits } from "./limits.js";
 import { registerMeRoutes } from "./routes/me.js";
 import { registerChatRoutes } from "./routes/chats.js";
 import { registerDeviceRoutes } from "./routes/devices.js";
@@ -106,7 +111,8 @@ function buildSmsProvider(env: Env): SmsProvider {
         senderId: env.SMS_HTTP_SENDER_ID,
       });
     case "stub":
-      return new StubSmsProvider();
+      // The stand-in prints codes to the log, which only a laptop may do.
+      return env.NODE_ENV === "production" ? new UnavailableSmsProvider() : new StubSmsProvider();
   }
 }
 
@@ -142,10 +148,28 @@ export async function buildApp(env: Env, overrides: Partial<AppContext> = {}) {
   };
 
   const app: FastifyInstance = Fastify({
-    logger: { level: env.NODE_ENV === "production" ? "info" : "debug" },
+    // TRUST_PROXY is a count of hops. Given as a function, which is the form
+    // Fastify honours.
+    trustProxy: (address: string, hop: number) => isOwnProxy(address, hop, env.TRUST_PROXY),
+    logger: {
+      level: env.NODE_ENV === "production" ? "info" : "debug",
+      // A signed media URL is a credential for as long as it lives, so its
+      // signature stays out of the logs. A caller is logged as a network, not
+      // as an address.
+      serializers: {
+        req: (req: FastifyRequest) => ({
+          method: req.method,
+          url: req.url.replace(/([?&]sig=)[^&]*/g, "$1-"),
+          remoteAddress: req.ip ? networkForLog(req.ip) : undefined,
+        }),
+      },
+    },
     // Tight, because the write path is the socket, not HTTP. Media uploads go
     // straight to object storage with a presigned URL and never touch this.
     bodyLimit: 256 * 1024,
+    // The longest any request may take to arrive: a large upload on a slow
+    // uplink. Fastify's own default is no limit at all.
+    requestTimeout: 30 * 60_000,
   });
 
   await app.register(cors, { origin: env.CORS_ORIGIN === "*" ? true : env.CORS_ORIGIN.split(",") });
@@ -169,6 +193,17 @@ export async function buildApp(env: Env, overrides: Partial<AppContext> = {}) {
         .status(400)
         .send({ error: { code: "bad_request", message: (err as FastifyError).message } });
     }
+    // What the framework refuses before a route runs (a body that is not JSON, or
+    // is too large), and text the database cannot hold, are the caller's to mend.
+    const { code, statusCode = 500, message } = err as FastifyError;
+    if (statusCode < 500) {
+      return reply.status(statusCode).send({ error: { code: "bad_request", message } });
+    }
+    if (code === "22021") {
+      return reply
+        .status(400)
+        .send({ error: { code: "bad_request", message: "text may not contain NUL" } });
+    }
     app.log.error(err);
     return reply.status(500).send({ error: { code: "internal", message: "internal error" } });
   });
@@ -191,6 +226,8 @@ export async function buildApp(env: Env, overrides: Partial<AppContext> = {}) {
     invite_only: ctx.signupLimits.requireInvite,
   }));
 
+  registerLimits(app, ctx);
+
   await app.register(async (instance) => registerAuthRoutes(instance, ctx), { prefix: "/v1/auth" });
   await app.register(async (instance) => registerMeRoutes(instance, ctx), { prefix: "/v1" });
   await app.register(async (instance) => registerChatRoutes(instance, ctx), { prefix: "/v1" });
@@ -208,7 +245,9 @@ export async function buildApp(env: Env, overrides: Partial<AppContext> = {}) {
 /**
  * Attaches the caller's identity to the request, or throws. Every token is
  * bound to a device, so downstream code always knows which install it is
- * talking to — that is what makes per-device revocation possible.
+ * talking to — that is what makes per-device revocation possible. A token is
+ * honoured only while the session behind it is: signing out, removing a device
+ * and a ban all take effect on the next request.
  */
 export async function requireAuth(ctx: AppContext, req: FastifyRequest): Promise<{
   userId: string;
@@ -220,7 +259,9 @@ export async function requireAuth(ctx: AppContext, req: FastifyRequest): Promise
   }
 
   const claims = await ctx.signer.verifyAccessToken(header.slice("Bearer ".length));
-  if (!claims) throw new DomainError("unauthorized", "invalid or expired token");
+  if (!claims || !(await sessionsRepo.isSessionLive(ctx.db, claims.sub, claims.did))) {
+    throw new DomainError("unauthorized", "invalid or expired token");
+  }
 
   req.userId = claims.sub;
   req.deviceId = claims.did;

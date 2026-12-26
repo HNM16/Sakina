@@ -7,18 +7,37 @@
  *   3. they delete the app, reinstall it, and register a brand-new email
  *   4. the server recognises the hardware and refuses
  *
+ * Further down, what a ban, an invite, a session and the limits promise. It reads
+ * the database and Redis directly, so give it the server's DATABASE_URL,
+ * REDIS_URL and OTP_PEPPER.
+ *
  * Run with the API up:
  *   pnpm --filter=@sakina/api exec tsx scripts/ban-smoke.ts
  */
-import { bansRepo } from "@sakina/core";
+import {
+  bansRepo,
+  chatsRepo,
+  clientAddress,
+  hashToken,
+  networkForLog,
+  networkOf,
+  returnLimit,
+  SESSIONS_CHANNEL,
+  signupRepo,
+  takeLimit,
+  usersRepo,
+} from "@sakina/core";
 import { createDb } from "@sakina/db";
+import { Redis } from "ioredis";
 import { randomUUID } from "node:crypto";
 
 const API = process.env.API_URL ?? "http://127.0.0.1:4000";
 const DATABASE_URL = process.env.DATABASE_URL ?? "postgres://sakina@127.0.0.1:5432/sakina";
 const PEPPER = process.env.OTP_PEPPER ?? "dev-only-pepper-change-me-please";
+const REDIS_URL = process.env.REDIS_URL ?? "redis://127.0.0.1:6379";
 
 const { db, sql } = createDb(DATABASE_URL);
+const redis = new Redis(REDIS_URL);
 
 let failures = 0;
 
@@ -27,22 +46,34 @@ function check(label: string, condition: boolean, detail = ""): void {
   console.log(`  ${condition ? "✓" : "✗"} ${label}${detail ? ` — ${detail}` : ""}`);
 }
 
-async function post(path: string, body: unknown) {
+async function call(method: string, path: string, body?: unknown, token?: string) {
   const res = await fetch(`${API}${path}`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(body),
+    method,
+    headers: {
+      ...(body ? { "content-type": "application/json" } : {}),
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
+    },
+    body: body ? JSON.stringify(body) : null,
   });
   const text = await res.text();
   return { status: res.status, body: text ? JSON.parse(text) : null };
 }
+
+const post = (path: string, body: unknown) => call("POST", path, body);
+const me = async (token: string) => (await call("GET", "/v1/me", undefined, token)).status;
+const refresh = (token: string) => post("/v1/auth/refresh", { refresh_token: token });
 
 /**
  * One sign-in. `androidId` stands in for Settings.Secure.ANDROID_ID — the value
  * that stays put across an uninstall/reinstall. `deviceId` is the per-install
  * UUID, so a fresh one models a reinstall.
  */
-async function signIn(email: string, androidId: string | null) {
+async function signIn(
+  email: string,
+  androidId: string | null,
+  options: { source?: string; pushToken?: string } = {},
+) {
+  const deviceId = randomUUID();
   const identity = { kind: "email", value: email };
   const requested = await post("/v1/auth/otp/request", { identity, locale: "tg" });
   if (requested.status !== 200) return { status: requested.status, error: requested.body?.error };
@@ -51,17 +82,70 @@ async function signIn(email: string, androidId: string | null) {
     identity,
     code: requested.body.dev_code,
     device: {
-      device_id: randomUUID(),
+      device_id: deviceId,
       platform: "android",
       name: "Test handset",
+      ...(options.pushToken ? { push_token: options.pushToken } : {}),
       ...(androidId
-        ? { attestation: { source: "android_id", value: androidId } }
+        ? { attestation: { source: options.source ?? "android_id", value: androidId } }
         : {}),
     },
   });
 
   if (verified.status !== 200) return { status: verified.status, error: verified.body?.error };
-  return { status: 200, userId: verified.body.user.id as string };
+  return {
+    status: 200,
+    userId: verified.body.user.id as string,
+    deviceId,
+    access: verified.body.tokens.access_token as string,
+    refresh: verified.body.tokens.refresh_token as string,
+  };
+}
+
+/** A signed-in account on its own install, with no hardware identifier. */
+async function account(name: string) {
+  const signedIn = await signIn(`${name}${stamp}@example.com`, null);
+  if (signedIn.status !== 200) throw new Error(`sign-in failed for ${name}: ${signedIn.status}`);
+  return signedIn as Required<typeof signedIn>;
+}
+
+/** An account row and nothing else, for checks made on the repositories. */
+async function bareUser(name: string): Promise<string> {
+  const value = `${name}${stamp}@example.com`;
+  const { user } = await usersRepo.resolveIdentity(db, {
+    kind: "email",
+    value,
+    canonical: value,
+    displayName: name,
+  });
+  return user.id;
+}
+
+/** The refusal's words, or "" when it went through. */
+async function refusal(work: Promise<unknown>): Promise<string> {
+  try {
+    await work;
+    return "";
+  } catch (err) {
+    return (err as Error).message;
+  }
+}
+
+/** Moves the moment a refresh token was spent into the past. */
+async function ageSpentToken(token: string, seconds: number): Promise<void> {
+  await sql`update sessions set revoked_at = revoked_at - make_interval(secs => ${seconds})
+            where refresh_token_hash = ${hashToken(token)}`;
+}
+
+async function liveSessions(userId: string): Promise<number> {
+  const rows = await sql`select count(*)::int as n from sessions
+                         where user_id = ${userId} and revoked_at is null`;
+  return rows[0]!.n as number;
+}
+
+async function holdersOf(pushToken: string): Promise<string[]> {
+  const rows = await sql`select id from devices where push_token = ${pushToken}`;
+  return rows.map((row) => row.id as string);
 }
 
 const stamp = Date.now().toString().slice(-8);
@@ -142,6 +226,277 @@ await bansRepo.liftBans(db, "user", original.userId!, "appeal upheld (test)");
 const afterLift = await signIn(`troll${stamp}@example.com`, handset);
 check("lifting the ban restores access", afterLift.status === 200, `status ${afterLift.status}`);
 
+// --- what a ban reaches ------------------------------------------------------
+console.log("\nwhat a ban reaches");
+
+const twice = [await account("ended"), await account("ended")];
+await bansRepo.banUserAndDevices(db, twice[0]!.userId, { reason: "ends sessions (test)" });
+const during = [await me(twice[0]!.access), await me(twice[1]!.access)];
+// Lifted again, so only the ending of the sessions can refuse them now.
+await bansRepo.liftBans(db, "user", twice[0]!.userId, "lifted (test)");
+const lifted = [
+  await me(twice[0]!.access),
+  await me(twice[1]!.access),
+  (await refresh(twice[0]!.refresh)).status,
+  (await refresh(twice[1]!.refresh)).status,
+];
+check(
+  "a ban ends every session at once",
+  during.every((status) => status === 401) && lifted.every((status) => status === 401),
+  `${during.join(" ")} then ${lifted.join(" ")}`,
+);
+
+const sharedHandset = `ssaid-${randomUUID()}`;
+const loud = await signIn(`loud${stamp}@example.com`, sharedHandset);
+const beside = await signIn(`beside${stamp}@example.com`, sharedHandset);
+const listener = new Redis(REDIS_URL);
+await listener.subscribe(SESSIONS_CHANNEL);
+const heard = new Promise<string[]>((resolve) => {
+  const giveUp = setTimeout(() => resolve([]), 3000);
+  listener.on("message", (_channel: string, message: string) => {
+    const { user_ids } = JSON.parse(message) as { user_ids: string[] };
+    if (!user_ids.includes(loud.userId!)) return;
+    clearTimeout(giveUp);
+    resolve(user_ids);
+  });
+});
+await bansRepo.banUserAndDevices(db, loud.userId!, { reason: "announced (test)" }, redis);
+const announced = await heard;
+check(
+  "a ban is announced to open sockets",
+  announced.includes(loud.userId!) && announced.includes(beside.userId!),
+  `${announced.length} account(s) named`,
+);
+listener.disconnect();
+
+// Each round, a second sign-in while the ban is made: the same account on another
+// phone, or a new account on the same handset.
+let leftOver = 0;
+for (let round = 0; round < 16; round++) {
+  const handset = `ssaid-${randomUUID()}`;
+  const address = `turn${round}x${stamp}@example.com`;
+  const target = await signIn(address, handset);
+  const [arriving] = await Promise.all([
+    round % 2 ? signIn(address, null) : signIn(`next${address}`, handset),
+    new Promise((resolve) => setTimeout(resolve, round)).then(() =>
+      bansRepo.banUserAndDevices(db, target.userId!, { reason: "takes turns (test)" }),
+    ),
+  ]);
+  leftOver += await liveSessions(target.userId!);
+  if (arriving.userId && arriving.userId !== target.userId) {
+    leftOver += await liveSessions(arriving.userId);
+  }
+}
+check("a ban and a sign-in take turns", leftOver === 0, `${leftOver} session(s) left`);
+
+const weak = `vendor-${randomUUID()}`;
+const one = await signIn(`weakone${stamp}@example.com`, weak, { source: "ios_vendor_id" });
+const two = await signIn(`weaktwo${stamp}@example.com`, weak, { source: "ios_vendor_id" });
+const narrow = await bansRepo.banUserAndDevices(db, one.userId!, { reason: "weak (test)" });
+check(
+  "a weak identifier does not carry a ban to others",
+  narrow.users.length === 1 && narrow.devices.length === 0 && (await me(two.access!)) === 200,
+  `${narrow.users.length} account(s), ${narrow.devices.length} device(s)`,
+);
+
+// --- invites -----------------------------------------------------------------
+console.log("\ninvites");
+
+const guests = await Promise.all(Array.from({ length: 8 }, (_, i) => bareUser(`guest${i}x`)));
+const shared = await signupRepo.createInvite(db, { uses: 3 });
+const answers = await Promise.all(
+  guests.map((id) => refusal(signupRepo.redeemInvite(db, shared, id))),
+);
+const entered = answers.filter((text) => text === "").length;
+check(
+  "an invite lets in as many as it says, even all at once",
+  entered === 3 && answers.filter((text) => text.includes("used up")).length === 5,
+  `${entered} of 8 got in`,
+);
+
+const maker = await bareUser("maker");
+const theirs = await signupRepo.createInvite(db, { createdBy: maker });
+const latecomer = await bareUser("latecomer");
+await bansRepo.banUserAndDevices(db, maker, { reason: "invites (test)" });
+const unknown = await refusal(signupRepo.redeemInvite(db, "NOSUCHCD", latecomer));
+const whileBanned = await refusal(signupRepo.redeemInvite(db, theirs, latecomer));
+await bansRepo.liftBans(db, "user", maker, "lifted (test)");
+const onceLifted = await refusal(signupRepo.redeemInvite(db, theirs, latecomer));
+check(
+  "an invite from a banned account does not work",
+  whileBanned !== "" && whileBanned === unknown && onceLifted === "",
+  whileBanned || "it was accepted",
+);
+
+// --- refresh tokens ----------------------------------------------------------
+console.log("\nrefresh tokens");
+
+const copied = await account("copied");
+const second = await refresh(copied.refresh);
+const third = await refresh(second.body.refresh_token);
+// Inside the repeat window, but its successor has been used.
+await ageSpentToken(copied.refresh, 60);
+const replayed = await refresh(copied.refresh);
+const holder = await refresh(third.body.refresh_token);
+check(
+  "a spent token that turns up later signs the phone out",
+  third.status === 200 &&
+    replayed.status === 401 &&
+    holder.status === 401 &&
+    (await me(third.body.access_token)) === 401 &&
+    (await liveSessions(copied.userId)) === 0,
+  `replay ${replayed.status}, newest ${holder.status}`,
+);
+
+const patient = await account("patient");
+const lost = await refresh(patient.refresh);
+await ageSpentToken(patient.refresh, 60);
+const soon = await refresh(patient.refresh);
+await ageSpentToken(patient.refresh, 120);
+const late = await refresh(patient.refresh);
+check(
+  "a refresh can be repeated only for a short while",
+  soon.status === 200 &&
+    soon.body.refresh_token === lost.body.refresh_token &&
+    late.status === 401 &&
+    (await liveSessions(patient.userId)) === 0,
+  `after a minute ${soon.status}, after three ${late.status}`,
+);
+
+// --- push tokens -------------------------------------------------------------
+console.log("\npush tokens");
+
+const register = (who: { access: string; deviceId: string }, token: string) =>
+  call(
+    "POST",
+    "/v1/devices/push-token",
+    { device_id: who.deviceId, token, provider: "fcm" },
+    who.access,
+  );
+
+const passed = `push-${randomUUID()}`;
+const before = await account("pushone");
+const after = await account("pushtwo");
+await register(before, passed);
+await register(after, passed);
+const afterRegistering = await holdersOf(passed);
+const atSignIn = await signIn(`pushthree${stamp}@example.com`, null, { pushToken: passed });
+const afterSignIn = await holdersOf(passed);
+const crowd = await Promise.all(Array.from({ length: 6 }, (_, i) => account(`crowd${i}x`)));
+const contested = `push-${randomUUID()}`;
+await Promise.all(crowd.map((who) => register(who, contested)));
+const atOnce = await holdersOf(contested);
+check(
+  "a push token belongs to one device",
+  afterRegistering.join() === after.deviceId &&
+    afterSignIn.join() === atSignIn.deviceId &&
+    atOnce.length === 1,
+  `${afterRegistering.length}, ${afterSignIn.length}, ${atOnce.length} holder(s)`,
+);
+
+// --- limits ------------------------------------------------------------------
+console.log("\nlimits");
+
+const five = [{ key: `smoke:${randomUUID()}`, max: 5, windowSeconds: 60 }];
+const takes = await Promise.all(
+  Array.from({ length: 20 }, () => refusal(takeLimit(redis, five, "over"))),
+);
+const taken = takes.filter((text) => text === "").length;
+check("a limit holds however many ask at once", taken === 5, `${taken} of 20`);
+
+const single = [{ key: `smoke:${randomUUID()}`, max: 1, windowSeconds: 60 }];
+await takeLimit(redis, single, "over");
+await returnLimit(redis, single);
+const afterReturn = await refusal(takeLimit(redis, single, "over"));
+const beyond = await refusal(takeLimit(redis, single, "over"));
+check("a use can be given back", afterReturn === "" && beyond === "over");
+
+const closed = [{ key: `smoke:${randomUUID()}`, max: 1, windowSeconds: 60 }];
+await returnLimit(redis, closed);
+const afterClosed = [
+  await refusal(takeLimit(redis, closed, "over")),
+  await refusal(takeLimit(redis, closed, "over")),
+];
+check(
+  "a use given back after its window changes nothing",
+  afterClosed[0] === "" && afterClosed[1] === "over",
+);
+
+const caller = "198.51.100.7";
+check(
+  "a forwarded address counts only from our own proxy",
+  clientAddress("203.0.113.9", caller, 1) === "203.0.113.9" &&
+    clientAddress("127.0.0.1", caller, 1) === caller &&
+    clientAddress("127.0.0.1", `192.0.2.1, ${caller}`, 1) === caller &&
+    clientAddress("127.0.0.1", caller, 0) === "127.0.0.1",
+);
+
+check(
+  "an IPv6 home counts as one",
+  networkOf("2001:db8:1:2:aaaa::1") === networkOf("2001:db8:1:2::2") &&
+    networkOf("2001:db8:1:2::1") !== networkOf("2001:db8:1:3::1") &&
+    networkOf("::ffff:203.0.113.9") === "203.0.113.9",
+);
+
+const logged = [
+  "203.0.113.77",
+  "::ffff:203.0.113.77",
+  "2001:db8:ab:cd:1:2:3:4",
+  "2001:db8::1",
+  "unknown",
+].map(networkForLog);
+check(
+  "the log carries a network",
+  logged.join(" ") ===
+    "203.0.113.0/24 203.0.113.0/24 2001:db8:ab::/48 2001:db8:0::/48 unknown",
+  logged.join(" "),
+);
+
+// --- groups ------------------------------------------------------------------
+console.log("\ngroups");
+
+const limit = chatsRepo.GROUP_MEMBER_LIMIT;
+// The owner, a group filled to one short of the limit, and a few at the door.
+const inserted = await sql`insert into users (display_name)
+                           select ${`filler${stamp}`} from generate_series(1, ${limit + 3})
+                           returning id`;
+const everyone = inserted.map((row) => row.id as string);
+const [owner, ...rest] = everyone as [string, ...string[]];
+let groupId = "";
+try {
+  groupId = await chatsRepo.createGroupChat(db, owner, "limit", []);
+  await chatsRepo.addMembers(db, groupId, rest.slice(0, limit - 2));
+  const atTheDoor = rest.slice(limit - 2);
+  const squeezed = await Promise.all(
+    atTheDoor.map((id) => refusal(chatsRepo.addMembers(db, groupId, [id]))),
+  );
+  const oneMore = await refusal(chatsRepo.addMembers(db, groupId, atTheDoor));
+  const already = await refusal(chatsRepo.addMembers(db, groupId, [rest[0]!]));
+  const members = await sql`select count(*)::int as n from chat_members
+                            where chat_id = ${groupId} and left_at is null`;
+  check(
+    "a group holds its limit and no more",
+    squeezed.filter((text) => text === "").length === 1 &&
+      oneMore.includes("at most") &&
+      already === "" &&
+      members[0]!.n === limit,
+    `${members[0]!.n} in a group of at most ${limit}`,
+  );
+
+  const summary = (await chatsRepo.listChatsForUser(db, owner)).find((c) => c.id === groupId);
+  check(
+    "a chat list carries a sample and an exact count",
+    summary?.member_count === limit &&
+      summary.members.length <= chatsRepo.MEMBER_PREVIEW_LIMIT &&
+      summary.members.some((m) => m.id === owner),
+    `${summary?.members.length} of ${summary?.member_count}`,
+  );
+} finally {
+  if (groupId) await sql`delete from chats where id = ${groupId}`;
+  await sql`delete from users where id in ${sql(everyone)}`;
+}
+
 console.log(failures === 0 ? "\nAll checks passed.\n" : `\n${failures} check(s) FAILED.\n`);
+redis.disconnect();
 await sql.end();
 process.exit(failures === 0 ? 0 : 1);

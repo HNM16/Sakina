@@ -244,6 +244,73 @@ check(
   "unregistered is authoritative",
 );
 
+// --- whose phone it is ------------------------------------------------------
+console.log("\nwhose phone it is");
+
+/** A new account with a push token, and a direct chat from Alice to it. */
+async function contact(name, token = `fcm-${name}-${stamp}`) {
+  const who = await register(`${name}${stamp}@example.com`, token);
+  const thread = await api("/v1/chats", {
+    method: "POST",
+    headers: { authorization: `Bearer ${alice.tokens.access_token}` },
+    body: JSON.stringify({ kind: "direct", peer_id: who.user.id }),
+  });
+  return { ...who, chatId: thread.id };
+}
+
+async function tell(who, text) {
+  aliceWs.send({
+    t: "send",
+    d: { client_id: randomUUID(), chat_id: who.chatId, payload: { type: "text", text } },
+  });
+  await settle();
+}
+
+const sentTo = async (token) => forToken(await pushes(), token).length;
+
+// The old network goes quiet without closing: the phone connects again while
+// the server still holds the first socket, which only ends afterwards.
+const nomad = await contact("nomad");
+const oldLine = await connect(nomad);
+oldLine.socket._socket.pause();
+const newLine = await connect(nomad);
+const oldEnded = new Promise((resolve) => oldLine.socket.once("close", resolve));
+oldLine.socket._socket.resume();
+await oldEnded;
+await settle(600);
+await tell(nomad, "куҷоӣ?");
+const wrongly = await sentTo(nomad.pushToken);
+check("a phone that changed networks is still online", wrongly === 0, `${wrongly} unwanted push(es)`);
+newLine.socket.close();
+
+const shared = `fcm-shared-${stamp}`;
+const previous = await contact("previous", shared);
+const current = await contact("current", shared);
+await tell(previous, "як");
+const forPrevious = await sentTo(shared);
+await tell(current, "ду");
+const forCurrent = (await sentTo(shared)) - forPrevious;
+check(
+  "a push token belongs to one account",
+  forPrevious === 0 && forCurrent === 1,
+  `${forPrevious} for the earlier account, ${forCurrent} for the later one`,
+);
+
+const departed = await contact("departed");
+await tell(departed, "пеш");
+const whileIn = await sentTo(departed.pushToken);
+await api("/v1/auth/logout", {
+  method: "POST",
+  body: JSON.stringify({ refresh_token: departed.tokens.refresh_token }),
+});
+await tell(departed, "баъд");
+const onceOut = (await sentTo(departed.pushToken)) - whileIn;
+check(
+  "a phone that signed out is not notified",
+  whileIn === 1 && onceOut === 0,
+  `${whileIn} signed in, ${onceOut} after`,
+);
+
 aliceWs.socket.close();
 
 const finalHealth = await (await fetch(`${WORKER}/health`)).json();

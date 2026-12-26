@@ -15,7 +15,7 @@
     "@sakina/db": "workspace:*",
     "@sakina/protocol": "workspace:*",
     "ioredis": "^5.4.2",
-    "ws": "^8.18.0",
+    "ws": "^8.23.4",
     "zod": "^3.24.1"
   },
   "devDependencies": {

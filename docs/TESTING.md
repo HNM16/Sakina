@@ -25,9 +25,11 @@ curl localhost:4001/health
 ```
 
 The API health response tells you which mode it is in — `email_provider`,
-`otp_dev_mode`, `invite_only`. With `OTP_DEV_MODE=true` (the default) the
-verification code comes back in the HTTP response, so **nothing needs
-configuring to sign in.**
+`otp_dev_mode`, `invite_only`. With dev mode on, the verification code comes
+back in the HTTP response to a caller on this machine or its own network, so
+**nothing needs configuring to sign in.** Left unset, `OTP_DEV_MODE` is on only
+where nothing real is configured: the development secrets, the console email
+provider and the SMS stub, outside production.
 
 ---
 
@@ -41,17 +43,17 @@ Eleven suites:
 
 | Suite | What it proves |
 | --- | --- |
-| `pnpm test:auth` | 15 checks. Every Gmail and Yandex address variant lands on **one** account; non-Gmail dots stay distinct; disposable domains refused; reserved test identities work but stay contained; one device cannot farm accounts. |
-| `pnpm test:bans` | 10 checks. A banned user with a **new email on the same handset** is refused. Also asserts the honest limits — a factory reset gets through. |
-| `pnpm test:messaging` | 24 checks. Two users exchange Tajik text; a retried send whose ack was lost does **not** duplicate; a client that went offline catches up; non-members are refused. |
-| `pnpm test:social` | 48 checks. Groups, channels and attachments. A channel subscriber is refused at **every** entry point, not just shown a hidden composer; a removed member loses history *and* media; a key from one chat cannot be redeemed for another; `text/html` and SVG are refused outright; a full upload round trip returns the same bytes. Needs `STORAGE_PROVIDER=local`. |
+| `pnpm test:auth` | Every Gmail and Yandex address variant lands on **one** account; non-Gmail dots stay distinct; disposable domains refused; reserved test identities work but stay contained; one device cannot farm accounts; codes, refreshes, invites and signups hold their limits when asked all at once; signing out ends the session. |
+| `pnpm test:bans` | A banned user with a **new email on the same handset** is refused. Also asserts the honest limits — a factory reset gets through. |
+| `pnpm test:messaging` | Two users exchange Tajik text; a retried send whose ack was lost does **not** duplicate; a client that went offline catches up; non-members are refused. |
+| `pnpm test:social` | Groups, channels and attachments. A channel subscriber is refused at **every** entry point, not just shown a hidden composer; a removed member loses history *and* media; a key from one chat cannot be redeemed for another; `text/html` and SVG are refused outright; a full upload round trip returns the same bytes. Needs `STORAGE_PROVIDER=local`. |
 | `pnpm test:l10n` | 8 checks. Every user-facing string exists in all three languages; every key the UI asks for is defined — `t()` returns the key itself on a miss, so a typo ships as a button labelled `chanel_name`; the six Tajik characters appear in real copy; no key is defined twice — a duplicate is a Dart compile error but a silent overwrite in the JavaScript that reads the table, which is exactly how one shipped. |
 | `pnpm test:motion` | 7 checks. Every animating file reaches the reduce-motion gate; every duration comes from the vocabulary in `motion.dart` rather than being written at the call site; the gate returns exactly `Duration.zero`, because shortening an animation is not disabling it. Verified to catch both failure modes by deliberately introducing each. |
 | `pnpm test:dart` | 4 checks. Imports resolve, packages are declared, brackets balance, no Sakina-named symbol is referenced but undefined. Runs anywhere in about a second with no toolchain. Not a compiler — that is `test:flutter`'s job. |
 | `pnpm test:boundaries` | 5 checks. No section imports a sibling; nothing outside the sections tree reaches into one; the sign-in flow is sealed in both directions; every section directory is in the registry. See `docs/BOUNDARIES.md` for why this is checked rather than agreed. |
 | `pnpm test:design` | 2 checks. Colour literals appear only in `theme.dart`, and the palette is reachable from the context. Catches the quiet permanent failure where a hex typed into a widget stops tracking the theme. |
 | `pnpm test:flutter` | The real thing: `flutter analyze` over `apps/mobile`, which sees types, lints, deprecations and per-file imports. Skips with a loud banner and exit 0 where there is no SDK, because a missing toolchain is a fact about the machine and a suite that goes red for that teaches people to ignore red. |
-| `pnpm test:push` | 17 checks. A device with the app **closed** gets a notification; a device with it **open** does not; the sender is never notified of their own message; no message text appears in the payload; a dead token is retired rather than retried forever. Needs the worker running with `PUSH_PROVIDER=console`. |
+| `pnpm test:push` | A device with the app **closed** gets a notification; a device with it **open** does not; the sender is never notified of their own message; no message text appears in the payload; a dead token is retired rather than retried forever. Needs the worker running with `PUSH_PROVIDER=console`. |
 
 Each prints a tick per check and exits non-zero on failure. Run them after any
 change to auth or the protocol.
@@ -66,14 +68,22 @@ Two more that are not in `pnpm test` because they need a browser:
 **The server configuration the suites expect.** They assert real limits, so the
 server has to be running with the limits they assert. `test:auth` checks that one
 device *cannot* farm accounts, which means `MAX_SIGNUPS_PER_DEVICE` must be at
-its default of 3 — but the same suite creates a dozen accounts from one address,
-so the per-IP ceiling has to be lifted and the resend cooldown turned off:
+its default of 3 — but the same suite creates dozens of accounts from one
+address, so the per-IP ceiling and the ceiling on code requests per network have
+to be lifted and the resend cooldown turned off:
 
 ```bash
 MAX_SIGNUPS_PER_DEVICE=3 MAX_SIGNUPS_PER_IP=1000000 \
-OTP_RESEND_COOLDOWN_SECONDS=0 TEST_IDENTITIES="qa@sakina.tj:000000" \
-STORAGE_PROVIDER=local pnpm dev
+OTP_RESEND_COOLDOWN_SECONDS=0 OTP_REQUESTS_PER_IP_PER_HOUR=1000000 \
+TEST_IDENTITIES="qa@sakina.tj:000000" STORAGE_PROVIDER=local pnpm dev
 ```
+
+`test:bans` also reads the database and Redis directly, so give it the same
+`DATABASE_URL`, `REDIS_URL` and `OTP_PEPPER` as the server.
+
+`test:auth` makes one wrong guess on the reserved identity each run, and one
+network is allowed ten an hour. After that its reserved-identity checks answer
+429: wait, or delete the `sakina:limit:reserved:*` keys on your own test Redis.
 
 Getting this wrong produces two failures that look like regressions and are not:
 a reserved identity that cannot sign in (no `TEST_IDENTITIES`) and an

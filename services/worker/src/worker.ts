@@ -91,7 +91,10 @@ export async function startWorker(env: Env) {
       const provider = providers[target.pushProvider];
       if (!provider) continue;
 
-      const outcome = await provider.send(message);
+      // One device's failure is one device's: the rest of the job still goes.
+      const outcome = await provider
+        .send(message)
+        .catch((err) => ({ status: "failed" as const, reason: String(err) }));
 
       switch (outcome.status) {
         case "sent":
@@ -142,7 +145,8 @@ export async function startWorker(env: Env) {
 
     // Lets a test assert what was actually sent, without a handset or a
     // Firebase project. Off in production by construction — loadEnv refuses.
-    if (req.url === "/dev/pushes" && env.PUSH_DEV_INSPECT) {
+    const local = /^(::1|(::ffff:)?127\.)/.test(req.socket.remoteAddress ?? "");
+    if (req.url === "/dev/pushes" && env.PUSH_DEV_INSPECT && local) {
       res.writeHead(200, { "content-type": "application/json" });
       res.end(JSON.stringify({ pushes: consoleProvider.sent }));
       return;

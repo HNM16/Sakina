@@ -25,3 +25,16 @@ export async function publishFanout(redis: Redis, envelope: FanoutEnvelope): Pro
   if (envelope.user_ids.length === 0) return;
   await redis.publish(FANOUT_CHANNEL, JSON.stringify(envelope));
 }
+
+/**
+ * Accounts whose sessions changed. The gateway looks those accounts up in the
+ * database again and closes the sockets no session stands behind; the notice
+ * itself carries no authority. The heartbeat makes the same check, so a lost
+ * notice only delays it.
+ */
+export const SESSIONS_CHANNEL = "sakina:sessions";
+
+export async function publishSessionsChanged(redis: Redis, userIds: string[]): Promise<void> {
+  if (userIds.length === 0) return;
+  await redis.publish(SESSIONS_CHANNEL, JSON.stringify({ user_ids: userIds }));
+}

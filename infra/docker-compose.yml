@@ -1,5 +1,7 @@
 name: sakina
 
+# Ports are published to this machine only: the passwords here are public, and
+# ports Docker publishes are not stopped by the host firewall.
 services:
   postgres:
     image: postgres:16-alpine
@@ -13,7 +15,7 @@ services:
       POSTGRES_INITDB_ARGS: "--locale-provider=icu --icu-locale=tg-TJ --encoding=UTF8"
       LANG: C.UTF-8
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -26,7 +28,7 @@ services:
     image: redis:7-alpine
     command: ["redis-server", "--appendonly", "no", "--save", ""]
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -43,8 +45,8 @@ services:
       MINIO_ROOT_USER: sakina
       MINIO_ROOT_PASSWORD: sakina-dev-secret
     ports:
-      - "9000:9000"
-      - "9001:9001"
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
     volumes:
       - minio_data:/data
     healthcheck:
@@ -62,10 +64,22 @@ services:
     network_mode: host
     command:
       - --listening-port=3478
+      # A relay with a public password is anybody's relay, so it listens to this
+      # machine until a real address and password are given.
+      - --listening-ip=${TURN_LISTEN_IP:-127.0.0.1}
+      - --no-multicast-peers
+      - --denied-peer-ip=0.0.0.0-0.255.255.255
+      - --denied-peer-ip=10.0.0.0-10.255.255.255
+      - --denied-peer-ip=100.64.0.0-100.127.255.255
+      - --denied-peer-ip=127.0.0.0-127.255.255.255
+      - --denied-peer-ip=169.254.0.0-169.254.255.255
+      - --denied-peer-ip=172.16.0.0-172.31.255.255
+      - --denied-peer-ip=192.168.0.0-192.168.255.255
+      - --no-cli
       - --fingerprint
       - --lt-cred-mech
       - --realm=sakina.local
-      - --user=sakina:sakina-dev-secret
+      - --user=sakina:${TURN_PASSWORD:-sakina-dev-secret}
 
 volumes:
   postgres_data:

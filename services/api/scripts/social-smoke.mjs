@@ -16,6 +16,7 @@
  *   - does a full upload round trip return the same bytes?
  */
 import { randomUUID } from "node:crypto";
+import http from "node:http";
 
 const API = process.env.API_URL ?? "http://127.0.0.1:4000";
 
@@ -358,6 +359,209 @@ const tampered = urlResponse.url.replace(/sig=([0-9a-f]{8})/, "sig=deadbeef");
 const tamperedFetch = await fetch(tampered);
 check("a tampered signature is rejected", tamperedFetch.status === 403,
   `status ${tamperedFetch.status}`);
+
+// ---------------------------------------------------------------------------
+console.log("\nrules of a room");
+
+const post = (path, session, body) =>
+  raw(path, { method: "POST", headers: auth(session), body: JSON.stringify(body) });
+const patch = (path, session, body) =>
+  raw(path, { method: "PATCH", headers: auth(session), body: JSON.stringify(body) });
+const remove = (chatId, session, userId) =>
+  raw(`/v1/chats/${chatId}/members/${userId}`, { method: "DELETE", headers: auth(session) });
+const summaryOf = async (session, chatId) =>
+  (await api("/v1/chats", { headers: auth(session) })).chats.find((c) => c.id === chatId);
+
+const first = await register(`first${stamp}@example.com`);
+const second = await register(`second${stamp}@example.com`);
+const room = await api("/v1/chats", {
+  method: "POST",
+  headers: auth(owner),
+  body: JSON.stringify({ kind: "channel", title: "Room", username: `room_${stamp}` }),
+});
+for (const who of [first, second]) await post("/v1/chats/join", who, { username: room.username });
+
+const seenBySecond = await api(`/v1/chats/${room.id}/members`, { headers: auth(second) });
+const summaryForSecond = await summaryOf(second, room.id);
+const shown = [...seenBySecond.members, ...summaryForSecond.members].map((m) => m.id);
+check("subscribers are not shown to each other",
+  !shown.includes(first.user.id) && shown.includes(second.user.id) && shown.includes(owner.user.id));
+check("the count stays exact for a subscriber",
+  summaryForSecond.member_count === 3 && seenBySecond.total === 3,
+  `count=${summaryForSecond.member_count} total=${seenBySecond.total}`);
+
+for (const who of [first, second]) {
+  await post(`/v1/chats/${room.id}/role`, owner, { user_id: who.user.id, role: "admin" });
+}
+const handleByAdmin = await patch(`/v1/chats/${room.id}`, first, { username: `mine_${stamp}` });
+const titleByAdmin = await patch(`/v1/chats/${room.id}`, first, { title: "Room 2" });
+check("only the owner changes the handle",
+  handleByAdmin.status === 403 && titleByAdmin.status === 200,
+  `handle ${handleByAdmin.status}, title ${titleByAdmin.status}`);
+
+const adminByAdmin = await remove(room.id, first, second.user.id);
+const adminByOwner = await remove(room.id, owner, second.user.id);
+check("only the owner removes an admin",
+  adminByAdmin.status === 403 && adminByOwner.status === 204,
+  `admin ${adminByAdmin.status}, owner ${adminByOwner.status}`);
+
+await post("/v1/chats/join", second, { username: room.username });
+const returned = await summaryOf(second, room.id);
+check("someone who comes back is a plain member",
+  returned.role === "member" && returned.can_post === false, returned.role);
+
+const seqBefore = (await summaryOf(owner, group.id)).last_seq;
+const nobody = await remove(group.id, owner, second.user.id);
+const seqAfter = (await summaryOf(owner, group.id)).last_seq;
+check("removing nobody writes nothing", nobody.status === 204 && seqAfter === seqBefore,
+  `seq ${seqBefore} -> ${seqAfter}`);
+
+const opened = await Promise.all(
+  Array.from({ length: 10 }, (_, i) =>
+    post("/v1/chats", i % 2 ? first : second, {
+      kind: "direct",
+      peer_id: i % 2 ? second.user.id : first.user.id,
+    }),
+  ),
+);
+check("two people share one chat, even opened at once",
+  new Set(opened.map((r) => r.body?.id)).size === 1 && opened.every((r) => r.status === 201),
+  `${new Set(opened.map((r) => r.body?.id)).size} chat(s)`);
+
+await post(`/v1/chats/${group.id}/read`, owner, { up_to_seq: 1_000_000 });
+const readTo = await summaryOf(owner, group.id);
+check("a read cursor stops at the last message",
+  readTo.last_seq > 0 && readTo.read_up_to_seq === readTo.last_seq,
+  `read ${readTo.read_up_to_seq} of ${readTo.last_seq}`);
+
+const reservedNew = await post("/v1/chats", first, {
+  kind: "channel", title: "X", username: "sakina_support",
+});
+const reservedRename = await patch(`/v1/chats/${room.id}`, owner, { username: "admin" });
+check("a handle that speaks for Sakina is reserved",
+  reservedNew.status === 409 && reservedRename.status === 409,
+  `create ${reservedNew.status}, rename ${reservedRename.status}`);
+
+const resembling = await post("/v1/chats", first, {
+  kind: "channel", title: "X", username: `sakina_${stamp}`,
+});
+check("a name that only resembles one is free", resembling.status === 201,
+  `status ${resembling.status}`);
+
+const claims = await Promise.all(
+  Array.from({ length: 8 }, () =>
+    post("/v1/chats", owner, { kind: "channel", title: "X", username: `claim_${stamp}` }),
+  ),
+);
+const claimed = claims.filter((c) => c.status === 201).length;
+check("a handle goes to one channel, even claimed at once",
+  claimed === 1 && claims.filter((c) => c.status === 409).length === 7,
+  claims.map((c) => c.status).join(" "));
+
+const history = await raw(`/v1/chats/${group.id}/messages?after_seq=1e300`, { headers: auth(owner) });
+const page = await raw(`/v1/chats/${group.id}/members?offset=1e300`, { headers: auth(owner) });
+const cursor = await post(`/v1/chats/${group.id}/read`, owner, { up_to_seq: 1e300 });
+check("a number too large to count is refused",
+  history.status === 400 && page.status === 400 && cursor.status === 400,
+  `after_seq ${history.status}, offset ${page.status}, up_to_seq ${cursor.status}`);
+
+// ---------------------------------------------------------------------------
+console.log("\nuploads");
+
+const bytes = Buffer.alloc(200_000, 7);
+const ticketFor = (size) =>
+  api("/v1/media/upload", {
+    method: "POST",
+    headers: auth(owner),
+    body: JSON.stringify({ chat_id: group.id, name: "a.zip", mime: "application/zip", size }),
+  });
+const downloadOf = async (key) =>
+  (await api(`/v1/media/url?key=${encodeURIComponent(key)}&chat_id=${group.id}`, {
+    headers: auth(owner),
+  })).url;
+const putTo = async (url, headers, body) =>
+  (await fetch(url, { method: "PUT", headers, body, duplex: "half" })).status;
+const stored = async (key) => {
+  const res = await fetch(await downloadOf(key));
+  return res.status === 200 ? Buffer.from(await res.arrayBuffer()) : res.status;
+};
+
+const bounded = await ticketFor(bytes.length);
+const tooLong = Buffer.alloc(bytes.length + 1, 7);
+const announced = await putTo(bounded.url, bounded.headers, tooLong);
+// A stream has no content-length, so only counting what arrives can stop it.
+const unannounced = await putTo(bounded.url, bounded.headers, new Blob([tooLong]).stream());
+const left = await stored(bounded.key);
+check("an upload takes no more than was declared",
+  announced === 403 && unannounced === 400 && left === 404,
+  `announced ${announced}, unannounced ${unannounced}, stored ${left.length ?? left}`);
+
+const once = await ticketFor(bytes.length);
+const firstPut = await putTo(once.url, once.headers, bytes);
+const samePut = await putTo(once.url, once.headers, bytes);
+check("the same upload twice is fine", firstPut === 204 && samePut === 204,
+  `${firstPut}, ${samePut}`);
+const otherPut = await putTo(once.url, once.headers, Buffer.alloc(bytes.length, 8));
+const shorterPut = await putTo(once.url, once.headers, bytes.subarray(1));
+const kept = await stored(once.key);
+check("a key is written once",
+  otherPut === 409 && shorterPut === 409 && Buffer.isBuffer(kept) && kept.equals(bytes),
+  `other bytes ${otherPut}, fewer bytes ${shorterPut}`);
+
+const readOnly = await putTo(`${await downloadOf(once.key)}&max=${bytes.length}`, once.headers, bytes);
+check("a download link cannot write", readOnly === 403, `status ${readOnly}`);
+
+const unsigned = await ticketFor(bytes.length);
+const bare = await putTo(unsigned.url.split("?")[0], unsigned.headers, bytes);
+const forgedSig = await putTo(unsigned.url.replace(/sig=[0-9a-f]{8}/, "sig=deadbeef"),
+  unsigned.headers, bytes);
+check("an unsigned upload is refused",
+  bare === 403 && forgedSig === 403 && (await stored(unsigned.key)) === 404,
+  `no signature ${bare}, wrong signature ${forgedSig}`);
+
+const broken = await ticketFor(bytes.length);
+await new Promise((resolve) => {
+  const req = http.request(broken.url, {
+    method: "PUT",
+    headers: { ...broken.headers, "content-length": bytes.length },
+  });
+  req.on("error", () => {});
+  req.on("close", resolve);
+  req.write(bytes.subarray(0, bytes.length / 2), () => setTimeout(() => req.destroy(), 200));
+});
+await new Promise((resolve) => setTimeout(resolve, 200));
+const half = await stored(broken.key);
+const again = await putTo(broken.url, broken.headers, bytes);
+const whole = await stored(broken.key);
+check("an upload cut off halfway can be sent again",
+  half === 404 && again === 204 && Buffer.isBuffer(whole) && whole.equals(bytes),
+  `half stored ${half.length ?? half}, again ${again}`);
+
+const resent = await ticketFor(bytes.length);
+const earlier = http.request(resent.url, {
+  method: "PUT",
+  headers: { ...resent.headers, "content-length": bytes.length },
+});
+earlier.on("error", () => {});
+const earlierClosed = new Promise((resolve) => earlier.on("close", () => resolve(true)));
+earlier.write(bytes.subarray(0, bytes.length / 2));
+await new Promise((resolve) => setTimeout(resolve, 200));
+const later = await putTo(resent.url, resent.headers, bytes);
+const letGo = await Promise.race([
+  earlierClosed,
+  new Promise((resolve) => setTimeout(() => resolve(false), 2000)),
+]);
+earlier.destroy();
+const arrived = await stored(resent.key);
+check("the newest upload of a key takes over",
+  later === 204 && letGo && Buffer.isBuffer(arrived) && arrived.equals(bytes),
+  `later ${later}, earlier ${letGo ? "closed" : "still open"}`);
+
+const badPath = `${API}/v1/media/%25E0%25A4?exp=9999999999&max=10&sig=x`;
+const badPut = await putTo(badPath, {}, "x");
+const badGet = (await fetch(badPath)).status;
+check("a malformed link is refused", badPut === 403 && badGet === 403,
+  `put ${badPut}, get ${badGet}`);
 
 console.log(
   failures === 0 ? "\nAll checks passed.\n" : `\n${failures} check(s) failed.\n`,

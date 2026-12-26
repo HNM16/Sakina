@@ -10,6 +10,10 @@ const Env = z.object({
   /** Sends allowed per connection per window. Cheap insurance against a runaway client. */
   SEND_RATE_LIMIT: z.coerce.number().int().positive().default(30),
   SEND_RATE_WINDOW_MS: z.coerce.number().int().positive().default(10_000),
+  /** How many reverse proxies sit in front, as for the API. */
+  TRUST_PROXY: z.coerce.number().int().nonnegative().default(0),
+  /** Sockets one client address may have waiting to say `hello`. */
+  MAX_PENDING_PER_CLIENT: z.coerce.number().int().positive().default(100),
 });
 
 export type Env = z.infer<typeof Env>;

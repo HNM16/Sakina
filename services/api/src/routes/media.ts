@@ -1,3 +1,4 @@
+import { Readable } from "node:stream";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import {
@@ -11,6 +12,7 @@ import {
   MEDIA_LIMITS,
   isValidKey,
   safeFilename,
+  takeUploadBudget,
   THUMBNAIL_LIMIT,
 } from "@sakina/core";
 import { UploadRequestBody } from "@sakina/protocol";
@@ -56,6 +58,7 @@ export function registerMediaRoutes(app: FastifyInstance, ctx: AppContext): void
       body.thumbnail ? "image" : kind,
       extensionFor(body.name, body.mime),
     );
+    await takeUploadBudget(ctx.redis, userId, body.size);
     const ticket = await ctx.storage.createUpload({ key, mime: body.mime, size: body.size });
 
     return reply.status(201).send({
@@ -109,42 +112,84 @@ export function registerMediaRoutes(app: FastifyInstance, ctx: AppContext): void
   if (!(storage instanceof LocalStorage)) return;
 
   const SignedQuery = z.object({ exp: z.coerce.number().int(), sig: z.string().min(1) });
-
-  // Media arrives as raw bytes, not JSON. Registered on this plugin instance
-  // only, so the rest of the API keeps its strict JSON parsing and its 256KB
-  // body limit — a 64MB ceiling applied globally would turn every endpoint
-  // into a memory-exhaustion target.
-  app.addContentTypeParser("*", { parseAs: "buffer" }, (_req, body, done) => {
-    done(null, body);
-  });
-
-  app.put("/media/*", { bodyLimit: MEDIA_LIMITS.file + 4096 }, async (req, reply) => {
-    const key = decodeURIComponent((req.params as Record<string, string>)["*"] ?? "");
-    const { exp, sig } = SignedQuery.parse(req.query);
-
-    // The signature IS the authorisation. There is no bearer token on this
-    // request, exactly as there would not be on a presigned S3 PUT.
-    if (!isValidKey(key) || !storage.verify(key, exp, sig)) {
-      throw new DomainError("forbidden", "invalid or expired upload URL");
+  const UploadQuery = SignedQuery.extend({ max: z.coerce.number().int().positive() });
+  /** Empty, which is no key at all, when the percent encoding is malformed. */
+  const keyOf = (params: unknown): string => {
+    try {
+      return decodeURIComponent((params as Record<string, string>)["*"] ?? "");
+    } catch {
+      return "";
     }
+  };
 
-    const body = req.body;
-    if (!Buffer.isBuffer(body)) {
-      throw new DomainError("bad_request", "expected a binary body");
-    }
+  // Media arrives as raw bytes, whatever content-type it is labelled with, so
+  // this scope drops the JSON and text parsers and hands the request stream to
+  // the handler unread. Nothing here limits the length: storage.put does. It is
+  // scoped to the one route: the rest of the API keeps strict JSON parsing and
+  // its 256KB body limit.
+  void app.register(async (files) => {
+    files.removeAllContentTypeParsers();
+    files.addContentTypeParser("*", (_req, payload, done) => {
+      done(null, payload);
+    });
 
-    const kind = key.split("/")[2] as "image" | "video" | "file";
-    assertWithinLimit(kind, body.length, false);
+    files.put(
+      "/media/*",
+      {
+        // The signature IS the authorisation. There is no bearer token on this
+        // request, exactly as there would not be on a presigned S3 PUT. It is
+        // checked here, before any of the body is read.
+        onRequest: async (req, reply) => {
+          const key = keyOf(req.params);
+          const query = UploadQuery.safeParse(req.query);
+          if (
+            !query.success ||
+            !isValidKey(key) ||
+            !storage.verify("PUT", key, query.data.exp, query.data.sig, query.data.max) ||
+            Number(req.headers["content-length"] ?? 0) > query.data.max
+          ) {
+            // Closes the connection rather than draining an unwanted body.
+            reply.header("connection", "close");
+            throw new DomainError("forbidden", "invalid or expired upload URL");
+          }
+        },
+      },
+      async (req, reply) => {
+        const key = keyOf(req.params);
+        const { max } = UploadQuery.parse(req.query);
 
-    await storage.put(key, body);
-    return reply.status(204).send();
+        const body = req.body;
+        if (!(body instanceof Readable)) {
+          throw new DomainError("bad_request", "expected a binary body");
+        }
+
+        const kind = key.split("/")[2] as "image" | "video" | "file";
+        // Kept, because an upload that ends early lets go of its request.
+        const { socket } = req.raw;
+        try {
+          await storage.put(key, body, Math.min(max, MEDIA_LIMITS[kind]));
+        } catch (err) {
+          // A caller who hangs up, or has started the same upload again, leaves
+          // nobody to answer and nothing to log.
+          const { code } = err as NodeJS.ErrnoException;
+          if (code === "ECONNRESET" || code === "ERR_STREAM_PREMATURE_CLOSE" || code === "ABORT_ERR") {
+            socket.destroy();
+            return reply.hijack();
+          }
+          // Closes the connection rather than draining the rest of the body.
+          reply.header("connection", "close");
+          throw err;
+        }
+        return reply.status(204).send();
+      },
+    );
   });
 
   app.get("/media/*", async (req, reply) => {
-    const key = decodeURIComponent((req.params as Record<string, string>)["*"] ?? "");
+    const key = keyOf(req.params);
     const { exp, sig } = SignedQuery.parse(req.query);
 
-    if (!isValidKey(key) || !storage.verify(key, exp, sig)) {
+    if (!isValidKey(key) || !storage.verify("GET", key, exp, sig)) {
       throw new DomainError("forbidden", "invalid or expired media URL");
     }
     if (!(await storage.exists(key))) {
@@ -166,6 +211,7 @@ export function registerMediaRoutes(app: FastifyInstance, ctx: AppContext): void
       )
       .header("cache-control", "private, max-age=3600")
       .header("x-content-type-options", "nosniff")
-      .send(await storage.get(key));
+      .header("content-length", await storage.size(key))
+      .send(storage.stream(key));
   });
 }

@@ -39,6 +39,14 @@ export interface InsertMessageResult {
   deduped: boolean;
 }
 
+/** A `client_id` answers only to the account that sent it. */
+function retryOf(stored: Message, senderId: string): InsertMessageResult {
+  if (stored.sender_id !== senderId) {
+    throw new DomainError("forbidden", "that client_id is already in use");
+  }
+  return { message: stored, deduped: true };
+}
+
 /**
  * The write path.
  *
@@ -58,7 +66,7 @@ export async function insertMessage(
   input: InsertMessageInput,
 ): Promise<InsertMessageResult> {
   const existing = await findByClientId(db, input.chatId, input.clientId);
-  if (existing) return { message: existing, deduped: true };
+  if (existing) return retryOf(existing, input.senderId);
 
   try {
     return await db.transaction(async (tx) => {
@@ -141,7 +149,7 @@ export async function insertMessage(
     // the canonical one — the seq we burned is simply skipped.
     if (isUniqueViolation(err)) {
       const raced = await findByClientId(db, input.chatId, input.clientId);
-      if (raced) return { message: raced, deduped: true };
+      if (raced) return retryOf(raced, input.senderId);
     }
     throw err;
   }

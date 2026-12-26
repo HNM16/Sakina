@@ -66,7 +66,7 @@ export type MessageType = z.infer<typeof MessageType>;
  * reply is still a real message and losing it because its parent is missing
  * would be worse than showing it without context.
  */
-const ReplyTo = z.number().int().positive().optional();
+const ReplyTo = z.number().int().positive().safe().optional();
 
 export const TextPayload = z.object({
   type: z.literal("text"),
@@ -89,20 +89,20 @@ export type MediaKind = z.infer<typeof MediaKind>;
 export const MediaPayload = z.object({
   type: z.literal("media"),
   kind: MediaKind,
-  key: z.string().min(1), // object-storage key, not a signed URL — URLs expire, keys don't
-  mime: z.string().min(1),
-  size: z.number().int().nonnegative(),
-  width: z.number().int().positive().optional(),
-  height: z.number().int().positive().optional(),
+  key: z.string().min(1).max(160), // object-storage key, not a signed URL — URLs expire, keys don't
+  mime: z.string().min(1).max(160),
+  size: z.number().int().nonnegative().safe(),
+  width: z.number().int().positive().safe().optional(),
+  height: z.number().int().positive().safe().optional(),
   /** Videos only. Rendered before playback so the row does not resize on load. */
-  duration_ms: z.number().int().positive().optional(),
+  duration_ms: z.number().int().positive().safe().optional(),
   /**
    * Poster frame for a video, or a downscaled preview for a large image.
    *
    * This is the field that decides whether the app is usable on Tajik mobile
    * data: without it, opening a chat downloads every full-size photo in it.
    */
-  thumb_key: z.string().min(1).optional(),
+  thumb_key: z.string().min(1).max(160).optional(),
   /** Original filename. Meaningless for photos, essential for documents. */
   name: z.string().min(1).max(255).optional(),
   caption: z.string().max(1024).optional(),
@@ -111,8 +111,8 @@ export const MediaPayload = z.object({
 
 export const VoicePayload = z.object({
   type: z.literal("voice"),
-  key: z.string().min(1),
-  duration_ms: z.number().int().positive(),
+  key: z.string().min(1).max(160),
+  duration_ms: z.number().int().positive().safe(),
   /** Coarse amplitude buckets for the waveform UI. Kept tiny — this ships over 3G. */
   waveform: z.array(z.number().int().min(0).max(31)).max(128).optional(),
 });

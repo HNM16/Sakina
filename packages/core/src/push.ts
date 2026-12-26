@@ -70,6 +70,12 @@ export function pushCopy(locale: string | undefined, isGroup = false) {
   return { title: copy.title, body: isGroup ? copy.bodyGroup : copy.body };
 }
 
+/**
+ * How long a push service may take to answer. The worker sends one at a time, so
+ * a request that never ends would hold up every notification behind it.
+ */
+const SEND_TIMEOUT_MS = 10_000;
+
 // ---------------------------------------------------------------------------
 // Development
 // ---------------------------------------------------------------------------
@@ -152,6 +158,7 @@ export class FcmPushProvider implements PushProvider {
     const res = await fetch(tokenUrl, {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
+      signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
       body: new URLSearchParams({
         grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
         assertion,
@@ -179,6 +186,7 @@ export class FcmPushProvider implements PushProvider {
 
     const res = await fetch(url, {
       method: "POST",
+      signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
       headers: {
         "content-type": "application/json",
         authorization: `Bearer ${accessToken}`,
@@ -282,6 +290,11 @@ export class ApnsPushProvider implements PushProvider {
   }
 
   async send(message: PushMessage): Promise<PushOutcome> {
+    // The token is chosen by the device and becomes part of the request path.
+    if (!/^[0-9a-f]{8,512}$/i.test(message.token)) {
+      return { status: "unregistered", reason: "not an APNs device token" };
+    }
+
     let jwt: string;
     try {
       jwt = await this.getJwt();
@@ -319,6 +332,11 @@ export class ApnsPushProvider implements PushProvider {
 
       let status = 0;
       let body = "";
+
+      req.setTimeout(SEND_TIMEOUT_MS, () => {
+        req.close(http2.NGHTTP2_CANCEL);
+        resolve({ status: "failed", reason: "timed out" });
+      });
 
       req.on("response", (headers) => {
         status = Number(headers[http2.HTTP2_HEADER_STATUS] ?? 0);

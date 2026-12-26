@@ -3,7 +3,8 @@ import { z } from "zod";
 const Env = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   WORKER_PORT: z.coerce.number().int().positive().default(4003),
-  WORKER_HOST: z.string().default("0.0.0.0"),
+  /** Only health and dev checks are served here, so it listens to this machine. */
+  WORKER_HOST: z.string().default("127.0.0.1"),
   DATABASE_URL: z.string().default("postgres://sakina:sakina@localhost:5432/sakina"),
   REDIS_URL: z.string().default("redis://localhost:6379"),
 
@@ -27,14 +28,14 @@ const Env = z.object({
   APNS_BUNDLE_ID: z.string().default("tj.sakina.app"),
   APNS_ENVIRONMENT: z.enum(["production", "sandbox"]).default("sandbox"),
 
-  /** Exposes recently sent pushes at /dev/pushes. Never enabled in production. */
-  PUSH_DEV_INSPECT: z
-    .string()
-    .default("true")
-    .transform((v) => v === "true"),
+  /**
+   * Exposes recently sent pushes at /dev/pushes, to this machine only. On unless
+   * said otherwise outside production, and never enabled in production.
+   */
+  PUSH_DEV_INSPECT: z.string().optional(),
 });
 
-export type Env = z.infer<typeof Env>;
+export type Env = Omit<z.infer<typeof Env>, "PUSH_DEV_INSPECT"> & { PUSH_DEV_INSPECT: boolean };
 
 export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   const parsed = Env.safeParse(source);
@@ -43,11 +44,18 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     process.exit(1);
   }
 
-  if (parsed.data.NODE_ENV === "production") {
+  const inspect = parsed.data.PUSH_DEV_INSPECT;
+  const env: Env = {
+    ...parsed.data,
+    PUSH_DEV_INSPECT:
+      inspect === undefined ? parsed.data.NODE_ENV !== "production" : inspect === "true",
+  };
+
+  if (env.NODE_ENV === "production") {
     if (parsed.data.PUSH_PROVIDER === "console") {
       throw new Error("PUSH_PROVIDER must be 'real' in production");
     }
-    if (parsed.data.PUSH_DEV_INSPECT) {
+    if (env.PUSH_DEV_INSPECT) {
       throw new Error("PUSH_DEV_INSPECT must be false in production");
     }
   }
@@ -60,5 +68,5 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     }
   }
 
-  return parsed.data;
+  return env;
 }

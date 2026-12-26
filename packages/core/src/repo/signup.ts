@@ -1,8 +1,10 @@
-import { and, count, eq, gt, isNotNull } from "drizzle-orm";
+import { and, count, eq, gt, isNotNull, sql } from "drizzle-orm";
 import type { Database } from "@sakina/db";
+import type { AccountTx } from "./users.js";
 import { inviteCodes, inviteRedemptions, signupAttempts } from "@sakina/db";
 import { randomBytes } from "node:crypto";
 import { DomainError } from "../errors.js";
+import { banOnUser } from "./bans.js";
 
 /**
  * Cost per account.
@@ -48,8 +50,19 @@ export interface SignupContext {
   canonical: string;
 }
 
+/**
+ * Holds signups from one network and one install in line until the surrounding
+ * transaction ends, so the counts below include the ones just before.
+ */
+export async function lockSignup(db: Database | AccountTx, ctx: SignupContext): Promise<void> {
+  // Always network then device: a fixed order cannot deadlock.
+  for (const key of [`signup:ip:${ctx.ipHash ?? ""}`, `signup:device:${ctx.deviceId}`]) {
+    await db.execute(sql`select pg_advisory_xact_lock(hashtext(${key}))`);
+  }
+}
+
 export async function assertSignupAllowed(
-  db: Database,
+  db: Database | AccountTx,
   ctx: SignupContext,
   limits: SignupLimits = DEFAULT_SIGNUP_LIMITS,
 ): Promise<void> {
@@ -95,7 +108,7 @@ export async function assertSignupAllowed(
 }
 
 export async function recordSignup(
-  db: Database,
+  db: Database | AccountTx,
   ctx: SignupContext,
   succeeded: boolean,
 ): Promise<void> {
@@ -130,7 +143,7 @@ export interface CreateInviteInput {
   expiresAt?: Date | undefined;
 }
 
-export async function createInvite(db: Database, input: CreateInviteInput = {}): Promise<string> {
+export async function createInvite(db: Database | AccountTx, input: CreateInviteInput = {}): Promise<string> {
   const code = generateInviteCode();
 
   await db.insert(inviteCodes).values({
@@ -148,28 +161,50 @@ export async function createInvite(db: Database, input: CreateInviteInput = {}):
  * Claim one use of a code. Decrements under a row lock and only when uses
  * remain, so a code shared in a group chat cannot be redeemed past its limit by
  * everyone tapping at once.
+ *
+ * An invite is worth what its maker's account is: while that account is banned
+ * the code reads as unknown.
  */
-export async function redeemInvite(db: Database, rawCode: string, userId: string): Promise<void> {
+export async function redeemInvite(db: Database | AccountTx, rawCode: string, userId: string): Promise<void> {
   const code = rawCode.trim().toUpperCase();
 
   await db.transaction(async (tx) => {
     const rows = await tx.select().from(inviteCodes).where(eq(inviteCodes.code, code)).limit(1);
 
     const invite = rows[0];
-    if (!invite) throw new DomainError("forbidden", "that invite code is not valid");
+    if (!invite || (invite.createdBy && (await banOnUser(tx, invite.createdBy)))) {
+      throw new DomainError("forbidden", "that invite code is not valid");
+    }
     if (invite.expiresAt && invite.expiresAt.getTime() < Date.now()) {
       throw new DomainError("forbidden", "that invite code has expired");
     }
 
     const claimed = await tx
       .update(inviteCodes)
-      .set({ remainingUses: invite.remainingUses - 1 })
+      .set({ remainingUses: sql`${inviteCodes.remainingUses} - 1` })
       .where(and(eq(inviteCodes.code, code), gt(inviteCodes.remainingUses, 0)))
       .returning({ remainingUses: inviteCodes.remainingUses });
 
     if (!claimed[0]) throw new DomainError("forbidden", "that invite code has been used up");
 
     await tx.insert(inviteRedemptions).values({ code, userId });
+  });
+}
+
+/**
+ * Mint a single-use code for a member who holds fewer than `maxUnused` unused
+ * ones. Returns null when they are at the limit.
+ */
+export async function createMemberInvite(
+  db: Database,
+  userId: string,
+  maxUnused: number,
+): Promise<string | null> {
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`invite:${userId}`}))`);
+    const existing = await listInvitesCreatedBy(tx, userId);
+    if (existing.filter((invite) => invite.remainingUses > 0).length >= maxUnused) return null;
+    return createInvite(tx, { createdBy: userId, uses: 1 });
   });
 }
 
@@ -182,7 +217,7 @@ export async function hasRedeemedInvite(db: Database, userId: string): Promise<b
   return rows.length > 0;
 }
 
-export async function listInvitesCreatedBy(db: Database, userId: string) {
+export async function listInvitesCreatedBy(db: Database | AccountTx, userId: string) {
   return db
     .select()
     .from(inviteCodes)

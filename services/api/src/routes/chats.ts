@@ -31,8 +31,8 @@ export function registerChatRoutes(app: FastifyInstance, ctx: AppContext): void 
    * connected for hours.
    *
    * Each recipient needs their own summary, because `role`, `can_post` and
-   * `read_up_to_seq` differ per viewer. That is one query per member, which is
-   * fine for a group of 200 and is why channels are excluded below.
+   * `read_up_to_seq` differ per viewer. That is a set of queries per person,
+   * which is why only MEMBER_PREVIEW_LIMIT of them are told.
    */
   async function announce(chatId: string, userIds: string[]): Promise<void> {
     // A channel broadcast to 40,000 subscribers is not worth 40,000 queries for
@@ -42,9 +42,7 @@ export function registerChatRoutes(app: FastifyInstance, ctx: AppContext): void 
     const envelopes: FanoutEnvelope[] = [];
 
     for (const userId of recipients) {
-      const summary = (await chatsRepo.listChatsForUser(ctx.db, userId)).find(
-        (c) => c.id === chatId,
-      );
+      const [summary] = await chatsRepo.listChatsForUser(ctx.db, userId, chatId);
       if (summary) envelopes.push({ user_ids: [userId], frame: { t: "chat", d: summary } });
     }
 
@@ -73,6 +71,10 @@ export function registerChatRoutes(app: FastifyInstance, ctx: AppContext): void 
     meta: Record<string, string>,
   ): Promise<void> {
     try {
+      // A channel does not tell its audience who joined or was removed.
+      const membership = event === "member_added" || event === "member_removed";
+      if (membership && (await chatsRepo.getChatKind(ctx.db, chatId)) === "channel") return;
+
       const { message } = await messagesRepo.insertMessage(ctx.db, {
         chatId,
         senderId: actorId,
@@ -138,7 +140,7 @@ export function registerChatRoutes(app: FastifyInstance, ctx: AppContext): void 
         break;
     }
 
-    const chat = (await chatsRepo.listChatsForUser(ctx.db, userId)).find((c) => c.id === chatId);
+    const [chat] = await chatsRepo.listChatsForUser(ctx.db, userId, chatId);
     if (!chat) throw new DomainError("not_found", "chat not found after creation");
 
     if (body.kind !== "direct") {
@@ -170,7 +172,7 @@ export function registerChatRoutes(app: FastifyInstance, ctx: AppContext): void 
 
     await chatsRepo.addMembers(ctx.db, found.id, [userId]);
 
-    const chat = (await chatsRepo.listChatsForUser(ctx.db, userId)).find((c) => c.id === found.id);
+    const [chat] = await chatsRepo.listChatsForUser(ctx.db, userId, found.id);
     if (!chat) throw new DomainError("not_found", "chat not found after joining");
     return reply.status(200).send(chat);
   });
@@ -187,6 +189,11 @@ export function registerChatRoutes(app: FastifyInstance, ctx: AppContext): void 
     if (patch.username !== undefined && membership.kind !== "channel") {
       throw new DomainError("bad_request", "only a channel can have a public handle");
     }
+    // A released handle can be claimed by anyone, so giving one up or changing
+    // it is the owner's call.
+    if (patch.username !== undefined && membership.role !== "owner") {
+      throw new DomainError("forbidden", "only the owner can change the public handle");
+    }
 
     await chatsRepo.updateChat(ctx.db, chatId, {
       title: patch.title,
@@ -200,24 +207,29 @@ export function registerChatRoutes(app: FastifyInstance, ctx: AppContext): void 
     const memberIds = await chatsRepo.getMemberIds(ctx.db, chatId);
     await announce(chatId, memberIds);
 
-    const chat = (await chatsRepo.listChatsForUser(ctx.db, userId)).find((c) => c.id === chatId);
+    const [chat] = await chatsRepo.listChatsForUser(ctx.db, userId, chatId);
     return reply.send(chat);
   });
 
   app.get("/chats/:id/members", async (req, reply) => {
     const { userId } = await requireAuth(ctx, req);
     const { id: chatId } = ChatIdParams.parse(req.params);
-    if (!(await chatsRepo.isMember(ctx.db, chatId, userId))) {
-      throw new DomainError("forbidden", "not a member of this chat");
-    }
+    const membership = await chatsRepo.getMembership(ctx.db, chatId, userId);
+    if (!membership) throw new DomainError("forbidden", "not a member of this chat");
     const query = z
       .object({
         limit: z.coerce.number().int().positive().max(200).default(100),
-        offset: z.coerce.number().int().nonnegative().default(0),
+        offset: z.coerce.number().int().nonnegative().safe().default(0),
       })
       .parse(req.query);
 
-    const result = await chatsRepo.listMembers(ctx.db, chatId, query.limit, query.offset);
+    const result = await chatsRepo.listMembers(
+      ctx.db,
+      chatId,
+      query.limit,
+      query.offset,
+      chatsRepo.seesEveryone(membership.kind, membership.role) ? undefined : userId,
+    );
     return reply.send(result);
   });
 
@@ -264,8 +276,14 @@ export function registerChatRoutes(app: FastifyInstance, ctx: AppContext): void 
     }
     if (!leaving) {
       const target = await chatsRepo.getMembership(ctx.db, params.id, params.userId);
-      if (target?.role === "owner") {
+      // Nothing to remove, so nothing to announce or write into the thread.
+      if (!target) return reply.status(204).send();
+      if (target.role === "owner") {
         throw new DomainError("forbidden", "the owner cannot be removed");
+      }
+      // Removing an admin takes their rights away, which is the owner's call.
+      if (target.role === "admin" && membership.role !== "owner") {
+        throw new DomainError("forbidden", "only the owner can remove an admin");
       }
     }
 
@@ -328,7 +346,7 @@ export function registerChatRoutes(app: FastifyInstance, ctx: AppContext): void 
   app.post("/chats/:id/read", async (req, reply) => {
     const { userId } = await requireAuth(ctx, req);
     const { id: chatId } = ChatIdParams.parse(req.params);
-    const body = z.object({ up_to_seq: z.number().int().nonnegative() }).parse(req.body);
+    const body = z.object({ up_to_seq: z.number().int().nonnegative().safe() }).parse(req.body);
 
     if (!(await chatsRepo.isMember(ctx.db, chatId, userId))) {
       throw new DomainError("forbidden", "not a member of this chat");

@@ -91,6 +91,25 @@ never inline.
 The **server** decides the kind from the mime type, and sends it back in the
 ticket. A client that decided for itself could label an executable as a photo.
 
+## What a signed URL allows
+
+One method on one key. A download link cannot write. An upload link takes at
+most the size declared when it was asked for, and a key is written once: clients
+cache by key, so the bytes behind it never change.
+
+With `local`, an upload is written to disk as it arrives, never held whole in
+memory, and the key appears only once all of it is there. Starting the same
+upload again takes over from the one before it.
+
+The message that carries a key says what the ticket said: a media `kind` that
+disagrees with its `mime` is refused.
+
+With `s3` the upload also signs `content-length` and `if-none-match`, and the
+download asks storage for `Content-Disposition: attachment` and a plain
+`application/octet-stream`.
+
+Each account may ask for 200 uploads an hour and 2 GB a day.
+
 ## Keys
 
 ```

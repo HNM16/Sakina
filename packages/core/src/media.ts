@@ -1,6 +1,9 @@
-import type { MediaKind } from "@sakina/protocol";
+import type { MediaKind, MessagePayload } from "@sakina/protocol";
+import type { Redis } from "ioredis";
 
 import { DomainError } from "./errors.js";
+import { giveBack } from "./limits.js";
+import { isValidKey } from "./storage.js";
 
 /**
  * What may be sent, how big, and what it counts as.
@@ -109,20 +112,94 @@ export function assertWithinLimit(kind: MediaKind, size: number, isThumbnail: bo
   }
 }
 
+/** Takes out NUL and lone surrogates, which the database cannot hold. */
+function dropUnstorable(value: string): string {
+  return value.replace(/\u0000|\p{Surrogate}/gu, "");
+}
+
 /**
  * A filename safe to put in a Content-Disposition header and to write to a
  * phone's downloads folder.
  *
- * Strips directory separators and control characters, keeps Cyrillic — a Tajik
+ * Strips directory separators, control characters and the marks that reorder
+ * text on screen (so a name always reads with its real extension last), keeps Cyrillic — a Tajik
  * or Russian filename is the normal case here, not an edge case, and mangling
  * it into transliterated ASCII is the kind of small insult that makes software
  * feel foreign.
  */
 export function safeFilename(name: string): string {
   const cleaned = name
-    .replace(/[\u0000-\u001f\u007f]/g, "")
+    .replace(/[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "")
     .replace(/[/\\]/g, "_")
     .replace(/^\.+/, "")
     .trim();
-  return cleaned.slice(0, 200) || "file";
+  // Cleaned after the cut, which can split a character that takes two units.
+  return dropUnstorable(cleaned.slice(0, 200)) || "file";
+}
+
+/** Upload allowance per account. A hundred photos with previews fit in an hour. */
+export const UPLOADS_PER_HOUR = 200;
+export const UPLOAD_BYTES_PER_DAY = 2 * 1024 * 1024 * 1024;
+
+/** Spends one upload of `bytes` from the account's allowance, or throws. */
+export async function takeUploadBudget(redis: Redis, userId: string, bytes: number): Promise<void> {
+  const countKey = `sakina:upload:count:${userId}`;
+  const bytesKey = `sakina:upload:bytes:${userId}`;
+  const replies = await redis
+    .multi()
+    .set(countKey, 0, "EX", 3600, "NX")
+    .incr(countKey)
+    .set(bytesKey, 0, "EX", 86_400, "NX")
+    .incrby(bytesKey, bytes)
+    .exec();
+  const count = Number(replies?.[1]?.[1]);
+  const total = Number(replies?.[3]?.[1]);
+  if (count > UPLOADS_PER_HOUR || total > UPLOAD_BYTES_PER_DAY) {
+    await giveBack(redis, bytesKey, bytes);
+    throw new DomainError("rate_limited", "upload limit reached; try again later");
+  }
+}
+
+/**
+ * What a client may put in a message, checked before it is stored.
+ *
+ * A client writes text and attachments. System notices, payments and service
+ * cards are written by the server, because every reader trusts them as such.
+ * An attachment key must be one minted for this chat, and a media attachment is
+ * of the kind its mime type says.
+ *
+ * NUL and lone surrogates are taken out of what a person typed or pasted rather
+ * than refusing the message for them.
+ */
+export function clientPayload(chatId: string, payload: MessagePayload): MessagePayload {
+  if (payload.type === "text") {
+    const text = dropUnstorable(payload.text);
+    if (text === "") throw new DomainError("bad_request", "a message cannot be empty");
+    return { ...payload, text };
+  }
+  if (payload.type !== "media" && payload.type !== "voice") {
+    throw new DomainError("forbidden", "that message type cannot be sent by a client");
+  }
+
+  const inChat = (key: string, kind?: MediaKind): boolean =>
+    isValidKey(key) && key.startsWith(`chat/${chatId}/${kind ? `${kind}/` : ""}`);
+
+  const ok =
+    payload.type === "voice"
+      ? inChat(payload.key)
+      : inChat(payload.key, payload.kind) &&
+        (payload.thumb_key === undefined || inChat(payload.thumb_key, "image"));
+  if (!ok) throw new DomainError("bad_request", "attachment does not belong to this chat");
+  if (payload.type === "voice") return payload;
+
+  const mime = dropUnstorable(payload.mime);
+  if (mediaKindFor(mime) !== payload.kind) {
+    throw new DomainError("bad_request", "that attachment is not the kind it says");
+  }
+  return {
+    ...payload,
+    mime,
+    ...(payload.name === undefined ? {} : { name: safeFilename(payload.name) }),
+    ...(payload.caption === undefined ? {} : { caption: dropUnstorable(payload.caption) }),
+  };
 }

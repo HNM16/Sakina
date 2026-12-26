@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import type { Database } from "@sakina/db";
 import { chatMembers, chats, messages, users } from "@sakina/db";
 import type {
@@ -29,12 +29,60 @@ export async function isMember(db: Database, chatId: string, userId: string): Pr
 /**
  * How many members a chat list response will carry per chat.
  *
- * A group tops out at 200 and fits. A channel does not: a broadcast with
- * 40,000 subscribers would put 40,000 user rows into every chat-list response
- * for every subscriber. The list carries a sample and the true count; the full
- * member list is its own paginated endpoint when someone actually asks.
+ * A broadcast with 40,000 subscribers would put 40,000 user rows into every
+ * chat-list response for every subscriber. The list carries a sample and the
+ * true count; the full member list is its own paginated endpoint when someone
+ * actually asks.
  */
 export const MEMBER_PREVIEW_LIMIT = 64;
+
+/** How many people a group holds. A channel has no limit. */
+export const GROUP_MEMBER_LIMIT = 1000;
+
+function groupIsFull(): DomainError {
+  return new DomainError("conflict", `a group holds at most ${GROUP_MEMBER_LIMIT} people`);
+}
+
+/**
+ * Handles that speak for Sakina. Exact words only: Sakina is also a person's
+ * name. Our own channels are given theirs in the database.
+ */
+const RESERVED_HANDLES = new Set([
+  "sakina",
+  "sakina_app",
+  "sakina_official",
+  "sakina_support",
+  "sakina_help",
+  "sakina_news",
+  "sakina_security",
+  "sakina_team",
+  "sakina_tj",
+  "sakina_bot",
+  "sakina_pay",
+  "support",
+  "admin",
+  "administrator",
+  "moderator",
+  "official",
+  "security",
+  "helpdesk",
+]);
+
+/** A reserved handle is answered like one already taken. */
+function handleTaken(username: string): DomainError {
+  return new DomainError("conflict", `@${username} is already taken`);
+}
+
+/** Two claims at once are settled by the index, and the later one is answered the same way. */
+async function claimHandle<T>(username: string | null | undefined, work: Promise<T>): Promise<T> {
+  try {
+    return await work;
+  } catch (err) {
+    const { constraint_name } = err as { constraint_name?: string };
+    if (username && constraint_name === "chats_username_key") throw handleTaken(username);
+    throw err;
+  }
+}
 
 /**
  * Who may post.
@@ -77,6 +125,49 @@ export async function getMembership(
   return row ? { role: row.role, kind: row.kind } : null;
 }
 
+/**
+ * A channel's subscribers are not shown to each other. Its owner and admins see
+ * everyone; a subscriber sees the people who run it, and themselves. Counts stay
+ * exact either way.
+ */
+export function seesEveryone(kind: "direct" | "group" | "channel", role: MemberRole): boolean {
+  return kind !== "channel" || role !== "member";
+}
+
+/** The owner and admins of a chat. */
+export async function getAdminIds(db: Database, chatId: string): Promise<string[]> {
+  const rows = await db
+    .select({ userId: chatMembers.userId })
+    .from(chatMembers)
+    .where(
+      and(
+        eq(chatMembers.chatId, chatId),
+        isNull(chatMembers.leftAt),
+        inArray(chatMembers.role, ["owner", "admin"]),
+      ),
+    );
+  return rows.map((r) => r.userId);
+}
+
+/** A chat's kind never changes, so it is remembered for the life of the process. */
+const kindCache = new Map<string, "direct" | "group" | "channel">();
+
+export async function getChatKind(
+  db: Database,
+  chatId: string,
+): Promise<"direct" | "group" | "channel" | null> {
+  const hit = kindCache.get(chatId);
+  if (hit) return hit;
+
+  const rows = await db.select({ kind: chats.kind }).from(chats).where(eq(chats.id, chatId)).limit(1);
+  const kind = rows[0]?.kind ?? null;
+  if (kind) {
+    if (kindCache.size >= MEMBER_CACHE_MAX) kindCache.clear();
+    kindCache.set(chatId, kind);
+  }
+  return kind;
+}
+
 /** Throws unless the user is a member AND allowed to post. */
 export async function assertCanPost(
   db: Database,
@@ -117,6 +208,13 @@ export async function createDirectChat(
   if (existing) return existing;
 
   return db.transaction(async (tx) => {
+    // One opener at a time per pair, whichever side asks: the lock is held until
+    // commit, and the second look happens under it.
+    const pair = [userId, peerId].map((id) => id.toLowerCase()).sort().join(":");
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${pair}, 0))`);
+    const opened = await findDirectChat(tx, userId, peerId);
+    if (opened) return opened;
+
     const created = await tx
       .insert(chats)
       .values({ kind: "direct", createdBy: userId })
@@ -135,7 +233,7 @@ export async function createDirectChat(
 }
 
 async function findDirectChat(
-  db: Database,
+  db: Pick<Database, "select">,
   userId: string,
   peerId: string,
 ): Promise<string | null> {
@@ -194,6 +292,7 @@ export async function createChannel(
   creatorId: string,
   input: { title: string; username?: string; description?: string; memberIds?: string[] },
 ): Promise<string> {
+  if (input.username && RESERVED_HANDLES.has(input.username)) throw handleTaken(input.username);
   return createMultiChat(db, {
     kind: "channel",
     creatorId,
@@ -216,6 +315,7 @@ async function createMultiChat(
   },
 ): Promise<string> {
   const unique = [...new Set([input.creatorId, ...input.memberIds])];
+  if (input.kind === "group" && unique.length > GROUP_MEMBER_LIMIT) throw groupIsFull();
 
   // Every id has to be a real user. Without this an invented uuid becomes a
   // silent foreign-key error halfway through the transaction, and the caller
@@ -236,12 +336,10 @@ async function createMultiChat(
       .from(chats)
       .where(eq(chats.username, input.username))
       .limit(1);
-    if (taken.length > 0) {
-      throw new DomainError("conflict", `@${input.username} is already taken`);
-    }
+    if (taken.length > 0) throw handleTaken(input.username);
   }
 
-  return db.transaction(async (tx) => {
+  const create = db.transaction(async (tx) => {
     const created = await tx
       .insert(chats)
       .values({
@@ -266,6 +364,7 @@ async function createMultiChat(
 
     return chatId;
   });
+  return claimHandle(input.username, create);
 }
 
 /**
@@ -274,7 +373,8 @@ async function createMultiChat(
  * Rejoining is an update, not an insert: someone who left and comes back has a
  * row already, and the primary key is (chat_id, user_id). Their read cursor is
  * deliberately left where it was — coming back to a group should not mark two
- * months of messages unread.
+ * months of messages unread. Admin rights do not come back with them: only the
+ * owner grants those. An owner who left returns as the owner.
  */
 export async function addMembers(
   db: Database,
@@ -290,17 +390,41 @@ export async function addMembers(
     throw new DomainError("bad_request", `unknown user: ${unique.find((id) => !found.has(id))}`);
   }
 
-  const added = await db
-    .insert(chatMembers)
-    .values(unique.map((userId) => ({ chatId, userId, role: "member" as const })))
-    .onConflictDoUpdate({
-      target: [chatMembers.chatId, chatMembers.userId],
-      set: { leftAt: null },
-      // Only resurrect rows that are actually gone; re-adding a current member
-      // must not quietly reset anything about them.
-      setWhere: sql`${chatMembers.leftAt} IS NOT NULL`,
-    })
-    .returning({ userId: chatMembers.userId });
+  const kind = await getChatKind(db, chatId);
+  const added = await db.transaction(async (tx) => {
+    if (kind === "group") {
+      // One addition at a time per group: the chat row is held until commit, so
+      // the count below is still true when the rows are written.
+      await tx.select({ id: chats.id }).from(chats).where(eq(chats.id, chatId)).for("no key update");
+      const [counted] = await tx
+        .select({
+          present: sql<number>`count(*)::int`,
+          already: sql<number>`count(*) FILTER (WHERE ${inArray(chatMembers.userId, unique)})::int`,
+        })
+        .from(chatMembers)
+        .where(and(eq(chatMembers.chatId, chatId), isNull(chatMembers.leftAt)));
+      // Someone who is already in takes no new place.
+      const newcomers = unique.length - (counted?.already ?? 0);
+      if (newcomers > 0 && (counted?.present ?? 0) + newcomers > GROUP_MEMBER_LIMIT) {
+        throw groupIsFull();
+      }
+    }
+
+    return tx
+      .insert(chatMembers)
+      .values(unique.map((userId) => ({ chatId, userId, role: "member" as const })))
+      .onConflictDoUpdate({
+        target: [chatMembers.chatId, chatMembers.userId],
+        set: {
+          leftAt: null,
+          role: sql`CASE WHEN ${chatMembers.role} = 'owner' THEN ${chatMembers.role} ELSE 'member'::member_role END`,
+        },
+        // Only resurrect rows that are actually gone; re-adding a current member
+        // must not quietly reset anything about them.
+        setWhere: sql`${chatMembers.leftAt} IS NOT NULL`,
+      })
+      .returning({ userId: chatMembers.userId });
+  });
 
   invalidateMemberCache(chatId);
   return added.map((r) => r.userId);
@@ -363,14 +487,21 @@ export async function updateChat(
   patch: { title?: string; description?: string | null; username?: string | null },
 ): Promise<void> {
   if (patch.username) {
+    if (RESERVED_HANDLES.has(patch.username)) {
+      // A channel that already has such a handle keeps it.
+      const [current] = await db
+        .select({ username: chats.username })
+        .from(chats)
+        .where(eq(chats.id, chatId))
+        .limit(1);
+      if (current?.username !== patch.username) throw handleTaken(patch.username);
+    }
     const taken = await db
       .select({ id: chats.id })
       .from(chats)
       .where(and(eq(chats.username, patch.username), sql`${chats.id} <> ${chatId}`))
       .limit(1);
-    if (taken.length > 0) {
-      throw new DomainError("conflict", `@${patch.username} is already taken`);
-    }
+    if (taken.length > 0) throw handleTaken(patch.username);
   }
 
   const values: Record<string, unknown> = {};
@@ -379,7 +510,10 @@ export async function updateChat(
   if (patch.username !== undefined) values.username = patch.username;
   if (Object.keys(values).length === 0) return;
 
-  await db.update(chats).set(values).where(eq(chats.id, chatId));
+  await claimHandle(
+    patch.username,
+    db.update(chats).set(values).where(eq(chats.id, chatId)).execute(),
+  );
 }
 
 /** Look a channel up by its public handle, for joining from a link. */
@@ -400,13 +534,20 @@ export async function setReadCursor(
   chatId: string,
   userId: string,
   upToSeq: number,
-): Promise<void> {
+): Promise<number> {
   // GREATEST keeps the cursor monotonic: an out-of-order receipt from a slow
-  // device must never walk the read position backwards.
-  await db
+  // device must never walk the read position backwards. LEAST keeps it inside
+  // the chat: nothing that has not been written yet can have been read.
+  const asked = Math.min(upToSeq, Number.MAX_SAFE_INTEGER);
+  const rows = await db
     .update(chatMembers)
-    .set({ readUpToSeq: sql`GREATEST(${chatMembers.readUpToSeq}, ${upToSeq})` })
-    .where(and(eq(chatMembers.chatId, chatId), eq(chatMembers.userId, userId)));
+    .set({
+      readUpToSeq: sql`GREATEST(${chatMembers.readUpToSeq},
+        LEAST(${asked}::bigint, (SELECT ${chats.lastSeq} FROM ${chats} WHERE ${chats.id} = ${chatId})))`,
+    })
+    .where(and(eq(chatMembers.chatId, chatId), eq(chatMembers.userId, userId)))
+    .returning({ readUpToSeq: chatMembers.readUpToSeq });
+  return Number(rows[0]?.readUpToSeq ?? 0);
 }
 
 function toPublicUser(row: typeof users.$inferSelect): PublicUser {
@@ -419,7 +560,17 @@ function toPublicUser(row: typeof users.$inferSelect): PublicUser {
   };
 }
 
-export async function listChatsForUser(db: Database, userId: string): Promise<ChatSummary[]> {
+/**
+ * The caller's chats, or the one named by `onlyChatId`.
+ *
+ * The cost does not grow with a chat's audience: members are counted by the
+ * database, and at most [MEMBER_PREVIEW_LIMIT] of them per chat are read.
+ */
+export async function listChatsForUser(
+  db: Database,
+  userId: string,
+  onlyChatId?: string,
+): Promise<ChatSummary[]> {
   const memberships = await db
     .select({
       chatId: chatMembers.chatId,
@@ -427,34 +578,32 @@ export async function listChatsForUser(db: Database, userId: string): Promise<Ch
       role: chatMembers.role,
     })
     .from(chatMembers)
-    .where(and(eq(chatMembers.userId, userId), isNull(chatMembers.leftAt)));
+    .where(
+      and(
+        eq(chatMembers.userId, userId),
+        isNull(chatMembers.leftAt),
+        onlyChatId === undefined ? undefined : eq(chatMembers.chatId, onlyChatId),
+      ),
+    );
 
   if (memberships.length === 0) return [];
   const chatIds = memberships.map((m) => m.chatId);
 
-  const [chatRows, memberRows, lastMessages] = await Promise.all([
+  const roleByChat = new Map(memberships.map((m) => [m.chatId, m.role]));
+
+  const [chatRows, membersByChat, counted, lastMessages] = await Promise.all([
     db.select().from(chats).where(inArray(chats.id, chatIds)),
+    memberPreviews(db, userId, chatIds),
     db
-      .select({ chatId: chatMembers.chatId, user: users })
+      .select({ chatId: chatMembers.chatId, count: sql<number>`count(*)::int` })
       .from(chatMembers)
-      .innerJoin(users, eq(users.id, chatMembers.userId))
-      .where(and(inArray(chatMembers.chatId, chatIds), isNull(chatMembers.leftAt))),
+      .where(and(inArray(chatMembers.chatId, chatIds), isNull(chatMembers.leftAt)))
+      .groupBy(chatMembers.chatId),
     lastMessagePerChat(db, chatIds),
   ]);
 
-  const membersByChat = new Map<string, PublicUser[]>();
-  const countByChat = new Map<string, number>();
-  for (const row of memberRows) {
-    countByChat.set(row.chatId, (countByChat.get(row.chatId) ?? 0) + 1);
-    const list = membersByChat.get(row.chatId) ?? [];
-    // The count is exact; the list is a preview. A channel with 40,000
-    // subscribers must not put 40,000 user rows in every chat-list response.
-    if (list.length < MEMBER_PREVIEW_LIMIT) list.push(toPublicUser(row.user));
-    membersByChat.set(row.chatId, list);
-  }
-
+  const countByChat = new Map(counted.map((c) => [c.chatId, c.count]));
   const readByChat = new Map(memberships.map((m) => [m.chatId, Number(m.readUpToSeq)]));
-  const roleByChat = new Map(memberships.map((m) => [m.chatId, m.role]));
 
   return chatRows.map((chat) => {
     const role = roleByChat.get(chat.id) ?? "member";
@@ -475,6 +624,52 @@ export async function listChatsForUser(db: Database, userId: string): Promise<Ch
     };
   });
 }
+
+/**
+ * The people to show for each chat, in the order of the member list: role, then
+ * when they joined. The viewer is always one of them when the chat has more
+ * than fit, and a channel subscriber sees only who [seesEveryone] allows.
+ */
+async function memberPreviews(
+  db: Database,
+  userId: string,
+  chatIds: string[],
+): Promise<Map<string, PublicUser[]>> {
+  const rows = (await db.execute(sql`
+    SELECT v.chat_id, u.id, u.username, u.display_name, u.avatar_key, u.kind
+    FROM chat_members v
+    JOIN chats c ON c.id = v.chat_id
+    CROSS JOIN LATERAL (
+      SELECT m.user_id, m.role, m.joined_at
+      FROM chat_members m
+      WHERE m.chat_id = v.chat_id
+        AND m.left_at IS NULL
+        AND (c.kind <> 'channel' OR v.role <> 'member'
+             OR m.role <> 'member' OR m.user_id = v.user_id)
+      ORDER BY m.user_id <> v.user_id, m.role, m.joined_at, m.user_id
+      LIMIT ${MEMBER_PREVIEW_LIMIT}
+    ) p
+    JOIN users u ON u.id = p.user_id
+    WHERE v.user_id = ${userId} AND ${inArray(sql`v.chat_id`, chatIds)}
+    ORDER BY v.chat_id, p.role, p.joined_at, p.user_id
+  `)) as unknown as RawMemberRow[];
+
+  const byChat = new Map<string, PublicUser[]>();
+  for (const row of rows) {
+    const list = byChat.get(row.chat_id) ?? [];
+    list.push({
+      id: row.id,
+      username: row.username,
+      display_name: row.display_name,
+      avatar_key: row.avatar_key,
+      kind: row.kind,
+    });
+    byChat.set(row.chat_id, list);
+  }
+  return byChat;
+}
+
+type RawMemberRow = PublicUser & { chat_id: string };
 
 /**
  * One DISTINCT ON query instead of one query per chat. Reads the newest row of
@@ -551,11 +746,9 @@ function fromRawMessage(row: RawMessageRow): Message {
  * members are fixed for its whole life. Under load it was a meaningful share of
  * the queries the gateway made.
  *
- * A short TTL rather than explicit invalidation, deliberately: correctness here
- * degrades gracefully. The worst case for a stale entry is that someone added
- * to a group waits a few seconds for their first message, or someone just
- * removed receives one more. Both self-heal, and neither is worth the coupling
- * that precise invalidation across processes would cost.
+ * The gateway drops an entry when a membership change is announced on the
+ * fan-out channel, so a removal takes effect at once. The short TTL covers
+ * everything else, including an announcement that never arrives.
  */
 const MEMBER_CACHE_TTL_MS = 5_000;
 const MEMBER_CACHE_MAX = 5_000;
@@ -595,13 +788,23 @@ export async function listMembers(
   chatId: string,
   limit: number,
   offset: number,
+  /** Set for a viewer who does not see everyone, to their own id. */
+  onlyStaffAnd?: string,
 ): Promise<{ members: (PublicUser & { role: MemberRole })[]; total: number }> {
   const [rows, counted] = await Promise.all([
     db
       .select({ user: users, role: chatMembers.role })
       .from(chatMembers)
       .innerJoin(users, eq(users.id, chatMembers.userId))
-      .where(and(eq(chatMembers.chatId, chatId), isNull(chatMembers.leftAt)))
+      .where(
+        and(
+          eq(chatMembers.chatId, chatId),
+          isNull(chatMembers.leftAt),
+          onlyStaffAnd === undefined
+            ? undefined
+            : or(inArray(chatMembers.role, ["owner", "admin"]), eq(chatMembers.userId, onlyStaffAnd)),
+        ),
+      )
       // Role first, then join order, then id.
       //
       // The id is not decoration: everyone added when the chat was created

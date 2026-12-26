@@ -84,6 +84,10 @@ what makes the rest of this real rather than decorative.
 - `banUserAndDevices()` bans the account, every device it has used, and every
   other account seen on those devices.
 
+A ban signs the account out: its sessions end at once. Pass a Redis connection,
+`banUserAndDevices(db, userId, input, redis)`, and the gateway is told, so open
+sockets close at once too. Without one they close within one heartbeat.
+
 **One hop, not transitive.** Two accounts sharing a phone is normal — a family,
 a shared handset, a resold device. Walking the graph further would eventually
 ban a village.
@@ -128,6 +132,7 @@ more than any fingerprint.**
 Every account is vouched for by an existing account, and that edge is recorded.
 So when someone is banned:
 
+- their own unused invites stop working while the ban stands
 - the code they used is known, and so is who created it
 - an inviter whose invitees are repeatedly banned can lose invite privileges
 - rejoining requires convincing a real person to spend one of their five invites

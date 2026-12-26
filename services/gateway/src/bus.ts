@@ -1,7 +1,7 @@
 import { Redis } from "ioredis";
 import { z } from "zod";
 import type { ServerFrame } from "@sakina/protocol";
-import { FANOUT_CHANNEL } from "@sakina/core";
+import { FANOUT_CHANNEL, SESSIONS_CHANNEL } from "@sakina/core";
 
 /**
  * Cross-node fan-out.
@@ -25,6 +25,8 @@ const Envelope = z.object({
   exclude_device_id: z.string().uuid().optional(),
 });
 
+const SessionsNotice = z.object({ user_ids: z.array(z.string().uuid()) });
+
 export interface FanoutEnvelope {
   user_ids: string[];
   frame: ServerFrame;
@@ -41,15 +43,22 @@ export interface Bus {
 export function createBus(
   redisUrl: string,
   onEnvelope: (envelope: FanoutEnvelope) => void,
+  /** Accounts whose sessions changed: a reason to look again, never a verdict. */
+  onSessionsChanged: (userIds: string[]) => void,
 ): Bus {
   const publisher = new Redis(redisUrl, { maxRetriesPerRequest: null });
   const subscriber = new Redis(redisUrl, { maxRetriesPerRequest: null });
 
-  void subscriber.subscribe(FANOUT_CHANNEL);
+  void subscriber.subscribe(FANOUT_CHANNEL, SESSIONS_CHANNEL);
 
   subscriber.on("message", (channel: string, raw: string) => {
-    if (channel !== FANOUT_CHANNEL) return;
     try {
+      if (channel === SESSIONS_CHANNEL) {
+        const notice = SessionsNotice.safeParse(JSON.parse(raw));
+        if (notice.success) onSessionsChanged(notice.data.user_ids);
+        return;
+      }
+      if (channel !== FANOUT_CHANNEL) return;
       const parsed = Envelope.safeParse(JSON.parse(raw));
       if (!parsed.success) return;
       onEnvelope({

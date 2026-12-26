@@ -41,7 +41,7 @@ The rules are **per provider**, and that is the important part:
 | Strip `+tag` | providers that support it | `nekruz+beta@gmail.com` → `nekruz@gmail.com` |
 | Strip dots | **Gmail only** | `ne.kruz@gmail.com` → `nekruz@gmail.com` |
 | Dot ≡ hyphen | **Yandex only** | `ne.kruz@yandex.ru` → `ne-kruz@yandex.ru` |
-| Alias domains | Gmail/Yandex/Proton/Outlook/iCloud families | `@googlemail.com` → `@gmail.com`, `@ya.ru` → `@yandex.ru` |
+| Alias domains | Gmail/Yandex/Proton/iCloud families | `@googlemail.com` → `@gmail.com`, `@ya.ru` → `@yandex.ru` |
 
 **Why per provider and not globally.** Dots are meaningless at Gmail and
 meaningful nearly everywhere else. Stripping them globally would merge
@@ -59,7 +59,8 @@ that actually occur here.
 **Disposable domains** are refused outright — mailinator, tempmail, guerrillamail
 and the rest. The built-in list is a floor, not a solution: these services add
 domains faster than any hard-coded list tracks. Put a maintained list behind
-`DISPOSABLE_EMAIL_DOMAINS` before opening registration.
+`DISPOSABLE_EMAIL_DOMAINS` before opening registration. A listed domain includes
+its subdomains. `ALLOWED_EMAIL_DOMAINS` is an exact match.
 
 ### What this layer cannot do
 
@@ -85,6 +86,9 @@ Since duplicates cannot be detected perfectly, make them expensive.
   lab is one address. Set it too tight and you block a real cohort.
 - **Resend cooldown.** `OTP_RESEND_COOLDOWN_SECONDS`, keyed on the canonical
   identity — so the cooldown itself cannot be sidestepped with a dotted variant.
+- **Code budget.** Ten codes an hour and twenty a day per identity, five guesses
+  each, and `OTP_REQUESTS_PER_IP_PER_HOUR` (default 300) code requests per
+  network.
 
 Only *signups* are limited, never sign-ins. Someone returning on a new phone, or
 a family sharing one, must not be blocked by a limit aimed at farming. The check
@@ -92,6 +96,8 @@ runs after the server knows whether the address is new.
 
 IP addresses are stored **hashed**. The counters need to compare addresses, not
 read them; keeping plaintext would be collecting personal data for no purpose.
+The API's request log carries only the caller's network (a /24 for IPv4, a /48
+for IPv6).
 
 ---
 
@@ -102,7 +108,8 @@ read them; keeping plaintext would be collecting personal data for no purpose.
 The strong one. An account has to be vouched for by an existing account, and each
 member holds a small number of invites (`INVITES_PER_USER`, default 5). Codes are
 single-use by default and claimed under a row lock, so a code pasted into a group
-chat cannot be redeemed twice by everyone tapping at once.
+chat cannot be redeemed twice by everyone tapping at once. While a member is
+banned, their codes do not work.
 
 Codes avoid `0`, `O`, `1`, `I` and `L`, because they get read aloud and typed
 from screenshots.
@@ -115,6 +122,11 @@ real relationships, which is exactly the shape adoption needs.
 **Recommendation: run invite-only through the whole beta.** Turn it off only when
 phone verification is live.
 
+For launch in Tajikistan: `REQUIRE_INVITE=true` together with
+`MAX_SIGNUPS_PER_IP` of about 200, since many homes share one operator address,
+and a lower `OTP_REQUESTS_PER_IP_PER_HOUR` while an SMS provider is being tried,
+since every accepted request can cost a message.
+
 ---
 
 ## Reserved test identities
@@ -122,7 +134,8 @@ phone verification is live.
 `TEST_IDENTITIES="qa@sakina.tj:000000"`
 
 Fixed identity/code pairs that skip delivery in **every** environment, production
-included. This is not a development shortcut to strip before launch — App Store
+included. Production refuses a code made of repeated or sequential digits, and
+wrong guesses are limited per network and overall. This is not a development shortcut to strip before launch — App Store
 and Play reviewers cannot receive a Tajik SMS either, and an account they cannot
 sign into is a rejected app. Firebase Auth ships the same mechanism for the same
 reason.
@@ -167,6 +180,7 @@ everyone regrets, especially in a country where who-knows-whom is sensitive.
 node services/api/scripts/auth-smoke.mjs
 ```
 
-15 checks: every Gmail and Yandex variant resolving to one account, non-Gmail
-dots staying distinct, disposable refusal, reserved-identity containment, and the
-per-device ceiling. Run it after any change to the auth path.
+It covers every Gmail and Yandex variant resolving to one account, non-Gmail
+dots staying distinct, disposable refusal, reserved-identity containment, the
+per-device ceiling, the limits on codes and invites, and signing out. Run it
+after any change to the auth path.
