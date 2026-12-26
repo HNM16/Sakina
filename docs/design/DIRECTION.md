@@ -62,9 +62,10 @@ sender's side; fields and buttons 14; sheets 22 at the top only; room pictures
 not objects. Messages from one person within five minutes are one group: 2
 apart inside it, 10 between groups. Corners without rhythm are a stack of boxes.
 
-**5. One filled button per screen, or none.** Firuza means one of three things:
+**5. One filled button per screen, or none.** The main colour, for now black on
+light and white on dark, means one of three things:
 the main action, something unread, or something switched on. If it is on a
-fourth thing, take it off. The active tab is a filled icon in ink, not firuza,
+fourth thing, take it off. The active tab is a filled icon, never a coloured one,
 and links are ink too.
 
 **6. Distance is information.** When someone's clock differs from yours, their

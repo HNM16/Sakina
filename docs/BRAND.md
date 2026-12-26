@@ -42,6 +42,24 @@ battery on, what stays readable in mountain sun, and what a word meaning
 *stillness* actually looks like. Light is a complete, equally-designed swap, not
 an inversion.
 
+> **Black and white, for now.** The owner found turquoise too close to WhatsApp and
+> chose black and white on 26 December 2026. The new values are in
+> [`docs/design/app/kit/tokens.css`](design/app/kit/tokens.css). `theme.dart` still has
+> the old ones and changes when the approved design is built. People's pictures,
+> saffron and pomegranate keep their colour; everything else is ink on ground. The
+> mark is ink with its saffron centre.
+>
+> | | Dark | Light |
+> | --- | --- | --- |
+> | the ground | `#0C0C0C` | `#FBFBFB` |
+> | bars | `#141414` | `#F0F0F0` |
+> | the main colour | `#F2F2F3` | `#151517` |
+> | your own message | `#DCDCDF` | `#1B1B1E` |
+> | secondary text | `#959595` | `#4D4D4D` |
+>
+> Turquoise, pomegranate, apricot and lapis can still be tried in the prototype
+> (`kit/palettes.css`). What follows describes the turquoise palette.
+
 | | Role | Dark | Light |
 | --- | --- | --- | --- |
 | **Шаб** — night | the ground | `#0A1220` | `#F4F7FB` |
@@ -97,7 +115,7 @@ shouting is off-brief.
 
 ## Five rules
 
-1. **One accent, and it is firuza.** Saffron is for rare warmth — a Navruz
+1. **One accent.** It was firuza; for now it is ink itself. Saffron is for rare warmth — a Navruz
    greeting, a pinned chat. Pomegranate appears only when something is lost or
    destroyed. A screen with three accent colours has none.
 2. **The chrome is quiet so the content can be loud.** Stickers, photos and voice

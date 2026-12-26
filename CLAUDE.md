@@ -16,9 +16,13 @@ final legal text. Never remove a focus state.
 
 `docs/BRAND.md` and `apps/mobile/lib/src/theme.dart` are the source of truth for
 colour, type and the mark. Guardrail G8 in the skill says an existing system
-overrides its defaults list — this is that system. Firuza (`#32BBC8`) is the
-accent because it is the glaze on Samanid tilework, not because it tested well;
-do not swap it out to escape a tell.
+overrides its defaults list — this is that system.
+
+**The owner chose black and white "for now" on 26 December 2026.** The design in
+`docs/design/app/kit/tokens.css` has it; `theme.dart` follows when the approved
+design is built. Until then the accent was firuza (`#32BBC8`), the glaze on
+Samanid tilework; the owner found it too close to WhatsApp. Do not bring it back,
+or pick another colour, on your own.
 
 Two things that look like tells and are not:
 

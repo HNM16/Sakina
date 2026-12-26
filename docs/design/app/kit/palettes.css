@@ -1,6 +1,31 @@
-/* Colours to choose from, asked for by the owner on 26 December 2026: "it looks a lot like
-   WhatsApp". Each is complete, night and day. The one chosen moves into tokens.css and this
-   file goes. Greys keep the lightness they have there; only what they lean towards changes. */
+/* Other colours, still open to try. The owner chose black and white "for now" on
+   26 December 2026; it is what tokens.css holds. firuza is what we had before. Each is
+   complete, night and day. Greys keep the lightness they had there; only what they lean
+   towards changes. */
+#phone[data-colors=firuza][data-theme=night] {
+  --ground: #0A1220; --bar: #111B2C; --raised: #18243A; --pressed: #22314B;
+  --chat: #0A1220; --paper: #111B2C; --menu: #22314B; --menu-pressed: #2E405F;
+  --ink: #E7EDF7; --ink-2: #8496B3; --ink-off: #6F82A1; --mountain: #8496B3;
+  --theirs: #18243A; --theirs-ink-2: #8FA0BC; --theirs-in: #22314B; --theirs-track: #5E7192;
+  --field: #18243A; --field-bar: #18243A; --badge-quiet: #2B3C59; --on-badge-quiet: #C6D1E2;
+  --switch-off: #5E7192; --snack: #22314B; --on-snack: #E7EDF7; --btn: #22314B;
+  --btn-pressed: #2B3C59; --accent: #32BBC8; --on-accent: #0A1220; --accent-pressed: #68CFD9;
+  --accent-ink: #32BBC8; --saffron: #E3AC55; --loss: #D25A54; --loss-ink: #EC8A83;
+  --mine: #0E4E64; --mine-ink: #E7EDF7; --mine-ink-2: #B3D3DC; --mine-in: #1A5A72;
+  --mine-track: #6A9DB1; --snack-action: #5CCBD6;
+}
+#phone[data-colors=firuza][data-theme=day] {
+  --ground: #F4F7FB; --bar: #E7EDF5; --raised: #DEE6F0; --pressed: #C9D5E3;
+  --chat: #D8E2ED; --paper: #FFFFFF; --menu: #FFFFFF; --menu-pressed: #E7EDF5;
+  --ink: #0C1524; --ink-2: #3E4E67; --ink-off: #66778F; --mountain: #5A6C88;
+  --theirs: #FFFFFF; --theirs-ink-2: #3E4E67; --theirs-in: #E7EDF5; --theirs-track: #6B7D99;
+  --field: #DEE6F0; --field-bar: #FFFFFF; --badge-quiet: #C3D0DF; --on-badge-quiet: #2F3E56;
+  --switch-off: #6B7D99; --snack: #18243A; --on-snack: #E7EDF7; --btn: #C9D5E3;
+  --btn-pressed: #D5DFEA; --accent: #127D87; --on-accent: #FFFFFF; --accent-pressed: #0B626B;
+  --accent-ink: #0B626B; --saffron: #B07A1E; --loss: #B23B36; --loss-ink: #A02F2B;
+  --mine: #9DD6E0; --mine-ink: #0C1524; --mine-ink-2: #23454E; --mine-in: #86C7D3;
+  --mine-track: #3C7684; --snack-action: #5CCBD6;
+}
 #phone[data-colors=anor][data-theme=night] {
   --ground: #190D12; --bar: #24151C; --raised: #301D25; --pressed: #3F2832;
   --chat: #190D12; --paper: #24151C; --menu: #3F2832; --menu-pressed: #513642;
@@ -73,29 +98,5 @@
   --loss: #B23B36; --loss-ink: #A02F2B; --mine: #2441B0; --mine-ink: #FFFFFF;
   --mine-ink-2: #CDD6FF; --mine-in: #3859C3; --mine-track: #8AA1EA; --snack-action: #F3C351;
 }
-#phone[data-colors=surma][data-theme=night] {
-  --ground: #0C0C0C; --bar: #141414; --raised: #1D1D1D; --pressed: #292929;
-  --chat: #0C0C0C; --paper: #141414; --menu: #292929; --menu-pressed: #383838;
-  --ink: #ECECEC; --ink-2: #959595; --ink-off: #818181; --mountain: #959595;
-  --theirs: #1D1D1D; --theirs-ink-2: #9F9F9F; --theirs-in: #292929; --theirs-track: #707070;
-  --field: #1D1D1D; --field-bar: #1D1D1D; --badge-quiet: #343434; --on-badge-quiet: #D0D0D0;
-  --switch-off: #707070; --snack: #292929; --on-snack: #ECECEC; --btn: #292929;
-  --btn-pressed: #343434; --accent: #F2F2F3; --on-accent: #0C0C0D; --accent-pressed: #CFCFD2;
-  --accent-ink: #F2F2F3; --saffron: #E3AC55; --loss: #D25A54; --loss-ink: #EC8A83;
-  --mine: #DCDCDF; --mine-ink: #0C0C0D; --mine-ink-2: #4A4A4F; --mine-in: #C4C4C9;
-  --mine-track: #77777D; --snack-action: #F2F2F3;
-}
-#phone[data-colors=surma][data-theme=day] {
-  --ground: #FBFBFB; --bar: #F0F0F0; --raised: #E9E9E9; --pressed: #D7D7D7;
-  --chat: #E5E5E5; --paper: #FFFFFF; --menu: #FFFFFF; --menu-pressed: #F0F0F0;
-  --ink: #151515; --ink-2: #4D4D4D; --ink-off: #767676; --mountain: #6B6B6B;
-  --theirs: #FFFFFF; --theirs-ink-2: #4D4D4D; --theirs-in: #F0F0F0; --theirs-track: #7C7C7C;
-  --field: #E9E9E9; --field-bar: #FFFFFF; --badge-quiet: #D2D2D2; --on-badge-quiet: #3D3D3D;
-  --switch-off: #7C7C7C; --snack: #242424; --on-snack: #F0F0F0; --btn: #D7D7D7;
-  --btn-pressed: #E2E2E2; --accent: #151517; --on-accent: #FFFFFF; --accent-pressed: #3A3A3E;
-  --accent-ink: #151517; --saffron: #B07A1E; --loss: #B23B36; --loss-ink: #A02F2B;
-  --mine: #1B1B1E; --mine-ink: #FFFFFF; --mine-ink-2: #BDBDC3; --mine-in: #37373B;
-  --mine-track: #85858C; --snack-action: #F2F2F3;
-}
 /* One dot for each, on the page where they are chosen. */
-#phone { --dot-now: #32BBC8; --dot-anor: #9B173C; --dot-zardolu: #DD5C11; --dot-lojvard: #2C47BB; --dot-surma: #8A8A90; }
+#phone { --dot-now: #8A8A90; --dot-firuza: #32BBC8; --dot-anor: #9B173C; --dot-zardolu: #DD5C11; --dot-lojvard: #2C47BB; }

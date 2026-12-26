@@ -6,8 +6,8 @@
   if (location.hash.length > 1) return; // somebody asked for one screen
   const phone = document.getElementById('phone');
   if (/iPhone|iPad|iPod/.test(navigator.userAgent)) S.set({ platform: 'ios' });
-  // The owner is choosing colours: the same five here and on "Text and theme".
-  const COLORS = [['', 'Now'], ['anor', 'Pomegranate'], ['zardolu', 'Apricot'], ['lojvard', 'Lapis and gold'], ['surma', 'Black and white']];
+  // Black and white was chosen "for now", so the others stay here and on "Text and theme".
+  const COLORS = [['', 'Black and white (chosen)'], ['firuza', 'Turquoise, as before'], ['anor', 'Pomegranate'], ['zardolu', 'Apricot'], ['lojvard', 'Lapis and gold']];
   const choices = (label) => `<div class="bench-colors" role="group" aria-labelledby="${label}">${COLORS.map(([v, n]) => `<button type="button" class="t-row" data-colors="${v}"><i style="background:var(--dot-${v || 'now'})"></i>${n}</button>`).join('')}</div>`;
   const mark = (root) => root.querySelectorAll('[data-colors]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.colors === (S.state.colors ?? '')));
   document.addEventListener('painted', () => {
@@ -15,7 +15,7 @@
     if (!body || body.querySelector('.bench-colors')) return;
     const box = document.createElement('section');
     box.lang = 'en'; box.className = 'bench-here';
-    box.innerHTML = `<h2 class="t-label" id="bench-here">Colours to choose from (not part of the app)</h2>${choices('bench-here')}`;
+    box.innerHTML = `<h2 class="t-label" id="bench-here">Try other colours (not part of the app)</h2>${choices('bench-here')}`;
     box.addEventListener('click', (e) => {
       const b = e.target.closest('[data-colors]'); if (!b) return;
       const at = body.scrollTop; S.set({ colors: b.dataset.colors });
@@ -38,7 +38,7 @@
         <button type="button" class="btn t-row" data-look="android">Android</button>
         <button type="button" class="btn t-row" data-look="ios">iPhone</button>
       </div>
-      <h2 class="t-label" id="bench-colors">Colours to choose from</h2>
+      <h2 class="t-label" id="bench-colors">Colours</h2>
       ${choices('bench-colors')}
       <div class="bench-look" role="group" aria-label="Dark or light">
         <button type="button" class="btn t-row" data-shade="night">Dark</button>
