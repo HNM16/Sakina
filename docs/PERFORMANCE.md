@@ -12,6 +12,20 @@ pnpm bench:throughput  # gateway latency and saturation
 
 ---
 
+## First in the brief for the rebuild: photos
+
+**A photo in a chat is opened only as large as it is shown, counted in the real
+dots of the screen. The full one opens only in the viewer, and there too with a
+limit.**
+
+Today `media_bubble.dart` sets no decode size, in the chat or in the viewer.
+Photos are sent at up to 2048 px, so one of 2048 × 1536 takes about 12.6 MB of
+memory (arithmetic, not measured). Do this in the first week of the rebuild, with
+a check. Then measure one cheap phone, and only then set numbers (R8 in
+`docs/decisions/2026-12-26-rnd-round-1.md`).
+
+---
+
 ## Frame rate
 
 `tools/dev-client/bench-fps.mjs` drives a real Chromium tab with a burst of

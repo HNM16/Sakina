@@ -483,7 +483,7 @@ or `channel_made`, never the `new` state, which is for one person.
   header. Otherwise at the newest. If the person was here before and scrolled up, where
   they were.
 - When a person opens it (not when photographed), set `unread: 0` with `V.setChat`. Keep
-  drawing the line until they send something or go back to the list.
+  drawing the line, above the message it was first put above, until they go back to the list.
 - More than 160px from the newest, one round button appears: 48px,
   `keyboard_arrow_down`, on `--pressed` with a 2px ring of `--chat`, 8px from the right
   and 8px above the composer. It belongs to the foot (`position: absolute; bottom: 100%`),

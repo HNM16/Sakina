@@ -59,6 +59,8 @@
   const writable = (ctx) => mine(ctx.e) && !barred(ctx) && !gone(ctx) && ctx.state !== 'readonly';
   const listOf = (id) => W.messages[id] ?? [];
   const alive = (id, n) => { const m = listOf(id)[n]; return m?.from && !m.gone ? m : undefined; };
+  /** Mine, and on its clock until there is a network or until morning. A line under the last of these says so. */
+  const waits = (m, state) => m?.from === 'me' && m.state === 'sending' && !!(state === 'offline' || m.later || m.offline);
 
   const draftOf = ({ id, state }) => view(id).draft ?? (state === 'evening' ? EVENING.draft : state === 'too-long' ? LONG : V.chat(id)?.draft ?? '');
   // A recording that was walked away from, waiting to be sent or thrown away.
@@ -74,6 +76,70 @@
     if (state !== 'failed') return '';
     const r = view(id).retry;
     return r === 'done' ? '' : r === 'loading' ? 'loading' : 'failed';
+  };
+
+  /* ---- the rise ---------------------------------------------------------- */
+  // What I send comes up out of the field, and what was there goes up with it as one block: once, and
+  // nothing else in a chat moves. What arrives appears. docs/MOTION.md has the whole of it.
+  const RISE = 200;
+  const AT_END = 24; // px short of the newest that still count as being there
+  const rising = (node) => node?.getAnimations().find((a) => a.id === 'rise');
+  // While it lasts the thread is clipped at the field's edge (b.css).
+  const move = (thread, node, frames, timing) => {
+    thread.classList.add('conversations-rising');
+    const run = node.animate(frames, { ...timing, id: 'rise' });
+    run.finished.then(() => { if (![...thread.children].some(rising)) thread.classList.remove('conversations-rising'); }, () => {});
+    return run;
+  };
+  // The «waits for the network» line is not one of the rows: it always stands under the last that waits.
+  const newest = (nodes) => nodes.findLast((x) => x._key !== 'note');
+  /** Asked before the message is added: was I at the newest, and where does the newest row stand. */
+  const standing = (id) => {
+    const page = current();
+    const top = view(id).top;
+    if (page?.dataset.chat !== id) return { end: top === null || top === undefined };
+    const body = page.querySelector(':scope > .body');
+    // A field that has just grown has not scrolled the chat yet, so the chat is asked before it is measured.
+    const end = page.conversations?.stick() || body.scrollHeight - body.scrollTop - body.clientHeight < AT_END;
+    const thread = body.firstElementChild;
+    const row = newest([...thread.children]);
+    return { key: row?._key, top: row?.getBoundingClientRect().top, note: thread.querySelector('.conversations-note')?.getBoundingClientRect().top, end };
+  };
+  // Run a frame later, when the field is empty and, after a sheet or another page, the chat is drawn again.
+  const rise = (id, n, was) => {
+    const page = current();
+    if (page?.dataset.chat !== id) return;
+    const body = page.querySelector(':scope > .body');
+    const thread = body.firstElementChild;
+    for (const node of thread.children) rising(node)?.finish(); // `was` has where they had got to
+    body.scrollTop = body.scrollHeight;
+    // From further up the chat goes to the end in one step, and nothing moves.
+    if (!was.end || reduced() || document.querySelector('#phone > .overlay')) return;
+    const nodes = [...thread.children];
+    const own = nodes.find((x) => x._key === `m${n}`);
+    if (!own) return;
+    let at = nodes.indexOf(own);
+    if (nodes[at - 1]?._key === `d${n - 1}`) at -= 1; // «Сегодня» came with it
+    const box = (x) => x.getBoundingClientRect();
+    const last = newest(nodes.slice(0, at)); // of what was there
+    // One waited already, so its line stands at the field and goes on standing there: mine comes up from behind it.
+    const lowest = nodes.at(-1);
+    const stood = lowest._key === 'note' && waits(listOf(id).slice(0, n).findLast((m) => m.from && !m.gone), view(id).state);
+    // The height of what is new; after a sheet, from where the last one really stood, so nothing jumps.
+    const by = last && last._key === was.key ? was.top - box(last).top
+      : box(stood ? own : lowest).bottom - (last ? box(last).bottom : box(nodes[at]).top);
+    if (Math.abs(by) < 1) return;
+    // The line itself only has a way to go if it was still coming up with the message before.
+    const line = stood ? Math.max(0, (was.note ?? 0) - box(lowest).top) : by;
+    // The page may still be coming in, after the page that sends a photo, or the question about the night
+    // may still be going down over it (runtime.js, .away). The rise waits, or nobody would see it.
+    const covers = [page, ...document.querySelectorAll('#phone > .away > *')].flatMap((x) => x.getAnimations());
+    const delay = Math.max(0, ...covers.map((a) => a.effect.getComputedTiming().endTime - (a.currentTime ?? 0)));
+    const easing = getComputedStyle(page).getPropertyValue('--settle').trim() || 'ease-out';
+    for (const node of nodes) {
+      const from = node === lowest ? line : by;
+      if (from) move(thread, node, [{ transform: `translateY(${from}px)` }, { transform: 'none' }], { duration: RISE, delay, easing, fill: 'backwards' });
+    }
   };
 
   /* ---- sending ----------------------------------------------------------- */
@@ -122,16 +188,18 @@
   };
   const send = (ctx, message) => {
     const { id, e, state } = ctx;
+    const was = standing(id);
     materialise(ctx);
     const v = view(id);
     const now = nowFor(state);
     const later = v.tonight === 'morning' && V.night(e, now);
     const reply = replyOf(ctx);
     v.reply = null;
-    v.line = 0;
+    v.line ??= V.chat(id)?.unread ?? 0;
     v.top = null;
     const n = V.say(id, { ...message, reply, time: now, later: later || undefined, offline: state === 'offline' || undefined, typed: true });
     if (!later && state !== 'offline') deliver(id, n);
+    requestAnimationFrame(() => rise(id, n, was));
     return n;
   };
 
@@ -215,7 +283,7 @@
     const a = { id: `${id}-${n}`, mine: own, chain, time: m.time, text: m.text ?? undefined, edited: m.edited };
     if (e.kind === 'saved') a.state = undefined;
     else if (own) a.state = m.state;
-    if (own && m.state === 'sending' && (state === 'offline' || m.later || m.offline)) a.offline = true;
+    if (waits(m, state)) a.offline = true;
     if (e.kind === 'group' && !own) { a.author = V.name(C, m.from); a.picture = W.get(m.from); }
     // My own photo or file on its way: how much has gone, and a cross that stops it.
     const going = own && m.state === 'sending' && !m.later && (m.photo || m.file)
@@ -346,7 +414,9 @@
     list = list.filter((x) => x.m.unread === undefined || unread > 0);
     if (unread > 0 && !marked) {
       const incoming = list.filter((x) => x.m.from && x.m.from !== 'me');
-      const first = incoming[Math.max(0, incoming.length - unread)];
+      // Counted once: the message it was first put above keeps it, whatever comes after.
+      v.above ??= incoming[Math.max(0, incoming.length - unread)]?.n;
+      const first = incoming.find((x) => x.n >= v.above);
       if (first) list.splice(list.indexOf(first), 0, { m: { unread }, n: 'u' });
     }
 
@@ -359,7 +429,7 @@
     list = list.filter((x, i) => !x.m.day || (list[i + 1] ? !list[i + 1].m.day : !real && e.owner === 'me'));
 
     const chains = K.chains(list.map((x) => x.m));
-    const waiting = list.filter((x) => x.m.from === 'me' && x.m.state === 'sending' && (state === 'offline' || x.m.later || x.m.offline)).pop();
+    const waiting = list.findLast((x) => waits(x.m, state));
     list.forEach((x, i) => {
       const { m, n } = x;
       if (m.day) out.push(piece(`d${n}`, K.dayLine(V.dayName(C, m.day))));
@@ -419,7 +489,15 @@
         // A bubble that is drawn again while it is in use keeps the place of the keyboard.
         const held = node?.contains(document.activeElement) ? document.activeElement : null;
         const again = held && (held.dataset.act ? `[data-act="${held.dataset.act}"]` : '.bubble');
+        // One that is drawn again while it rises (an earlier message got its tick) goes on rising.
+        const run = rising(node);
         node?.replaceWith(next);
+        if (run) {
+          const onward = move(thread, next, run.effect.getKeyframes(), run.effect.getTiming());
+          // By its start where it has one: by the time gone so far it would fall a frame behind the others.
+          if (run.startTime === null) onward.currentTime = run.currentTime;
+          else onward.startTime = run.startTime;
+        }
         if (again) next.querySelector(again)?.focus({ preventScroll: true });
         node = next;
       } else node._state = item.state;
@@ -606,6 +684,7 @@
     fill();
 
     el.conversations = {
+      stick: () => stick,
       changed(n) {
         if (n === undefined) {
           const button = bottomBar.querySelector('.conversations-mute');
@@ -614,6 +693,8 @@
         }
         const old = [...thread.children].find((x) => x._key === `m${n}` || x._key === `s${n}`);
         const before = old?._state;
+        // What arrives during a rise appears under it: what was there stands in its place first.
+        if (!old && listOf(id)[n]?.from !== 'me') for (const node of thread.children) rising(node)?.finish();
         const atEnd = distance() < 2;
         const list = items(ctx);
         patch(thread, list);
@@ -757,12 +838,13 @@
         ask(ctx);
         return;
       }
-      const quoted = replyOf(ctx) !== undefined;
       v.draft = '';
       V.setChat(id, { draft: undefined });
       send(ctx, { text });
-      if (quoted) redrawComposer();
-      else { field.value = ''; field.dispatchEvent(new Event('input', { bubbles: true })); }
+      // The answer's quote goes and the field itself stays, so the keyboard never notices.
+      bottomBar.querySelector('.composer-reply')?.remove();
+      field.value = '';
+      field.dispatchEvent(new Event('input', { bubbles: true }));
       toNewest();
       focusField();
     };
@@ -912,7 +994,7 @@
     if (['sheet', 'dialog'].includes(S.screens.get(to)?.kind)) return;
     if (rec && !(to === ID && keyOf(resolve(event.detail.params)) === rec.key)) keepRec();
     if (to === 'conversations/list' || to === 'conversations/search' || Object.values(S.TAB_ROOTS).includes(to)) {
-      for (const v of Object.values(views)) Object.assign(v, { line: undefined, below: undefined, placed: false, recDone: false, retry: undefined, atDone: undefined });
+      for (const v of Object.values(views)) Object.assign(v, { line: undefined, above: undefined, below: undefined, placed: false, recDone: false, retry: undefined, atDone: undefined });
     }
   });
 

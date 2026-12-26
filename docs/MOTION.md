@@ -135,6 +135,118 @@ way turns the strip from where it is, never from the start. Each section is foun
 where it was left, scroll included. Tapping the section you are in goes to the
 top of its list. With reduced motion there is no strip, only the new section.
 
+### Back follows the finger
+
+*Designed, not built: this is in the prototype (`docs/design/app/kit/runtime.js`
+and `kit.js`) and waits for the port to Flutter.* It is R1 of
+[the first R&D round](decisions/2026-12-26-rnd-round-1.md).
+
+Pull a page to the right and it goes with your thumb, with the page beneath
+already in sight. After **10 px**, mostly sideways, it follows exactly. The page
+beneath starts a third of the width to the left and arrives as the other leaves.
+
+- **Letting go.** Past a third of the width it leaves, or when the finger was
+  faster than one width a second. The other way as fast, it stays, wherever it
+  is. It leaves in **200 ms** for a whole width and at least 80; it returns in
+  **320 ms** for a whole width and at least 120. All on
+  `cubic-bezier(.2, .75, .2, 1)`, which has no overshoot.
+- **One picture for everything.** Opening a page, Back by a button and Back
+  under a finger are the same picture at different speeds. So Back, or a new
+  drag, takes a page that is still opening from where it is.
+- **The tab bar belongs to its page.** It goes left with the list when a chat
+  opens and comes back with it. It never lies over the chat and leaves no hole.
+  Between two pages that both have it, it stands still.
+- **The page beneath is dark until the last moment.** Black on black has no
+  other edge, so it stays on slow phones too: 70% of black at night, 20% by day.
+  It keeps most of its strength until the upper page is two thirds away. Fading
+  evenly, it would pass by day through the very tone of the chat above it, and
+  the edge would be gone half way.
+- **A page with something of its own to close is asked first.** If it says no it
+  slides back. Choosing chats is such a page: there is nothing beneath it, so it
+  gives a third as much as the finger moves, and letting go ends the choice.
+- **What keeps its own drag:** text fields, the composer and a recording,
+  sliders, an open row, and a photo that has been made larger.
+- **A new page takes no taps for 330 ms**, or the second tap of a double tap
+  would press something on it. The same holds while a finger has the page.
+
+On iPhone and Android it is the same movement. Android's own Back, by the button
+or from the edge, closes the page and, where the phone has already slid it, we do
+not slide it again. In the app the edge of the screen comes first. Starting
+anywhere on the page waits for two days on a real phone, because in a chat it
+lies next to the pull that answers a message.
+
+### A sheet leaves the way it came
+
+*Designed, not built: this is in the prototype (`docs/design/app/kit/runtime.js`,
+`kit.js`, `kit.css`) and waits for the port to Flutter.* It is R7 of the same round.
+
+A sheet rises in **260 ms** and goes back down in **200**, both on
+`cubic-bezier(.215, .61, .355, 1)`, and the dark behind it comes and goes with
+it. Only these two move.
+
+- **Under a finger the dark follows.** The lower the sheet is pulled, the lighter
+  the page. Let go early it returns; let go past 80 px, or flicked, it goes on
+  from where the finger left it.
+- **The page behind is new at once.** What slides away is a lifeless copy of the
+  sheet, so what you chose is already done and already on the page.
+- **No tap reaches the page until the sheet is gone.** Without this a double tap
+  on the cross pressed what lay behind it: a chat, a call button.
+- **A sheet after a sheet keeps the dark.** Only the new one rises.
+- **A button that opens another page leaves no copy.** Two movements at once
+  would say two things.
+- **Menus, questions and the undo bar stay as they are.** A question goes in one
+  step, but its taps are held the same.
+
+On iPhone and Android it is the same movement. In the app this is one sheet route
+with two times and one gate, not a copy; the copy exists because the prototype
+draws the page anew. How the sheet looks, and its handle, belong to each platform.
+
+**For both:** the times, the distance and the dark are variables with names
+(`--page-…`, `--sheet-…` in `kit.css`), so a platform tunes them and does not
+build the movement a second time. None of it has been tried on a phone.
+
+## Your message rises out of the field
+
+*Designed, not built: this is in the prototype
+(`docs/design/app/screens/conversations/b-chat.js`) and waits for the port to
+Flutter.* It is R3 of [the first R&D round](decisions/2026-12-26-rnd-round-1.md).
+
+What you send comes up from behind the field, and everything above it goes up
+with it as one block, by the height of what is new. Once, in **200 ms**, on
+`cubic-bezier(.215, .61, .355, 1)`, the prototype's settle curve. Nothing fades
+or grows; this is the one exception to "the conversation stays still".
+
+- **The same for everything you send from a chat:** words, voice, a photo, a
+  file, an answer, ten lines. A photo or a file is sent from its own page, so
+  the chat comes back first. After the night question the sheet goes first.
+- **Nothing else moves.** What arrives appears; during the 200 ms it ends the
+  rise at once and appears under it. Sending again, editing and forwarding move
+  nothing, and the microphone and Send have no change-over.
+- **Nothing waits for it.** The field empties at once and the keyboard stays. A
+  second Send takes everything on from where it has got to.
+- **No jump at the start.** Where the field or the quoted line shrinks in the
+  same moment, the block starts where it was last seen, so it travels less than
+  the new message is tall. The «new messages» line stays above the message it
+  was first put above until you go back to the list, so everything above goes up
+  by one distance.
+- **«Уйдёт, когда появится связь» stands still.** It comes up with the first
+  message that waits for the network or for morning. After that it is already at
+  the field and stays there, and the next message comes up from behind it.
+- **Not at the newest, nothing moves.** The chat goes to the newest in one step
+  and your message is there. Running the screens in between past you would be a
+  longer form of the jump this removes, and staying would hide your own message.
+  "At the newest" allows 24 px, for a thumb that has barely moved the list.
+- **It says nothing about delivery.** It happens with no network and for a
+  message held until morning. ТОБ still passes once, when the server has it.
+
+On iPhone and Android it is the same movement. The app today does something
+else: in `chat_screen.dart` the new bubble fades and grows in (`EntranceFade`,
+260 ms) and the list scrolls to it separately, after the send call has returned.
+With the rebuild that becomes the above, still declared `ENTRANCE`, the
+conversation is built from the bottom up, and a message that fails gives the
+phone's own error touch, only while that chat is open. None of it has been tried
+on a phone.
+
 ## Reduce motion
 
 Every primitive has a path that removes it, not one that shortens it.
@@ -147,6 +259,9 @@ checks that the gate returns exactly `Duration.zero`.
 | НАФАС | A single dimmed opacity, so "waiting" stays legible with nothing moving |
 | ЧАРХ | The mark stands still and a text label carries the state |
 | Page transition | The route swaps with nothing moving. The edge still returns you — as a discrete fling, since a drag that follows your finger *is* the motion that was switched off |
+| Back under a finger | Nothing follows. Letting go past a third, or a flick, changes the page at once |
+| A sheet | It is there, and it is gone. Taps are still held for 330 ms, because a double tap is not a movement |
+| Your message rising | It is there, the field is empty and the chat is at the newest |
 
 **Reduced motion is not reduced information.** Each fallback still says the same
 thing; it just stops saying it with movement. A fallback that drops the meaning

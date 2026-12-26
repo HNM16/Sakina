@@ -1,3 +1,19 @@
+// Our server is silent while the phone has a network (R14): the chat list in its own state.
+// The list itself only knows 'offline', so it is drawn so, with the other sentence in the banner.
+(() => {
+  const S = window.Sakina;
+  const K = S.kit;
+  const list = S.screens.get('conversations/list');
+  if (!list) return;
+  const { render } = list;
+  list.states.splice(list.states.indexOf('offline') + 1, 0, 'silent');
+  list.render = (c) => {
+    if (c.state !== 'silent') return render(c);
+    const { banner } = K;
+    K.banner = (o) => banner({ text: c.t('kit.server_since', { time: '12:58' }), ...o });
+    try { return render({ ...c, state: 'offline' }); } finally { K.banner = banner; }
+  };
+})();
 // The gallery beside the phone: every screen and state, listed.
 (() => {
   const S = window.Sakina;

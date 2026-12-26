@@ -11,7 +11,7 @@
 #phone [hidden] { display: none !important; }
 :where(#phone) :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 /* A page, sheet or dialog takes focus so the keyboard starts inside it. It is not a control: no ring round it. */
-#phone > .page:focus, #phone > .overlay:focus { outline: none; }
+#phone > .page:focus, #phone .overlay:focus { outline: none; }
 #phone ::placeholder { color: var(--ink-2); opacity: 1; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
@@ -92,7 +92,7 @@ a.hd-who:active { background: var(--raised); }
 #phone .fab:active, #phone .fab.is-pressed { background: var(--accent-pressed); transition: none; }
 
 /* A turned phone: nothing lies under the notch or the rounded side. */
-#phone > .page, #phone > .overlay.kind-sheet, #phone > .tabbar { padding-left: var(--inset-left); padding-right: var(--inset-right); }
+#phone > .page, #phone .overlay.kind-sheet, #phone > .tabbar { padding-left: var(--inset-left); padding-right: var(--inset-right); }
 #phone > .page > .fab { right: calc(16px + var(--inset-right)); }
 #phone > .page:has(> .body.chat) { background: var(--bar); } /* the side strips are the bars' tone */
 
@@ -170,6 +170,31 @@ a.row:focus-visible, button.row:focus-visible, .row-main:focus-visible, .row.is-
 .row.split > .row-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; align-self: stretch; padding: 8px 0 8px var(--gutter); }
 .row.split > .row-main:active { background: var(--raised); }
 .pin { color: var(--saffron); }
+
+/* Large text, from 1.3 (R13): kit.js marks #phone[data-large]. The picture stays, the row grows. */
+/* A name takes a second line instead of a cut. Calls and Explore already let it run as long as it is. */
+#phone[data-large] .row.has-lead .row-title.one:not(:where([data-screen="people/calls"] *, [data-screen="people/explore"] *)) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }
+#phone[data-large] .row.has-lead .row-name { align-items: flex-start; } /* the crossed bell stays by the first line */
+#phone[data-large] .row.has-lead .row-name > .icon { margin-top: calc(11px * var(--ts) - 8px); }
+/* A chat row: the name has the whole width, and the time goes down to the message, before the pin and the number.
+   Not in Calls and Explore: they never cut a name, and there the time would only push the words onto more lines. */
+#phone[data-large] .row.chat:not([data-screen="people/calls"] *, [data-screen="people/explore"] *) .row-text { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; }
+#phone[data-large] .row.chat:not([data-screen="people/calls"] *, [data-screen="people/explore"] *) :is(.row-top, .row-bottom) { display: contents; }
+#phone[data-large] .row.chat:not([data-screen="people/calls"] *, [data-screen="people/explore"] *) .row-name { flex-basis: 100%; }
+#phone[data-large] .row.chat:not([data-screen="people/calls"] *, [data-screen="people/explore"] *) .row-pre { flex: 1 1 0; }
+#phone[data-large] .row.chat:not([data-screen="people/calls"] *, [data-screen="people/explore"] *) .row-meta { order: 1; }
+#phone[data-large] .row.chat:not([data-screen="people/calls"] *, [data-screen="people/explore"] *) .row-trail { order: 2; }
+/* Fewer than two words would show: the message takes a second line. The first runs the whole width; the time,
+   the pin and the number stand at the end of the second, and kit.js measures the room they need: --end.
+   The two lines are counted on .row-pre and the room is kept in .row-sub inside it: on an iPhone a float right
+   inside the box that counts lines does not float, and leaves two empty lines above the words. */
+#phone[data-large] .row.chat .row-more .row-pre { position: relative; flex-basis: 100%; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; min-height: calc(44px * var(--ts)); overflow: hidden; }
+#phone[data-large] .row.chat .row-more .row-pre > .icon { position: absolute; top: 0; left: 0; }
+#phone[data-large] .row.chat .row-more .row-pre > .icon + .row-sub { margin-left: 20px; } /* not padding: an iPhone would put the dots over the time */
+#phone[data-large] .row.chat .row-more .row-sub { white-space: normal; overflow: visible; }
+#phone[data-large] .row.chat .row-more .row-sub::before { content: ''; float: right; width: var(--end); height: calc(44px * var(--ts)); shape-outside: inset(calc(22px * var(--ts)) 0 0 0); }
+#phone[data-large] .row.chat .row-more :is(.row-meta, .row-trail) { display: flex; align-items: center; height: calc(22px * var(--ts)); margin-top: calc(-22px * var(--ts)); }
+#phone[data-large] .row.chat .row-more .row-meta { margin-left: auto; }
 
 /* one action behind a row, and the gestures that reach it */
 .swipe { position: relative; overflow: hidden; }
@@ -414,24 +439,52 @@ a.quote:active { background: var(--pressed); }
 #phone .composer .textbtn:active { background: var(--raised); }
 .composer-note { display: block; min-height: 44px; padding: 12px var(--gutter); text-align: center; color: var(--ink-2); }
 
+/* ---- movement: pages and sheets ------------------------------------------- */
+/* What it means is in docs/MOTION.md. runtime.js reads these when something moves, so a platform tunes them
+   by name in its own folder. Reduced motion does not need them: there nothing moves. */
+#phone {
+  --page-time: .32s; --page-curve: cubic-bezier(.2, .75, .2, 1); /* a page opens, or Back by a button */
+  --page-go: .2s; --page-go-least: .08s;      /* let go far enough: for a whole width, and never less than */
+  --page-home: .32s; --page-home-least: .12s; /* let go too early: the same, back to its place */
+  --page-shift: .3333;                        /* how far the page beneath stands aside, in widths */
+  --page-dim: .7;                             /* the dark on it while it is covered. Black on black has no other edge */
+  --sheet-in: var(--travel); --sheet-in-curve: var(--settle);
+  --sheet-out: .2s; --sheet-out-least: .08s; --sheet-out-curve: var(--settle);
+}
+#phone[data-theme=day] { --page-dim: .2; }
+#phone > .page[data-turn], #phone > .tabbar[data-turn] { will-change: transform; }
+#phone > .shade { position: absolute; inset: 0; z-index: 21; background: var(--viewer); will-change: opacity; }
+#phone > .page[data-turn=over] { z-index: 22; }
+#phone > .tabbar:is([data-turn=over], [data-turn=still]) { z-index: 23; }
+
+/* A sheet that is leaving is a copy in here (runtime.js, sheetLeaves). Rules for a sheet are written with a
+   space, #phone .overlay, and not with >, so that they hold for the copy as well. */
+#phone > .away { position: absolute; inset: 0; z-index: 30; }
+.away > .overlay.kind-sheet { animation: sheet-down var(--sheet-out) var(--sheet-out-curve) both; }
+.away > .scrim { animation: dark-out var(--sheet-out) var(--sheet-out-curve) both; }
+#phone > .scrim.enter:has(+ .overlay.kind-sheet) { animation: dark-in var(--sheet-in) var(--sheet-in-curve) both; }
+@keyframes sheet-up { from { transform: translateY(100%); } }
+@keyframes sheet-down { from { transform: translateY(var(--from-y, 0)); } to { transform: translateY(calc(100% + 32px)); } } /* and its shadow */
+@keyframes dark-in { from { opacity: var(--from-dark, 0); } }
+@keyframes dark-out { from { opacity: var(--from-dark, 1); } to { opacity: 0; } }
+
 /* ---- over the page ------------------------------------------------------- */
-#phone > .scrim { background: var(--scrim); }
-#phone > .overlay { display: flex; flex-direction: column; color: var(--ink); background: var(--paper); }
-#phone > .overlay.kind-sheet { left: 0; right: 0; bottom: 0; max-height: 88%; border-radius: var(--r-sheet) var(--r-sheet) 0 0; box-shadow: var(--shadow-sheet); padding-bottom: var(--inset-bottom); }
+#phone .scrim { background: var(--scrim); }
+#phone .overlay { display: flex; flex-direction: column; color: var(--ink); background: var(--paper); }
+#phone .overlay.kind-sheet { left: 0; right: 0; bottom: 0; max-height: 88%; border-radius: var(--r-sheet) var(--r-sheet) 0 0; box-shadow: var(--shadow-sheet); padding-bottom: var(--inset-bottom); }
 .sheet-head { flex: none; display: flex; align-items: center; gap: 8px; min-height: 56px; padding: 4px 4px 0 var(--gutter); }
 .sheet-head > h2 { flex: 1; min-width: 0; padding-block: 8px; } /* two lines keep their air */
 .sheet-body { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 8px; }
 .sheet-actions { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 8px var(--gutter) 16px; }
 .overlay .row { flex: none; }
 .overlay .field-box { background: var(--field); }
-#phone > .overlay.kind-dialog { inset: 0; margin: auto; width: min(312px, 100% - 48px); height: fit-content; max-height: calc(100% - 48px); overflow-y: auto; padding: 24px 20px 16px; border-radius: var(--r-control); box-shadow: var(--shadow-menu); }
+#phone .overlay.kind-dialog { inset: 0; margin: auto; width: min(312px, 100% - 48px); height: fit-content; max-height: calc(100% - 48px); overflow-y: auto; padding: 24px 20px 16px; border-radius: var(--r-control); box-shadow: var(--shadow-menu); }
 .dialog-body { margin-top: 8px; }
 /* The buttons stay in view and the words scroll above them: large text, a short or a turned phone. */
 .dialog-actions { position: sticky; bottom: -16px; display: flex; flex-direction: column; gap: 8px; margin: 16px 0 -16px; padding: 8px 0 16px; background: var(--paper); }
 #phone > .overlay.kind-dialog.enter { animation: fade-in var(--quick) ease-out both; }
-#phone > .overlay.kind-sheet.enter { animation: sheet-up var(--travel) var(--settle) both; }
+#phone > .overlay.kind-sheet.enter { animation: sheet-up var(--sheet-in) var(--sheet-in-curve) both; }
 @keyframes fade-in { from { opacity: 0; } }
-@keyframes sheet-up { from { transform: translateY(100%); } }
 
 .menu-layer { position: absolute; inset: 0; z-index: 40; }
 .menu { min-width: 220px; max-width: 280px; width: max-content; padding: 6px 0; border-radius: var(--r-control); background: var(--menu); color: var(--ink); box-shadow: var(--shadow-menu); }
@@ -491,7 +544,7 @@ a.quote:active { background: var(--pressed); }
   .skeleton { animation: none; opacity: .7; }
   .btn.busy > span, .pending, .photo.loading > .icon, .photo.loading > .get > .icon, .photo.uploading > .get > .icon:first-child, .ctl.loading > .icon, .composer .rec-mic, .working > .sakina-mark { animation: none; }
   .tob { display: none; }
-  #phone > .overlay.enter { animation: none !important; }
+  #phone > .overlay.enter, #phone > .scrim.enter { animation: none !important; }
   #phone input.switch, #phone input.switch::before, .row, .msg, .ib::before, .btn, .fab, .bubble, .menu-item { transition: none !important; }
 }
 /* ---- a tablet ------------------------------------------------------------ */
@@ -505,8 +558,8 @@ a.quote:active { background: var(--pressed); }
   #phone > .page > .hd > .hd-title:first-child, #phone > .page > .hd.large .hd-title { padding-left: 12px; }
   #phone .body.chat > .thread, #phone .composer { padding-inline: calc(var(--gutter) - 8px); }
   #phone > .page > .fab { right: max(16px, calc((100cqw - 600px) / 2)); }
-  #phone > .overlay { --gutter: 16px; }
-  #phone > .overlay.kind-sheet { width: 600px; margin-inline: auto; }
+  #phone .overlay { --gutter: 16px; }
+  #phone .overlay.kind-sheet { width: 600px; margin-inline: auto; }
 }
 
 /* a sheet is paper, not ground */

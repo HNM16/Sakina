@@ -81,7 +81,7 @@
     const def = screens.get(entry.id);
     const c = context(entry);
     const el = document.createElement('section');
-    el.className = `page kind-${def?.kind ?? 'page'} ${extra}`;
+    el.className = `page kind-${def?.kind ?? 'page'} ${def?.tab ? 'has-tabbar ' : ''}${extra}`;
     el.dataset.screen = entry.id;
     if (!def) { el.innerHTML = `<div class="missing-screen">${esc(entry.id)}</div>`; missing.add(`screen ${entry.id}`); return el; }
     el.innerHTML = def.render(c);
@@ -133,11 +133,7 @@
       if (at.has(i)) continue;
       // A section on the way is drawn as it is, but nothing in it wakes up: it is only passed.
       const left = state.stacks[STRIP[i]]?.[0];
-      const el = page({ id: TAB_ROOTS[STRIP[i]], params: { ...left?.params } }, 'passing leaving has-tabbar', false);
-      at.set(i, el);
-      host.prepend(el);
-      const body = el.querySelector(':scope > .body');
-      if (body && left?.y) body.scrollTop = left.y;
+      at.set(i, picture({ id: TAB_ROOTS[STRIP[i]], params: { ...left?.params }, place: left?.place }, 'passing'));
     }
     const time = RUN[Math.min(3, Math.max(1, Math.round(Math.abs(to - start))))];
     for (const [i, el] of at) {
@@ -152,8 +148,111 @@
     return time;
   }
 
-  // PAGE travel, as docs/MOTION.md has it: the new page crosses the full width
-  // from the trailing edge in 320ms, the old one moves a third as far.
+  /* ---- pages -----------------------------------------------------------------
+   * One page lies on the other. One number says how far the upper one has gone to the right: 0 it
+   * covers everything, 1 it is off the screen. The page beneath, the dark on it and the tab bar,
+   * which belongs to the page it is drawn on, follow from that number, so a page that opens, one
+   * that goes and one under a finger are the same picture. docs/MOTION.md; the times and the dark
+   * are variables in kit.css ("movement"), so that a platform can tune them.
+   */
+  let turn = null; // { over, under, shade, bar, before, fresh, last } while two pages are seen
+  const current = () => root().querySelector(':scope > .page:not(.leaving)');
+  const barOf = () => root().querySelector(':scope > .tabbar');
+  const look = (name) => getComputedStyle(root()).getPropertyValue(name).trim();
+  const ms = (name) => { const v = look(name); return parseFloat(v) * (v.endsWith('ms') ? 1 : 1000) || 0; };
+
+  /** A page as it is, without life: nothing in it wakes up and nobody takes it for the page itself. */
+  const picture = (entry, extra = '') => {
+    const el = page(entry, `leaving ${extra}`, false);
+    el.inert = true;
+    root().prepend(el);
+    S.kit.dress?.(el);
+    const body = el.querySelector(':scope > .body');
+    if (body && entry.place) body.scrollTop = entry.place.end ? body.scrollHeight : entry.place.y;
+    // For whoever adds something to a page on 'painted', which is not sent for a picture.
+    root().dispatchEvent(new CustomEvent('pictured', { bubbles: true, detail: { entry, el } }));
+    return el;
+  };
+
+  const across = (x) => `translate3d(${(x * 100).toFixed(3)}%, 0, 0)`;
+  /** [element, how it looks with the upper page `gone` that far] for everything that moves. */
+  const parts = () => [
+    [turn.over, (gone) => ({ transform: across(gone) })],
+    turn.under && [turn.under, (gone) => ({ transform: across((gone - 1) * turn.shift) })],
+    // The dark holds until the upper page is nearly away. Falling evenly, it would pass through the tone of
+    // the page above half way, and by day the edge between a list and a chat would be gone just there.
+    [turn.shade, (gone) => ({ opacity: String(((1 - gone ** 3) * turn.dim).toFixed(3)) })],
+    turn.bar && turn.bar.dataset.turn !== 'still' && [turn.bar, (gone) => ({ transform: across(turn.bar.dataset.turn === 'over' ? gone : (gone - 1) * turn.shift) })],
+  ].filter(Boolean);
+  const STEPS = [0, 0.2, 0.4, 0.6, 0.8, 1];
+  const moves = (el) => el.getAnimations().filter((a) => a.id === 'turn');
+  const calm = (el) => { for (const a of moves(el)) a.cancel(); el.style.transform = ''; el.style.opacity = ''; };
+
+  const gone = () => new DOMMatrixReadOnly(getComputedStyle(turn.over).transform).m41 / root().clientWidth;
+  /** Still, where the finger has it. */
+  const stand = (at) => { turn.last = null; for (const [el, frame] of parts()) { calm(el); Object.assign(el.style, frame(at)); } };
+  /** From there to there by itself, and then only one page is left. */
+  const run = (from, to, time) => {
+    const easing = look('--page-curve') || 'ease-out';
+    for (const [el, frame] of parts()) { calm(el); el.animate(STEPS.map((k) => frame(from + (to - from) * k)), { duration: time, easing, fill: 'both', id: 'turn' }); }
+    // The movement itself says when it is over, not a clock beside it: paused for a picture, it stays.
+    // The dark is asked, because a page or the bar may be drawn again on the way.
+    const last = (turn.last = moves(turn.shade)[0]);
+    last.finished.then(() => { if (turn?.last === last) settleTurn(); }, () => {});
+  };
+
+  /** `bar`: whose the tab bar is. 'over' or 'under', or 'still' when both pages have it. */
+  const begin = (over, under, bar, before) => {
+    const shade = document.createElement('div');
+    shade.className = 'shade';
+    root().append(shade);
+    turn = { over, under, shade, before, bar: bar ? barOf() : null, dim: parseFloat(look('--page-dim')) || 0, shift: parseFloat(look('--page-shift')) || 0 };
+    over.dataset.turn = 'over';
+    if (under) under.dataset.turn = 'under';
+    if (bar) turn.bar.dataset.turn = bar;
+    if (!before) return; // a finger has it
+    const t = turn;
+    t.fresh = true; // until a frame has been drawn nobody has seen the new page
+    requestAnimationFrame(() => { t.fresh = false; });
+  };
+  /** Two pages become one: the one that was leaving is gone, and the other stands in its place. */
+  const settleTurn = () => {
+    if (!turn) return;
+    const { over, under, shade, bar } = turn;
+    turn = null;
+    shade.remove();
+    const left = [over, under].find((el) => el?.classList.contains('leaving'));
+    const barLeft = bar && left?.dataset.turn === bar.dataset.turn;
+    left?.remove();
+    for (const el of [over, under, bar]) {
+      if (!el || el === left) continue;
+      calm(el);
+      delete el.dataset.turn;
+    }
+    if (barLeft) drawBar();
+  };
+  /** The bar for the page that is there now, or for `entry`. One that is on its way goes on from where it was. */
+  const drawBar = (entry) => {
+    const was = barOf();
+    if (!was || !S.kit.tabbar) return;
+    const box = document.createElement('div'); // not a template: what is made in one belongs to no document yet, and cannot be moved
+    box.innerHTML = S.kit.tabbar(context(entry ?? state.solo ?? top()), screens.get((entry ?? drawn)?.id)?.tab);
+    const bar = box.firstElementChild;
+    if (turn?.bar === was) { goOn(was, bar); turn.bar = bar; }
+    was.replaceWith(bar);
+  };
+  /** A page or a bar drawn again while it moves goes on moving. */
+  const goOn = (was, el) => {
+    el.dataset.turn = was.dataset.turn;
+    el.style.transform = was.style.transform;
+    for (const a of moves(was)) {
+      const b = el.animate(a.effect.getKeyframes(), { ...a.effect.getTiming(), id: 'turn' });
+      if (a.startTime === null) b.currentTime = a.currentTime; else b.startTime = a.startTime;
+      if (a.playState === 'paused') b.pause();
+    }
+  };
+
+  let released = false; // Back comes from a finger that has just let go, so there is less of the way left
   function paint(motion = 'none') {
     const host = root(); if (!host) return;
     const entry = state.solo ?? top();
@@ -161,41 +260,74 @@
     const overlayDef = def && ['sheet', 'dialog'].includes(def.kind) ? def : null;
     const base = overlayDef ? parse(overlayDef.over ?? TAB_ROOTS.chats) : entry;
     const baseDef = screens.get(base.id);
-    // A move made during a slide: the page already on its way out goes at once.
+    // A tap during the run turns the strip; anything else ends it first.
     const turning = motion === 'section' && strip && !reduced();
-    if (!turning) {
-      settleStrip();
-      if (motion !== 'none') host.querySelectorAll(':scope > .page.leaving').forEach((n) => n.remove());
+    if (!turning) settleStrip();
+    let old = current();
+    let from = 0; // how far the page in front has already gone
+    if (motion !== 'none' && turn) {
+      if (motion === 'pop' && turn.over === old) from = gone(); // it was still opening, or a finger has it
+      else if (turn.fresh) {
+        // back() and at once go(): nobody saw the page in between, so the one still in sight makes the way.
+        const seen = turn.over === old ? turn.under : turn.over;
+        seen.classList.remove('leaving');
+        seen.inert = false;
+        old.remove();
+        old = seen;
+        drawn = turn.before;
+        drawBar();
+      }
+      settleTurn();
     }
-    const old = host.querySelector(':scope > .page:not(.leaving)');
+    if (motion !== 'none' && !turning) host.querySelectorAll(':scope > .page.leaving').forEach((n) => n.remove());
     const held = motion === 'none' ? keyOf(document.activeElement) : null;
     const listOf = (el) => el?.querySelector(':scope > .body:not(.chat)'); // a chat keeps its own place
-    if (drawn && old?.dataset.screen === drawn.id) drawn.y = listOf(old)?.scrollTop ?? 0;
+    if (drawn && old?.dataset.screen === drawn.id) {
+      const body = old.querySelector(':scope > .body');
+      drawn.y = listOf(old)?.scrollTop ?? 0;
+      if (body) drawn.place = { y: body.scrollTop, end: body.matches('.chat') && body.scrollHeight - body.scrollTop - body.clientHeight < 2 };
+    }
     const next = page(base);
+    const before = drawn;
     if (motion !== 'none' && base.y) queueMicrotask(() => { const body = listOf(next); if (body && !body.scrollTop) body.scrollTop = base.y; });
     drawn = base;
     host.dataset.tabbar = baseDef?.tab ? 'on' : 'off';
     host.querySelectorAll(':scope > .scrim, :scope > .overlay').forEach((n) => n.remove());
+    if (motion !== 'none') host.querySelectorAll(':scope > .away').forEach((n) => n.remove()); // the page's own movement is enough
 
     const place = (tab) => STRIP.indexOf(tab);
     const between = motion === 'section' && old && !past.still && !reduced() && place(shown) >= 0 && place(state.tab) >= 0 && shown !== state.tab;
-    // `still`: the phone has already slid the page itself (a swipe from the edge).
-    if (between) hold(slide(host, place(shown), place(state.tab), old, next));
+    if (between) hold(slide(host, place(shown), place(state.tab), old, next), 'strip');
     else if (motion !== 'none' && !past.still) hold();
     if (motion === 'section' && !between) motion = place(state.tab) >= 0 ? 'push' : 'pop'; // in through sign-in, and out again
     shown = state.tab;
-    if (between) { /* the strip moves them */ }
+    if (between) drawBar(); // the strip moves the pages, and the bar stands
+    // `still`: the phone has already slid the page itself (a swipe from the edge).
     else if (motion === 'none' || past.still || reduced() || !old) {
-      host.querySelectorAll(':scope > .page').forEach((n) => n.remove());
-      host.prepend(next);
+      if (motion === 'none' && turn && [turn.over, turn.under].includes(old) && old.dataset.screen === next.dataset.screen) {
+        goOn(old, next);
+        turn[turn.over === old ? 'over' : 'under'] = next;
+        old.replaceWith(next);
+        if (baseDef?.tab || !turn.bar) drawBar(); // otherwise it is the other page's, and leaves with that
+      } else {
+        settleTurn();
+        host.querySelectorAll(':scope > .page').forEach((n) => n.remove());
+        host.prepend(next);
+        drawBar();
+      }
     } else {
-      old.classList.add('leaving', `${motion}-out`);
-      next.classList.add(`${motion}-in`);
-      if (motion === 'pop') host.prepend(next); else old.after(next);
-      setTimeout(() => { old.remove(); next.classList.remove(`${motion}-in`); }, 330);
+      const had = old.classList.contains('has-tabbar');
+      const has = !!baseDef?.tab;
+      const pop = motion === 'pop';
+      old.classList.add('leaving');
+      old.inert = true;
+      if (pop) host.prepend(next); else old.after(next);
+      if (has || !had) drawBar(); // a bar that leaves with its page is drawn again when it has gone
+      const bar = has && had ? 'still' : has || had ? (has === pop ? 'under' : 'over') : '';
+      begin(pop ? old : next, pop ? next : old, bar, before);
+      if (pop) run(from, 1, released ? Math.max(ms('--page-go-least'), ms('--page-go') * (1 - from)) : Math.max(ms('--page-go-least'), ms('--page-time') * (1 - from)));
+      else run(1, 0, ms('--page-time'));
     }
-    const bar = host.querySelector('.tabbar');
-    if (bar) bar.outerHTML = S.kit.tabbar ? S.kit.tabbar(context(entry), baseDef?.tab) : '';
     if (overlayDef) openOverlay(entry);
     else if (state.overlay) openOverlay(state.overlay);
     if (motion !== 'none') { returnTo = null; focusIn(next); } else if (held) refocus(held);
@@ -203,12 +335,79 @@
     follow();
   }
 
-  /** A page that has just arrived takes no touches, or the second tap of a double tap presses something on it. */
+  /* ---- a finger on the page ---------------------------------------------------
+   * kit.js knows which fingers may take a page (GESTURES) and says how far they are; what that
+   * does to the pages is here. The page follows exactly, and the one it goes back to is drawn
+   * once, when the finger takes it.
+   */
+  const AWAY = 1 / 3; // let go past a third of the width it leaves,
+  const FLICK = 1; // or faster than one width a second. The other way as fast, it stays.
+  let finger = null; // { turn, width, from, own, still }
+
+  /** Where Back leads from here: the same answer back() gives. */
+  const beneath = () => {
+    if (stack().length > 1) return stack().at(-2);
+    if (!['chats', 'arrival'].includes(state.tab)) return state.stacks.chats?.at(-1) ?? { id: TAB_ROOTS.chats, params: {} };
+    return state.solo ? top() : null;
+  };
+  S.drag = {
+    /** `own`: there is no page to go back to, only something of the page's own to close. It gives a third as much. */
+    start(own = false) {
+      const host = root();
+      const over = current();
+      if (!over || strip || host.querySelector(':scope > .overlay')) return false;
+      const to = own ? null : beneath();
+      if (!own && !to) return false;
+      finger = { own, width: host.clientWidth, from: 0, still: reduced() };
+      if (finger.still) return true; // nothing follows; letting go still counts
+      if (turn && turn.over !== over) settleTurn(); // the last one is still on its way out
+      if (turn) finger.from = gone(); // it is still opening, or on its way home: taken from where it is
+      else {
+        const has = over.classList.contains('has-tabbar');
+        const under = to && picture(to);
+        const will = !!under?.classList.contains('has-tabbar');
+        if (will && !has) { drawBar(to); barOf().inert = true; } // its bar comes with it
+        begin(over, under, will && has ? 'still' : will ? 'under' : has ? 'over' : '');
+      }
+      finger.turn = turn;
+      stand(finger.from);
+      hold(Infinity);
+      return true;
+    },
+    move(px) {
+      if (!finger || finger.still || !turn || finger.turn !== turn) return;
+      const at = finger.from + (px / finger.width) * (finger.own ? 1 / 3 : 1);
+      stand(Math.min(1, Math.max(0, at)));
+    },
+    /** `speed` in px a millisecond, to the right. */
+    end(px, speed) {
+      const f = finger;
+      finger = null;
+      if (!f) return;
+      if (!f.still && (!turn || f.turn !== turn)) { hold(); return; } // the page went another way meanwhile
+      const pace = (speed * 1000) / f.width;
+      if (pace > -FLICK && (f.from + px / f.width > AWAY || (pace > FLICK && px > 0))) {
+        released = true;
+        try { if (f.own) mayLeave(); else back(); } finally { released = false; }
+      }
+      if (!f.still && turn && turn.over === current()) { // it stays: let go early, or the page had something to close first
+        const at = gone();
+        const time = Math.max(ms('--page-home-least'), ms('--page-home') * at);
+        run(at, 0, time);
+        hold(time);
+      }
+    },
+  };
+
+  /**
+   * A page that has just arrived takes no taps, or the second tap of a double tap presses something on it.
+   * The same for what a sheet lay on. During the strip only the pages are held: the bar turns it (stage.css).
+   */
   let holding = 0;
-  const hold = (time = 330) => {
-    root().dataset.moving = '1';
+  const hold = (time = 330, what = 'all') => {
+    root().dataset.moving = what;
     clearTimeout(holding);
-    holding = setTimeout(() => { delete root().dataset.moving; }, time);
+    if (time < Infinity) holding = setTimeout(() => { delete root().dataset.moving; }, time);
   };
 
   let returnTo = null;
@@ -236,10 +435,14 @@
   /** `entering` only when a person opened it, so a repaint does not slide it up again. */
   function openOverlay(entry, entering = false) {
     const host = root();
-    host.querySelectorAll(':scope > .scrim, :scope > .overlay').forEach((n) => n.remove());
+    // One sheet after another: the dark stays as it is and does not come a second time.
+    const was = host.querySelector(':scope > .scrim, :scope > .away > .scrim');
+    const dark = was ? getComputedStyle(was).opacity : '0';
+    host.querySelectorAll(`:scope > .scrim, :scope > .overlay${entering ? ', :scope > .away' : ''}`).forEach((n) => n.remove());
     const def = screens.get(entry.id);
     const scrim = document.createElement('div');
     scrim.className = 'scrim'; scrim.dataset.close = '';
+    scrim.style.setProperty('--from-dark', dark);
     const el = page(entry, 'overlay'); el.classList.remove('page');
     el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');
     const name = el.querySelector('h2');
@@ -253,13 +456,55 @@
     if (entering && def) focusIn(el);
   }
 
+  /**
+   * A sheet leaves the way it came. The page under it is drawn anew at once; what goes down is a copy
+   * without life, one level deeper, so that whoever looks for an open sheet (#phone > .overlay) finds
+   * none. Its size is written on it, because a rule for the open sheet may not reach it there.
+   * Call it before the paint, and what it gives back after.
+   */
+  const sheetLeaves = () => {
+    const host = root();
+    const sheet = host.querySelector(':scope > .overlay.kind-sheet');
+    if (!sheet || reduced()) return () => {};
+    const dark = host.querySelector(':scope > .scrim');
+    const high = sheet.offsetHeight;
+    const from = Math.min(high, Math.max(0, new DOMMatrixReadOnly(getComputedStyle(sheet).transform).m42)); // pulled, or still rising
+    const time = Math.max(ms('--sheet-out-least'), ms('--sheet-out') * (1 - from / high));
+    const away = document.createElement('div');
+    away.className = 'away';
+    away.inert = true;
+    away.setAttribute('aria-hidden', 'true');
+    away.style.setProperty('--sheet-out', `${Math.round(time)}ms`);
+    away.style.setProperty('--from-y', `${from}px`);
+    away.style.setProperty('--from-dark', dark ? getComputedStyle(dark).opacity : '1');
+    const copy = sheet.cloneNode(true);
+    const places = [sheet, ...sheet.querySelectorAll('*')].map((n) => [n.scrollTop, n.scrollLeft, n.offsetHeight]);
+    // A copied radio with the same name would take the choice from the one on the page.
+    for (const n of [copy, ...copy.querySelectorAll('[id], [name]')]) { if (!n.closest('svg')) { n.removeAttribute('id'); n.removeAttribute('name'); } }
+    copy.classList.remove('enter');
+    Object.assign(copy.style, { transform: '', transition: '', height: `${high}px` });
+    [...copy.children].forEach((n, i) => { if (sheet.children[i].offsetHeight) Object.assign(n.style, { flex: 'none', height: `${sheet.children[i].offsetHeight}px` }); });
+    const scrim = document.createElement('div');
+    scrim.className = 'scrim';
+    away.append(scrim, copy);
+    return () => {
+      host.querySelectorAll(':scope > .away').forEach((n) => n.remove());
+      host.append(away);
+      [copy, ...copy.querySelectorAll('*')].forEach((n, i) => { const [y, x] = places[i]; if (y) n.scrollTop = y; if (x) n.scrollLeft = x; });
+      Promise.allSettled(away.getAnimations({ subtree: true }).map((a) => a.finished)).then(() => away.remove());
+    };
+  };
+
   function closeOverlay() {
     if (state.solo) return;
+    const leave = sheetLeaves();
     state.overlay = null;
     if (['sheet', 'dialog'].includes(screens.get(top().id)?.kind)) stack().pop();
     paint('none');
     if (returnTo) refocus(returnTo);
     returnTo = null;
+    leave();
+    hold(); // the second tap of a double tap on the cross would press what the sheet lay on
   }
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape' || e.defaultPrevented) return;
@@ -299,8 +544,11 @@
     const alone = solo && screens.get(solo.id);
     if (alone && ['sheet', 'dialog'].includes(alone.kind)) { // opened by its address: close it onto what it lies over
       const under = parse(alone.over ?? TAB_ROOTS.chats);
+      const leave = sheetLeaves();
       if (under.id !== stack()[0].id) stack().push(under);
       paint('none');
+      leave();
+      hold();
       return;
     }
     if (!mayLeave()) return;
@@ -318,8 +566,10 @@
     }
     if (state.tab === name) {
       const already = here?.dataset.screen === TAB_ROOTS[name];
+      const leave = already ? sheetLeaves() : null; // otherwise the page's own movement is enough
       state.solo = null; state.overlay = null; state.stacks[name] = undefined;
       paint(already ? 'none' : 'pop');
+      if (leave) { leave(); hold(); }
       return;
     }
     state.solo = null; state.overlay = null;
@@ -429,6 +679,8 @@
       state.overlay = null;
       state.solo = entry;
     } else if (screens.has(TAB_ROOTS.arrival)) state.tab = 'arrival'; // the app starts where a new person does
+    settleTurn();
+    root().querySelectorAll(':scope > .away').forEach((n) => n.remove());
     S.set({});
   };
 })();

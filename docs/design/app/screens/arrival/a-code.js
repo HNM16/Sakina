@@ -47,12 +47,15 @@
       const address = Sakina.arrival.email || 'nekruz@example.com';
       const error = DEAD[state] ?? (state === 'wrong' ? c.params.error ?? 'wrong' : '');
       return k.page({
-        header: k.header({ back: true }) + (state === 'offline' ? k.banner({ text: c.t('arrival.code.offline') }) : ''),
+        // the header carries the title only while the keyboard is up (a.css): the large one then has no room
+        header: k.header({ back: true, title: c.t('arrival.code.title') }) + (state === 'offline' ? k.banner({ text: c.t('arrival.code.offline') }) : ''),
         children: `<div class="arrival-step arrival-code"><h1 class="t-large">${c.esc(c.t('arrival.code.title'))}</h1>`
-          + `<p class="t-body">${c.esc(c.t('arrival.code.sent'))}</p>`
+          + `<p class="t-body arrival-sent">${c.esc(c.t('arrival.code.sent'))}</p>`
           // a long address breaks before the @, where a typo is still easy to see
           + k.row({ title: address, strong: true, trail: k.iconButton({ icon: 'edit', label: c.t('arrival.code.change'), back: true }) })
             .replace(c.esc(address), c.esc(address).replace('@', '<wbr>@'))
+          // R5. Its own paragraph, outside the field: the line under the field changes, this one never does.
+          + `<p class="t-sub ink arrival-secret">${c.esc(c.t('arrival.code.secret'))}</p>`
           + k.field({
             kind: 'code',
             name: 'code',

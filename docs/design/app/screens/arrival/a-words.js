@@ -27,6 +27,7 @@ Sakina.strings({
   'arrival.code.change': { ru: 'Изменить адрес', tg: 'Суроғаро иваз кардан', en: 'Change the address' },
   'arrival.code.label': { ru: 'Шесть цифр', tg: 'Шаш рақам', en: 'Six digits' },
   'arrival.code.hint': { ru: 'Письма нет? Посмотрите в папке «Спам».', tg: 'Нома наомад? Ба папкаи «Спам» нигоҳ кунед.', en: 'No email? Look in the spam folder.' },
+  'arrival.code.secret': { ru: 'Никому не говорите этот код, даже если пишут от имени Сакины.', tg: 'Ин рамзро ба ҳеҷ кас нагӯед, ҳатто агар аз номи Сакина нависанд.', en: 'Do not tell anyone this code, even if they say they are from Sakina.' },
   'arrival.code.checking': { ru: 'Проверяем код', tg: 'Рамзро месанҷем', en: 'Checking the code' },
   'arrival.code.wait': { ru: 'Новый код можно попросить через {time}', tg: 'Рамзи навро баъди {time} пурсидан мумкин', en: 'You can ask for a new code in {time}' },
   'arrival.code.again': { ru: 'Прислать новый код', tg: 'Рамзи нав гирифтан', en: 'Send a new code' },

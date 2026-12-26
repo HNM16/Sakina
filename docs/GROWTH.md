@@ -26,15 +26,18 @@ Not "a Tajik messenger." ORIZ already occupies that slogan, launched in November
 `docs/COMPETITIVE-ANALYSIS.md`). Repeating the pitch invites the comparison and
 the shrug.
 
-The three claims that are true and that nothing else in the market offers
-together:
+Three claims that nothing else in the market offers together. The second is a
+goal, not yet a fact:
 
 1. **It works when your connection does not.** Messages send on a bad line and
    arrive when it comes back. This is a real technical property of the build, not
    a slogan — and it is the property imo, Zalo and Telegram each won on.
-2. **It reaches Russia.** WhatsApp has been fully blocked there since February
-   2026 and Telegram is throttled. Most Tajik families have someone in Russia.
-   Right now their main channel is broken.
+2. **Goal: it reaches Russia.** Nobody has tried it. Until the test from Russian
+   mobile networks (R12 in `docs/decisions/2026-12-26-rnd-round-1.md`) has
+   passed, no screen, shop page or invitation says Sakina works from Russia.
+   WhatsApp has been fully blocked there since February 2026 and Telegram is
+   throttled. Most Tajik families have someone in Russia. Right now their main
+   channel is broken.
 3. **It is in Tajik.** Properly — not a machine translation with broken plurals.
    The interface, the error messages, the stickers, the humour.
 

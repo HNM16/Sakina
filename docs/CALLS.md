@@ -101,6 +101,16 @@ When the app is closed the socket is dead — same problem as message delivery
   kill background work in ways stock Android does not, and this is where VoIP
   apps quietly break.
 
+## Who may call
+
+Decided 26 December 2026 (R16 in `docs/decisions/2026-12-26-rnd-round-1.md`).
+Built with calls.
+
+- Everyone may call, except people with no shared group, no invitation and no
+  messages with you. Their calls leave a silent notice.
+- What the caller hears is settled when calls are designed.
+- No row in settings until calls work.
+
 ## Group calls, later
 
 One-to-one is peer-to-peer (or relayed). Group calls are a different

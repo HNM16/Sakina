@@ -28,16 +28,28 @@ the same bet Sakina is making.
 
 ### 2. The Tajikistan–Russia link is breaking right now
 
-- **WhatsApp has been fully blocked in Russia since February 2026**; Telegram is
-  heavily throttled. Roskomnadzor began restricting calls on both in August 2025.
+Updated 26 December 2026. Six things were added that day from search summaries
+only, without opening the pages: Tajik SIMs, approved services, +992 numbers,
+MAX and the security services, imo, and the block on Telegram.
+
+- **WhatsApp has been fully blocked in Russia since February 2026**; Telegram was
+  largely blocked by April. Roskomnadzor began restricting calls on both in
+  August 2025.
+- A Tajik SIM no longer gets round this: since about late June 2026 roaming
+  traffic has been filtered like Russian traffic.
+- At times mobile data there reaches only approved Russian services.
 - Russia is pushing **MAX**, a state messenger from VK — preinstalled by law on
   every phone sold there since September 2025, not end-to-end encrypted, with
-  government services, ID and payments bundled in.
+  government services, ID and payments bundled in. It now takes +992 numbers,
+  and it is reported to be open to Russian security services.
+- **imo** grew several times in Russia after the call limits. It was not blocked
+  as of spring 2026, and a search on 26 December found no block.
 
 Tajikistan has one of the world's highest remittance-to-GDP ratios and a large
 share of working-age men in Russia. The country's most-used messenger is blocked
-at one end of its most important conversation. **That is the opening, and it has
-a clock on it.**
+at one end of its most important conversation. **That was the opening, and MAX
+and imo are already walking through it.** Nobody has tried Sakina from a Russian
+network.
 
 ### 3. Tajikistan already launched a state messenger — and it does not work
 
@@ -108,7 +120,8 @@ plan and not a hedge. Also take **usernames** — for a country where a phone
 number is tied to a Russian or Tajik SIM that may change, username-first identity
 is more robust than WhatsApp's original design.
 
-**The opportunity:** it is blocked where a third of the audience works.
+**The opportunity:** it is blocked where a third of the audience works, though
+MAX and imo are already filling the gap.
 
 ### WeChat — the destination, and the trap
 
@@ -217,8 +230,9 @@ roadmap — Telegram, WeChat, LINE, KakaoTalk and MAX all made the same call.
 **Changed by the research.**
 
 1. **The competitor is WhatsApp, not Telegram** — and its blockage in Russia is
-   the wedge. Priority shifts toward anything serving the diaspora conversation:
-   reliable delivery on Russian networks, cheap voice, eventually remittances.
+   the wedge only if Sakina gets through, which nobody has tried. Priority
+   shifts toward anything serving the diaspora conversation: reliable delivery
+   on Russian networks, cheap voice, eventually remittances.
 2. **ORIZ exists, so "domestic messenger" is no longer differentiating.** Sakina's
    position has to be quality and trust, not nationality. That also means being
    ready to explain how Sakina differs from a state messenger, because users will
@@ -251,3 +265,4 @@ of first step; see `docs/GROWTH.md`.
 - [Most popular messengers in Tajikistan 2022 — Statista](https://www.statista.com/statistics/1403810/tajikistan-most-popular-messengers/)
 - [Russia's Max and the WhatsApp block — France24](https://www.france24.com/en/live-news/20260323-russia-s-max-the-unencrypted-super-app-being-forced-on-citizens) · [Russian internet censorship 2026 — Zona Media](https://en.zona.media/article/2026/04/07/russian_internet_censorship_2026)
 - [Telegram Gateway API](https://core.telegram.org/gateway)
+- Added 26 December 2026, search summaries only: [Tajik and other foreign SIMs — Teplitsa](https://te-st.org/2026/07/10/roamingwontsaveyou/) · [T-J](https://t-j.ru/news/you-shall-not-pass-with-your-sim-cards/) · [approved services only — Meduza](https://meduza.io/en/news/2026/12/23/russian-region-6-000-kilometers-from-ukraine-warns-of-possible-internet-outages-over-new-year-holidays-citing-security-concerns) · [MAX takes +992, imo works without a VPN, March 2026 — Asia-Plus](https://asiaplus.news/2026/03/26/s-1-aprelya-v-rossii-zablokiruyut-telegram-obyasnyaem-kak-migranty-smogut-ostava/) · [Izvestia](https://en.iz.ru/en/2053951/2026-03-05/registration-max-messenger-has-become-available-residents-40-countries) · [MAX and security services — bne](https://www.intellinews.com/russian-state-max-messenger-mandatory-across-all-devices-399063/) · [imo's audience — Longbridge](https://longbridge.com/en/news/276118570) · [Moscow Times](https://ru.themoscowtimes.com/2026/02/04/amerikanskii-messendzher-viros-v-rossii-na-2900-posle-nachala-blokirovok-whatsapp-i-telegram-a186357)

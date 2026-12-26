@@ -5,6 +5,11 @@
 .conversations-new { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 16px 8px 8px; text-align: center; }
 .conversations-new > .av { margin-bottom: 8px; }
 .conversations-new > p { max-width: 100%; }
+/* while my message rises, what is still below the end is cut at the field's edge and adds nothing to scroll to */
+#phone .body.chat > .thread.conversations-rising { overflow: hidden; overflow: clip; }
+/* a «waits for the network» line that stands at the field already: the message comes up from behind it, as from behind the field */
+#phone .conversations-rising > .conversations-note { position: relative; z-index: 1; background: var(--chat); }
+#phone .conversations-rising > .conversations-note::after { content: ''; position: absolute; inset: calc(100% - 1px) 0 auto; height: 100vh; background: var(--chat); }
 #phone .bubble.theirs.conversations-found { background: var(--theirs-in); }
 #phone .bubble.mine.conversations-found { background: var(--mine-in); }
 

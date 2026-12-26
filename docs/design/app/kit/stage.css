@@ -15,26 +15,18 @@ body { font-family: 'IBM Plex Sans', system-ui, sans-serif; background: #d9dde3;
 .missing-screen { display: grid; place-items: center; height: 100%; font: 14px monospace; background: #402; color: #fff; }
 
 #phone > .page { position: absolute; inset: 0; }
-#phone > .overlay { position: absolute; z-index: 30; }
-#phone > .scrim { position: absolute; inset: 0; z-index: 25; }
+#phone .overlay { position: absolute; z-index: 30; }
+#phone .scrim { position: absolute; inset: 0; z-index: 25; }
 
 /* The browser keeps its own side-swipe to itself: a drag to the right is Sakina's Back (kit.js). */
 html, body, #phone { overscroll-behavior-x: none; }
-#phone > .page, #phone > .page .body { touch-action: pan-y pinch-zoom; }
+#phone, #phone > .page, #phone > .page .body { touch-action: pan-y pinch-zoom; } /* #phone: while taps are held it is what a finger touches */
 /* A sheet is pulled down by its head. */
 #phone > .overlay.kind-sheet .sheet-head { touch-action: none; }
-/* A page that has just arrived takes no touches, so a second tap presses nothing on it. */
-#phone[data-moving] > .page, #phone[data-moving] > .overlay, #phone[data-moving] > .scrim { pointer-events: none; }
-
-@media (prefers-reduced-motion: no-preference) {
-  .push-in { animation: push-in .32s cubic-bezier(.2,.75,.2,1) both; z-index: 5; }
-  .push-out { animation: push-out .32s cubic-bezier(.2,.75,.2,1) both; }
-  .pop-in { animation: push-out .32s cubic-bezier(.2,.75,.2,1) both reverse; }
-  .pop-out { animation: push-in .32s cubic-bezier(.2,.75,.2,1) both reverse; z-index: 5; }
-  @keyframes push-in { from { transform: translateX(100%); } }
-  @keyframes push-out { to { transform: translateX(-33%); } }
-}
-.pop-in { animation-direction: reverse; }
+/* A page that has just arrived takes no taps, and neither does what a sheet has just uncovered: a second
+   tap presses nothing there. While the strip runs only the pages wait, because the tab bar turns it. */
+#phone[data-moving=strip] > .page { pointer-events: none; }
+#phone[data-moving=all] * { pointer-events: none !important; }
 
 /* On a phone, or when bare: the app and nothing else. */
 @media (max-width: 760px) { #stage { display: block; } #gallery { display: none; } #phone { width: 100vw; height: 100dvh; border-radius: 0; margin: 0; } }

@@ -9,8 +9,11 @@
  *   Yours to bind: retry attach record send cancel-record cancel-reply reply cancel-upload, and your own.
  *
  * GESTURES  vertical scrolling is never taken. Under reduced motion they work, with no settle.
- *   page    dragged right past a third of its width goes back, where the header has a back button.
- *   sheet   pulled down by its head more than 80px, or flicked, it closes.
+ *   page    dragged right it follows the finger, where the header has a back button; let go past a third
+ *           of its width, or flicked, it goes back. A page whose header begins with a cross (choosing
+ *           chats) gives a little and closes that. Text fields, the composer, an open row and [data-scroll-x]
+ *           keep their own drag.
+ *   sheet   pulled down by its head more than 80px, or flicked, it closes. The dark follows it.
  *   row     row({swipe}) follows the finger; let go past a third of the row and swipe.act fires,
  *           short of it the row springs back.
  *   bubble  works as soon as 'reply' is bound with kit.on on the page: counts at 48px, stops at 80,
@@ -54,6 +57,11 @@
  *                                             tone: loss|mountain|ink-2|saffron|accent. A button in trail is kept outside the link.
  *                                             settings value: kit.row({title:'…',meta:'Русский',go:'…'})   (meta is 14 there, 12 on a chat row)
  *                                             wrap:true lets the line under the name take a second line instead of being cut
+ *                                             From text size 1.3 (#phone[data-large]) a row with lead gives the name two
+ *                                             lines; a chat row moves the time down to the message line, and the message
+ *                                             takes a second line when fewer than two of its words would show.
+ *                                             Calls and Explore (people/) are left out of the chat row's part: they
+ *                                             already let the name and the line run, and keep the time where it was.
  *                                             leadIcon: a bare icon name, first level of settings only; ignored if lead is given.
  *                                             kit.row({leadIcon:'notifications',title:'…',go:'you/notifications'})
  *                                             swipe:{icon,label,act,id,open}: one action behind the row. open:true draws it revealed
@@ -154,7 +162,9 @@
     'kit.tick.sending': w('Отправляется', 'Фиристода мешавад', 'Sending'),
     'kit.tick.sent': w('Отправлено', 'Фиристода шуд', 'Sent'),
     'kit.tick.read': w('Прочитано', 'Хонда шуд', 'Read'),
-    'kit.offline_since': w('Нет связи. Обновлено в {time}', 'Алоқа нест. Навсозии охирин: {time}', 'No connection. Updated at {time}'),
+    // R14: the phone has no network at all, or it is our server that is silent (also when the phone is not sure).
+    'kit.offline_since': w('Нет интернета. Обновлено\u00a0в\u00a0{time}', 'Интернет нест. Навсозии\u00a0охирин:\u00a0{time}', 'No internet. Updated\u00a0at\u00a0{time}'),
+    'kit.server_since': w('Наш сервер не отвечает. Обновлено\u00a0в\u00a0{time}', 'Сервери мо ҷавоб намедиҳад. Навсозии\u00a0охирин:\u00a0{time}', 'Our server is not answering. Updated\u00a0at\u00a0{time}'),
     'kit.loading': w('Загрузка', 'Боркунӣ', 'Loading'),
     'kit.sample': w('Образец', 'Намуна', 'Sample'),
     'kit.there': w('там {time}', 'он ҷо {time}', '{time} there'),
@@ -349,6 +359,54 @@
     if (act && !disabled) return behind(`<button type="button" class="${classes}" data-act="${esc(act)}">${inner}</button>`);
     return behind(`<div class="${classes}"${off}>${inner}</div>`);
   };
+
+  /* Large text, from 1.3 (R13). #phone carries the one mark, data-large, and kit.css reshapes the rows
+     under it. Only one thing has to be measured: whether the time and the number leave two words of the
+     message in sight. If they do not, the message takes a second line. */
+  const LARGE = 1.3;
+  const twoWordsShow = (sub) => {
+    if (sub.scrollWidth <= sub.clientWidth) return true; // nothing is cut
+    const walk = document.createTreeWalker(sub, NodeFilter.SHOW_TEXT);
+    const nodes = []; // of the message itself: «Черновик:» or a name before it are not its words
+    while (walk.nextNode()) if (!walk.currentNode.parentElement.closest('.who')) nodes.push(walk.currentNode);
+    let end = /^\s*\S+(\s+\S+)?/.exec(nodes.map((n) => n.data).join(''))?.[0].length;
+    if (!end) return true;
+    const node = nodes.find((n) => (end <= n.length ? true : ((end -= n.length), false)));
+    const range = document.createRange();
+    range.setStart(sub, 0);
+    range.setEnd(node, end);
+    const box = sub.getBoundingClientRect();
+    sub.style.textOverflow = 'clip'; // with the dots on, an iPhone gives the place of the dots, not of the words
+    const { right } = range.getBoundingClientRect();
+    sub.style.textOverflow = '';
+    // the dots that stand for the rest take about one letter's height in width
+    return right - box.left <= box.width - parseFloat(getComputedStyle(sub).fontSize);
+  };
+  const fitRows = () => {
+    const host = phone();
+    if (!host) return;
+    const large = parseFloat(getComputedStyle(host).getPropertyValue('--ts')) >= LARGE;
+    if (!large && !host.hasAttribute('data-large')) return; // below 1.3 nothing is touched
+    host.toggleAttribute('data-large', large);
+    for (const sub of host.querySelectorAll('.row.chat .row-sub')) {
+      const row = sub.closest('.row-text');
+      row.classList.remove('row-more');
+      // a line that a screen already lets wrap is left alone
+      if (!large || getComputedStyle(sub).whiteSpace !== 'nowrap' || twoWordsShow(sub)) continue;
+      const end = [...row.querySelectorAll('.row-meta, .row-trail')].reduce((w, n) => w + n.getBoundingClientRect().width + 8, 0);
+      row.style.setProperty('--end', `${Math.ceil(end)}px`);
+      row.classList.add('row-more');
+    }
+  };
+  // K.dress calls it before a list is put back where it was scrolled to: rows that grow later would move it.
+  // Sheets, search results and the text size itself change without a paint.
+  if (phone()) {
+    new MutationObserver((changes) => {
+      if (changes.some((c) => c.type === 'childList' || c.target === phone())) fitRows();
+    }).observe(phone(), { subtree: true, childList: true, attributes: true, attributeFilter: ['style'] });
+    new ResizeObserver(fitRows).observe(phone()); // a turned phone
+  }
+  document.fonts.addEventListener('loadingdone', fitRows); // each weight comes when it is first needed
 
   K.section = ({ title, foot, children = '' } = {}) =>
     `<div class="group">${has(title) ? `<h2 class="group-title t-label">${esc(title)}</h2>` : ''}${join(children)}${has(foot) ? `<p class="group-foot t-sub">${join(foot)}</p>` : ''}</div>`;
@@ -911,6 +969,12 @@
     input.dispatchEvent(new Event('input', { bubbles: true }));
   });
 
+  /** What a page needs once it is in place. Also for one that is only a picture under a finger (runtime.js). */
+  K.dress = (page) => {
+    for (const area of page.querySelectorAll('.composer textarea')) if (area.value) grow(area);
+    fitRows();
+  };
+
   document.addEventListener('painted', (e) => {
     K.closeMenu();
     const root = phone();
@@ -919,7 +983,7 @@
       if (snacking && snacking.at !== entry) dropSnack(); // another page
       front = entry;
     }
-    for (const area of root.querySelectorAll('.composer textarea')) if (area.value) grow(area);
+    K.dress(root);
     const settle = () => { for (const body of root.querySelectorAll('.page:not(.leaving) > .body.chat')) body.scrollTop = body.scrollHeight; };
     for (const page of root.querySelectorAll(':scope > .page:not(.leaving)')) page.classList.toggle('has-tabbar', root.dataset.tabbar === 'on');
     settle();
@@ -997,7 +1061,7 @@
   document.addEventListener('pointerup', (e) => { if (e.pointerId === drag?.id) release(true); });
   document.addEventListener('pointercancel', (e) => { if (e.pointerId === drag?.id) release(false); });
   // A mouse would otherwise pick the link up and carry it off.
-  document.addEventListener('dragstart', (e) => { if (e.target.closest?.('.swipe, .msg')) e.preventDefault(); });
+  document.addEventListener('dragstart', (e) => { if (leaving || e.target.closest?.('.swipe, .msg')) e.preventDefault(); });
   document.addEventListener('click', (e) => {
     if (!e.isTrusted) return;
     const open = !swallow && e.target.closest?.('.swipe.open > .row');
@@ -1009,37 +1073,63 @@
   }, true);
 
   /* ---- gestures: a page dragged right goes back ------------------------- */
+  // Here is decided whose drag it is and how far the finger has gone; runtime.js moves the pages (S.drag).
   // Recording, typing, sliders and anything that scrolls sideways keep their own drag,
   // and a drag that starts on an open row closes the row.
-  let leaving = null;
+  const PAGE_SLOP = 10;
+  const PACE = 100; // ms: how fast the finger goes is asked of its last tenth of a second
+  let leaving = null; // { x, y, id, own, live, trail }
   document.addEventListener('pointerdown', (e) => {
+    if (!e.isPrimary || leaving?.live) return;
     leaving = null;
-    if (!e.isPrimary || e.button !== 0) return;
-    const node = e.target.closest?.('#phone > .page');
-    if (!node?.querySelector(':scope > header [data-back]') || e.target.closest('input, textarea, .composer, .swipe.open')) return;
-    const wide = e.target.closest('[data-scroll-x]');
+    const root = phone();
+    if (e.button !== 0 || !root?.contains(e.target)) return;
+    let { target } = e;
+    let node = target.closest('#phone > .page');
+    // A page that is still opening takes no taps, but a finger may take it back.
+    if (!node && target === root && root.dataset.moving === 'all') {
+      delete root.dataset.moving;
+      target = document.elementFromPoint(e.clientX, e.clientY) ?? root;
+      root.dataset.moving = 'all';
+      if (!target.closest('.overlay, .menu-layer, .snack-host')) node = root.querySelector(':scope > .page:not(.leaving)');
+    }
+    if (!node) return;
+    const back = node.querySelector(':scope > header [data-back]');
+    const own = !back && !!node.querySelector(':scope > header > .ib:first-child'); // a cross: something of its own to close
+    if ((!back && !own) || target.closest('input, textarea, .composer, .swipe.open')) return;
+    const wide = target.closest('[data-scroll-x]');
     if (wide && wide.scrollWidth > wide.clientWidth) return; // a zoomed photo is moved, not left
-    leaving = { node, x: e.clientX, y: e.clientY, id: e.pointerId, live: false };
+    leaving = { x: e.clientX, y: e.clientY, id: e.pointerId, own, live: false, trail: [[e.clientX, e.timeStamp]] };
   });
   document.addEventListener('pointermove', (e) => {
     const d = leaving;
-    if (!d || d.live || e.pointerId !== d.id) return;
+    if (!d || e.pointerId !== d.id) return;
     const dx = e.clientX - d.x;
     const dy = e.clientY - d.y;
-    if ((Math.abs(dy) > SLOP && Math.abs(dy) >= Math.abs(dx)) || dx < -SLOP || !e.buttons) leaving = null;
-    else if (dx > SLOP && dx > Math.abs(dy) * 1.5) d.live = true;
+    d.trail.push([e.clientX, e.timeStamp]);
+    if (!d.live) {
+      if ((Math.abs(dy) > PAGE_SLOP && Math.abs(dy) >= Math.abs(dx)) || dx < -PAGE_SLOP || !e.buttons) { leaving = null; return; }
+      if (dx < PAGE_SLOP || dx < Math.abs(dy) * 1.5) return;
+      if (String(getSelection()) || !S.drag.start(d.own)) { leaving = null; return; }
+      d.live = true;
+      d.x += PAGE_SLOP; // it follows from here, so it does not jump
+      phone().setPointerCapture?.(d.id); // the page may be drawn again under the finger
+    }
+    S.drag.move(e.clientX - d.x);
   });
-  document.addEventListener('pointercancel', (e) => { if (e.pointerId === leaving?.id) leaving = null; });
-  document.addEventListener('pointerup', (e) => {
+  const lift = (e) => {
     const d = leaving;
     if (!d || e.pointerId !== d.id) return;
     leaving = null;
     if (!d.live) return;
     swallow = true; // the drag was not a tap on whatever it began on
     setTimeout(() => { swallow = false; });
-    const dx = e.clientX - d.x;
-    if (d.node.isConnected && dx > d.node.offsetWidth / 3 && Math.abs(e.clientY - d.y) < dx && !String(getSelection())) S.back();
-  });
+    const [x, since] = d.trail.find(([, at]) => e.timeStamp - at <= PACE) ?? [e.clientX, e.timeStamp];
+    const speed = (e.clientX - x) / Math.max(1, e.timeStamp - since);
+    if (e.type === 'pointerup') S.drag.end(e.clientX - d.x, speed); else S.drag.end(0, -Infinity); // taken away: it stays
+  };
+  document.addEventListener('pointerup', lift);
+  document.addEventListener('pointercancel', lift);
 
   /* ---- gestures: a sheet pulled down ------------------------------------ */
   let pull = null;
@@ -1048,16 +1138,21 @@
     const head = e.isPrimary && e.button === 0 ? e.target.closest?.('#phone > .overlay.kind-sheet .sheet-head') : null;
     if (!head || e.target.closest('button, input, textarea, a')) return;
     const sheet = head.closest('.overlay');
-    sheet.classList.remove('enter'); // its animation would hold the sheet still
-    sheet.style.transition = '';
+    const dark = phone().querySelector(':scope > .scrim');
+    for (const n of [sheet, dark]) { n?.classList.remove('enter'); if (n) n.style.transition = ''; } // it would hold them still
     sheet.setPointerCapture?.(e.pointerId);
-    pull = { sheet, id: e.pointerId, y: e.clientY, from: e.timeStamp, by: 0 };
+    pull = { sheet, dark, id: e.pointerId, y: e.clientY, from: e.timeStamp, by: 0 };
   });
+  /** The sheet that far down, and the dark behind it by as much weaker. */
+  const lower = ({ sheet, dark }, by) => {
+    sheet.style.transform = by ? `translateY(${by}px)` : '';
+    if (dark) dark.style.opacity = by ? String(Math.max(0, 1 - by / sheet.offsetHeight)) : '';
+  };
   document.addEventListener('pointermove', (e) => {
     const d = pull;
     if (!d || e.pointerId !== d.id) return;
     d.by = Math.max(0, e.clientY - d.y);
-    d.sheet.style.transform = d.by ? `translateY(${d.by}px)` : '';
+    lower(d, d.by);
   });
   const letGo = (e) => {
     const d = pull;
@@ -1065,14 +1160,11 @@
     pull = null;
     const flick = d.by > 24 && d.by / Math.max(1, e.timeStamp - d.from) > 0.4; // px a millisecond
     const shut = e.type === 'pointerup' && (d.by > 80 || flick);
-    if (!reduced()) d.sheet.style.transition = 'transform .18s ease-out';
-    d.sheet.style.transform = shut ? 'translateY(100%)' : '';
-    if (!shut) return;
-    setTimeout(() => {
-      if (!d.sheet.isConnected) return; // something else closed it meanwhile
-      S.closeOverlay();
-      if (d.sheet.isConnected) d.sheet.style.transform = ''; // a gallery picture stays open
-    }, reduced() ? 0 : 180);
+    if (shut) S.closeOverlay(); // it goes on down from where the finger left it (runtime.js)
+    if (!d.sheet.isConnected) return;
+    // Let go early, or a gallery picture, which stays open.
+    if (!reduced()) { d.sheet.style.transition = 'transform var(--base) var(--settle)'; if (d.dark) d.dark.style.transition = 'opacity var(--base) var(--settle)'; }
+    lower(d, 0);
   };
   document.addEventListener('pointerup', letGo);
   document.addEventListener('pointercancel', letGo);

@@ -1,0 +1,38 @@
+/* Android's own sizes, corners and springs. Owned by the Android manager: read it, use the
+   names, change nothing. No colour here. Why each number: docs/design/reports/android-audit.md */
+#phone[data-platform=android] {
+  /* Google's current sizes, over the kit's 56, 60, 14 and 22 */
+  --bar-h: 64px; --tabbar-h: 64px;
+  --r-control: 16px; --r-sheet: 28px;
+
+  /* A control says two things with its corner. Held down: it tightens. Switched on: it is round. */
+  --a-held: 8px;        /* controls up to 56 tall */
+  --a-held-big: 12px;   /* taller than 56: the keys of a call */
+  --a-on: 999px;
+
+  /* Google's standard springs (damping .9; stiffness 1400, 700, 300), cut off at the target so that
+     nothing ever passes its end: brand rule 3. Colour and fading have no weight: damping 1. */
+  --a-fast: 150ms;      /* a small thing: a thumb, a tick, a corner */
+  --a-base: 210ms;      /* part of the screen: a dialog, a bar, a row that slides home */
+  --a-slow: 320ms;      /* the whole width or height: a page, a sheet */
+  --a-spring: linear(0, .063, .2, .357, .505, .634, .737, .817, .877, .92, .95, .97, .983, .991, 1);
+  --a-fade: 130ms;      /* anything on a control */
+  --a-fade-slow: 190ms; /* a scrim, a bar's tone */
+  --a-ease: linear(0, .113, .317, .512, .667, .779, .857, .909, .943, .964, .978, .987, .992, .995, 1);
+
+  --a-shape: var(--a-fast); /* a corner on its way; none on a slow phone, see below */
+}
+/* an older browser without linear() */
+@supports not (transition-timing-function: linear(0, 1)) {
+  #phone[data-platform=android] { --a-spring: cubic-bezier(.25, .7, .2, 1); --a-ease: cubic-bezier(.2, .7, .3, 1); }
+}
+/* The narrowest phone and a turned one keep the height they had. Not asked of the height alone:
+   the keyboard makes a phone short, and the bar must not jump when it opens. */
+@media (max-width: 343px), (orientation: landscape) and (max-height: 480px) {
+  #phone[data-platform=android] { --bar-h: 56px; --tabbar-h: 60px; }
+}
+/* 3 GB of memory: the corner still changes, but in one step (0-base.js sets data-slow). */
+#phone[data-platform=android][data-slow] { --a-shape: 0ms; }
+@media (prefers-reduced-motion: reduce) {
+  #phone[data-platform=android] { --a-fast: 0ms; --a-base: 0ms; --a-slow: 0ms; --a-fade: 0ms; --a-fade-slow: 0ms; --a-shape: 0ms; }
+}
