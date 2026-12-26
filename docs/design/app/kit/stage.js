@@ -1,0 +1,21 @@
+// The gallery beside the phone: every screen and state, listed.
+(() => {
+  const S = window.Sakina;
+  if (/[?&]bare\b/.test(location.search)) document.body.classList.add('bare');
+  const g = document.getElementById('gallery');
+  const seg = (key, opts) => `<div class="row">${opts.map(([v, l]) => `<button data-k="${key}" data-v="${v}" aria-pressed="${S.state[key] === v}">${l}</button>`).join('')}</div>`;
+  const draw = () => {
+    const depts = {};
+    for (const s of S.screens.values()) (depts[s.dept ?? 'other'] ??= []).push(s);
+    g.innerHTML = seg('theme', [['night', 'Night'], ['day', 'Day']]) + seg('lang', [['ru', 'Русский'], ['tg', 'Тоҷикӣ'], ['en', 'English']]) + seg('platform', [['android', 'Android'], ['ios', 'iOS']]) +
+      Object.entries(depts).map(([d, list]) => `<h2>${d}</h2>` + list.map((s) => `<button class="scr" data-ref="${s.id}">${s.title ?? s.id}</button>` + (s.states.length > 1 ? `<div class="row">${s.states.map((x) => `<button data-ref="${s.id}?state=${x}">${x}</button>`).join('')}</div>` : '')).join('')).join('');
+  };
+  g.addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.k) S.set({ [b.dataset.k]: b.dataset.v });
+    if (b.dataset.ref) { S.state.solo = null; location.hash = b.dataset.ref; S.boot(); }
+    draw();
+  });
+  S.boot(); draw();
+  addEventListener('hashchange', S.boot);
+})();

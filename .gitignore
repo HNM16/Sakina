@@ -55,3 +55,8 @@ apps/mobile/ios/Runner/GoogleService-Info.plist
 
 # local media store (STORAGE_PROVIDER=local)
 .data/
+
+# design lab output
+.design-shots/
+docs/design/app/dev*.html
+docs/design/app/kit/icons.js

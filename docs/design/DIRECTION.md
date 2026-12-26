@@ -1,0 +1,117 @@
+# Design direction
+
+Written by the design director for the departments in [`TEAM.md`](TEAM.md).
+[`BRAND.md`](../BRAND.md) still wins on colour, the mark and motion;
+[`UX.md`](../UX.md) still wins on arrangement. This document says what to do
+with them. Where it proposes changing the brand it says **PROPOSAL**, and the
+owner decides.
+
+## Who is holding the phone
+
+Nekruz works on a building site outside Moscow. His mother, sister and
+grandfather are in Khujand, two hours ahead. Everyone has a cheap Android, his
+is usually in direct sun, hers has a cracked corner, and all of them know
+roughly how many megabytes are left this month. They already use Telegram and
+WhatsApp and will not learn a new app; they will only notice whether this one
+is easier on them.
+
+Every screen gets judged by one question: **does it help these four people, on
+those phones, right now?**
+
+## What was wrong with the last version
+
+It worked and it was tidy, and it could have been any app. Specifically:
+
+- Every person was the same grey circle, so the list could not be scanned.
+- Every field, bubble, button and sheet had an outline and the same 12px corner.
+- The logo sat on top of forms that had nothing to do with it.
+- "My" bubble was `#14504A`, hue 174. On screen that is WhatsApp's dark green,
+  which `BRAND.md` rules out by name. The accent moved to 185 and the bubble
+  was left behind.
+- Chat rows had no time, so you could not tell this morning from last week.
+- Empty space was empty by accident: four rows, then nothing.
+
+## The decisions
+
+**1. People are round, rooms are square.** A person's picture is a circle. A
+group or a channel is a rounded square. You can tell which you are about to
+write to before reading the name, and writing to the wrong one is the most
+expensive mistake in a messenger. This holds everywhere a picture appears.
+
+**2. Pictures carry the colour; the interface does not.** Someone without a
+photo gets their initial on one of six glazes (cobalt, firuza, ochre,
+pomegranate, pistachio, clay), picked from their id so it never changes. The
+colours are the ones on the same tilework the accent comes from. They are there
+to be recognised at a glance and are never used for buttons, states or
+decoration. **PROPOSAL** (extends "one accent": this is content, not chrome).
+
+**3. Separate with tone and space, never with outlines.** Ground, surface and
+raised are three steps of one colour. A border appears only on a focused field
+and on a day-theme bubble if tone alone cannot carry it. No shadows except under
+a menu or a sheet.
+
+**4. Corners say what a thing is.** Bubbles 18 with one 6px corner on the
+sender's side; fields and buttons 14; sheets 22 at the top only; room pictures
+30% of their size. Rows, headers and sections have no corners because they are
+not objects.
+
+**5. One filled button per screen, or none.** Firuza means one of three things:
+the main action, something unread, or something switched on. If it is on a
+fourth thing, take it off.
+
+**6. Distance is information.** When someone's clock differs from yours, their
+local time shows under their name (`у неё 23:40`). Files show their size before
+they are downloaded, never after. When the app is offline it says when it last
+heard from the server. These come from who uses it, and they are the parts
+nobody else has.
+
+**7. The mark appears in three places:** signing in, About, and while something
+app-wide is working. Not on forms, empty states or headers.
+
+**8. Type does the hierarchy.** IBM Plex Sans, five sizes, three weights, sentence
+case. Message text is 16. Times and counts use tabular figures. If a screen
+needs a box to explain what matters, fix the type first.
+
+**9. Tajik sets the widths.** Design each screen in Tajik first, at 360 wide,
+then check 320. Nothing that is a control or a title may be cut.
+
+**10. Every state is designed.** Loading, empty, offline, failed and full, for
+every screen that can be in them. An empty screen says what will be here and
+gives the one action that fills it.
+
+**11. Nothing pretends.** No control that does nothing. If a feature needs a
+server that does not exist yet, leave it out or say so in the row. No invented
+subscriber counts, awards, partners or legal text. Sample people are samples.
+
+## Both platforms
+
+Android is the phone in the tester's hand; iOS has equal priority. The layout is
+the same. What changes: the back control (`arrow_back` or `arrow_back_ios_new`),
+title alignment (start, or centred on iOS for pages under the root), switches,
+the bottom inset, and that iOS has no hardware back, so every page and sheet
+needs a visible way out.
+
+## Never
+
+These are what make an interface read as machine-made. A department head rejects
+a screen that has any of them.
+
+Gradients, glows, blur or glass. A card around something that is not an object.
+Cards inside cards. A grid of icon tiles. A floating pill-shaped tab bar. An
+icon in a tinted circle beside every settings row. Small uppercase labels over
+sections. Dots or bullets between words (`·`). Emoji as interface icons.
+Sparkles. A coloured bar on the left edge of a block. Illustrations of happy
+people. Stat tiles. Decorative arrows on buttons. Zero-padded numbers. Pulsing
+dots. Ikat, tiles or any ornament as a background. "Welcome back". Exclamation
+marks. Text that explains the interface instead of naming the action.
+
+And the opposite trap: do not add strangeness to look hand-made. If a plain list
+is right, ship a very good plain list.
+
+## Words
+
+Russian first, then Tajik, then English, all three written and none translated
+word for word. Address the person as «вы» and «шумо». Buttons are verbs. Errors
+say what happened and what to do next, without apologising. Tajik uses
+ғ ӣ қ ӯ ҳ ҷ wherever the word has them, and avoids Russian loanwords where an
+ordinary Tajik word is in daily use.
