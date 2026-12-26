@@ -17,8 +17,9 @@ import { randomUUID } from "node:crypto";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { request } from "node:http";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { chatsRepo, storageFrom } from "@sakina/core";
 import { createDb } from "@sakina/db";
 import { Redis } from "ioredis";
 import WebSocket from "ws";
@@ -31,7 +32,7 @@ const DATABASE_URL = process.env.DATABASE_URL ?? "postgres://sakina:sakina@local
 const REDIS_URL = process.env.REDIS_URL ?? "redis://localhost:6379";
 const ROOT = fileURLToPath(new URL("../../..", import.meta.url));
 
-const { sql } = createDb(DATABASE_URL, { max: 3 });
+const { db, sql } = createDb(DATABASE_URL, { max: 3 });
 const redis = new Redis(REDIS_URL);
 
 let failures = 0;
@@ -109,7 +110,7 @@ const get = (path: string, who: Person) => call("GET", path, who);
 const post = (path: string, who: Person, body?: unknown) => call("POST", path, who, body);
 
 /** A sign-in on a new install. The same label again is the same account. */
-async function register(label: string): Promise<Person> {
+async function register(label: string, attestation?: object): Promise<Person> {
   const email = `${label}${stamp}@example.com`;
   const identity = { kind: "email", value: email };
   const deviceId = randomUUID();
@@ -120,7 +121,12 @@ async function register(label: string): Promise<Person> {
   const verified = await call("POST", "/v1/auth/otp/verify", undefined, {
     identity,
     code: requested.body.dev_code,
-    device: { device_id: deviceId, platform: "android", name: "Test handset" },
+    device: {
+      device_id: deviceId,
+      platform: "android",
+      name: "Test handset",
+      ...(attestation ? { attestation } : {}),
+    },
   });
   if (verified.status !== 200) throw new Error(`sign-in ${verified.status}`);
   return {
@@ -846,7 +852,8 @@ check("with control characters taken out of what people wrote", !unfit.test(show
 const shownRoom = await reports("show", keptRoom.id);
 check("a room comes with its owner", shownRoom.out.includes(`owner id    ${nodir.id}`));
 
-const closing = await reports("close", older.id, "--by", "Manizha", "--note", "warned the sender");
+const closing = await reports("close", older.id, "--by", "Manizha", "--note", "warned the sender",
+  "--outcome", "stays");
 const closedRow = await rowFor(one, others[0]!.id);
 const openNow = await reports("list");
 const everything = await reports("list", "--all");
@@ -856,17 +863,20 @@ check(
     closedRow.close_note === "warned the sender" && !openNow.out.includes(older.id) &&
     everything.out.includes(older.id),
 );
-const twice = await reports("close", older.id, "--by", "Other", "--note", "again");
+const twice = await reports("close", older.id, "--by", "Other", "--note", "again",
+  "--outcome", "acted");
 const stillRow = await rowFor(one, others[0]!.id);
 check(
   "closing twice says so and changes nothing",
   twice.code === 0 && twice.out.includes("already closed") && stillRow.closed_by === "Manizha" &&
     stillRow.closed_at === closedRow.closed_at,
 );
-const unknownId = await reports("close", randomUUID(), "--by", "a", "--note", "b");
+const unknownId = await reports("close", randomUUID(), "--by", "a", "--note", "b",
+  "--outcome", "stays");
 const unknownShown = await reports("show", "nothing");
-const unsigned = await reports("close", newer.id, "--note", "no name");
-const flagForName = await reports("close", newer.id, "--by", "--note", "no name");
+const unsigned = await reports("close", newer.id, "--note", "no name", "--outcome", "stays");
+const flagForName = await reports("close", newer.id, "--by", "--note", "no name",
+  "--outcome", "stays");
 check(
   "an unknown id, or a close without a name, exits non-zero",
   unknownId.code !== 0 && unknownShown.code !== 0 && unsigned.code !== 0 &&
@@ -884,6 +894,419 @@ check(
     listedAgain.out.includes(newRow.id) && !listedAgain.out.includes(older.id),
   `${afterClose.status}`,
 );
+
+// ---------------------------------------------------------------------------
+console.log("\nacting on a report");
+{
+
+const as = (verb: string, ...args: string[]) =>
+  reports(verb, ...args, "--by", "Manizha", "--note", `why-${stamp}`);
+/** Other suites and earlier runs write in the same log. */
+const [earlier] = await sql`select coalesce(max(id), 0) as id from team_log`;
+const logged = async (action: string): Promise<any[]> =>
+  [...(await sql`select * from team_log where action = ${action} and id > ${earlier!.id} order by id`)];
+
+async function upload(who: Person, chatId: string, bytes: Buffer): Promise<string> {
+  const given = (await post("/v1/media/upload", who, {
+    chat_id: chatId, name: "a.jpg", mime: "image/jpeg", size: bytes.length,
+  })).body;
+  const put = await fetch(given.url, { method: "PUT", headers: given.headers, body: bytes });
+  if (put.status !== 204) throw new Error(`upload ${put.status}`);
+  return given.key;
+}
+async function sendMedia(phone: Phone, chatId: string, key: string): Promise<number> {
+  const clientId = randomUUID();
+  phone.send({ t: "send", d: { client_id: clientId, chat_id: chatId,
+    payload: { type: "media", kind: "image", key, mime: "image/jpeg", size: 4 } } });
+  const answer = await phone.wait((f) => f.t === "sent" && f.d.client_id === clientId);
+  if (!answer) throw new Error("media not sent");
+  return answer.d.seq;
+}
+const urlFor = (who: Person, chatId: string, key: string) =>
+  get(`/v1/media/url?key=${encodeURIComponent(key)}&chat_id=${chatId}`, who);
+const historyOf = async (who: Person, chatId: string): Promise<any[]> =>
+  (await get(`/v1/chats/${chatId}/messages`, who)).body.messages;
+/** The report's id for something just reported. */
+async function reported(who: Person, target: object, subjectId: string): Promise<string> {
+  const answer = await report(who, target);
+  if (answer.status !== 201) throw new Error(`report ${answer.status}`);
+  return (await rowFor(who, subjectId)).id;
+}
+const messageId = async (chatId: string, seq: number): Promise<string> =>
+  (await sql`select id from messages where chat_id = ${chatId} and seq = ${seq}`)[0]!.id;
+
+const witness = await named("witness");
+const rogue = await named("rogue", { about: `about-${stamp}`, username: `rogue_${stamp}` });
+const direct = (await open(rogue, witness.id)).body.id;
+const witnessPhone = await connect(witness);
+const roguePhone = await connect(rogue);
+
+const bytes = Buffer.from(`pic-${stamp}`);
+const fileKey = await upload(rogue, direct, bytes);
+const mediaSeq = await sendMedia(roguePhone, direct, fileKey);
+const badWords = `bad-${stamp}`;
+const textSeq = (await write(roguePhone, direct, badWords)).answer.d.seq;
+const mediaReport = await reported(witness, line(direct, mediaSeq), await messageId(direct, mediaSeq));
+const textReport = await reported(witness, line(direct, textSeq), await messageId(direct, textSeq));
+const personReport = await reported(witness, person(rogue.id), rogue.id);
+
+const unsignedOpen = await reports("open", mediaReport, "--note", "n");
+const wrongKind = await as("open", personReport);
+check(
+  "a message is not opened without a name, nor anything but a message",
+  unsignedOpen.code !== 0 && wrongKind.code !== 0 && !unsignedOpen.out.includes(fileKey) &&
+    (await logged("open_message")).length === 0,
+  `${unsignedOpen.code} ${wrongKind.code}`,
+);
+const opening = await as("open", mediaReport);
+const address = opening.out.split("\n").find((l) => l.startsWith("http")) ?? "";
+const got = address ? Buffer.from(await (await fetch(address)).arrayBuffer()) : Buffer.alloc(0);
+const openRow = (await logged("open_message"))[0];
+check(
+  "a reported message opens with its file, and who and why are written down",
+  opening.code === 0 && got.equals(bytes) && openRow?.by === "Manizha" &&
+    openRow.note === `why-${stamp}` && openRow.report_id === mediaReport,
+  `${opening.code}, ${got.length} bytes`,
+);
+
+const atTakedown = witnessPhone.frames.length;
+const before = await urlFor(witness, direct, fileKey);
+// Changed since it was reported.
+const reworded = await call("PATCH", `/v1/chats/${direct}/messages/${textSeq}`, rogue, {
+  text: `${badWords} again`,
+});
+const takenFile = await as("takedown", mediaReport);
+const takenText = await as("takedown", textReport);
+const gone = await witnessPhone.wait(
+  (f) => f.t === "message" && f.d.seq === textSeq && f.d.deleted_at, atTakedown);
+const after = await historyOf(witness, direct);
+const atSeq = (seq: number) => after.find((m) => m.seq === seq);
+check(
+  "a message is taken down for everybody, at once on a connected phone",
+  takenFile.code === 0 && takenText.code === 0 &&
+    gone?.d.payload.text === "Сообщение удалено" &&
+    atSeq(mediaSeq).payload.type === "text" && atSeq(textSeq).payload.text === "Сообщение удалено" &&
+    reworded.body.message.edited_at !== null && atSeq(textSeq).edited_at === null &&
+    !JSON.stringify(after).includes(badWords) && !JSON.stringify(after).includes(fileKey),
+  `${takenFile.code} ${takenText.code}`,
+);
+const refusedFile = [await urlFor(witness, direct, fileKey), await urlFor(rogue, direct, fileKey)];
+const reopened = await as("open", mediaReport);
+check(
+  "no address is given out for its file again, and the report still opens",
+  before.status === 200 && statuses(refusedFile) === "404 404" && reopened.code === 0 &&
+    reopened.out.includes(fileKey),
+  statuses(refusedFile),
+);
+const atAgain = witnessPhone.frames.length;
+const again = await as("takedown", textReport);
+const toldAgain = await witnessPhone.wait(
+  (f) => f.t === "message" && f.d.seq === textSeq && f.d.deleted_at, atAgain);
+const takeRows = await logged("take_down_message");
+check(
+  "taking down twice only tells the phones again, and the log holds no words",
+  toldAgain && again.code === 0 && again.out.includes("already") && takeRows.length === 2 &&
+    !JSON.stringify(takeRows).includes(badWords),
+  `${takeRows.length} rows`,
+);
+
+const caughtUp = await (async () => {
+  const from = witnessPhone.frames.length;
+  witnessPhone.send({ t: "sync", d: { cursors: [{ chat_id: direct, last_seq: textSeq, change_seq: 0 }] } });
+  return (await witnessPhone.wait((f) => f.t === "sync" && f.d.chat_id === direct, from))?.d;
+})();
+check(
+  "a phone that was away learns of it when it asks for what changed",
+  caughtUp?.changes?.map((m: any) => m.seq).join() === `${mediaSeq},${textSeq}` &&
+    caughtUp.changes.every((m: any) => m.deleted_at) && caughtUp.change_seq === 3,
+  `${caughtUp?.changes?.length} change(s)`,
+);
+
+const oldSeq = (await write(roguePhone, direct, `old-${stamp}`)).answer.d.seq;
+const oldReport = await reported(witness, line(direct, oldSeq), await messageId(direct, oldSeq));
+await sql`update chats set last_seq = ${oldSeq + 50} where id = ${direct}`;
+const atOld = witnessPhone.frames.length;
+await as("takedown", oldReport);
+await pause(300);
+check(
+  "one far back is not sent again, which would leave a hole on a phone without it",
+  !witnessPhone.frames.slice(atOld).some((f) => f.t === "message") &&
+    (await historyOf(witness, direct)).find((m) => m.seq === oldSeq)?.deleted_at,
+);
+
+// What a person shows.
+const userAt = witnessPhone.frames.length;
+await sql`update users set avatar_key = 'avatar/x' where id = ${rogue.id}`;
+const cleared = [];
+for (const field of ["name", "username", "about", "photo"]) {
+  cleared.push(await as("clear", personReport, field));
+}
+const shownNow = (await get("/v1/me", rogue)).body.user;
+const seenFrame = await witnessPhone.wait(
+  (f) => f.t === "user" && f.d.id === rogue.id && f.d.display_name === "" && f.d.username === null &&
+    f.d.avatar_key === null, userAt);
+check(
+  "a name, @name, line about themselves and photo can each be cleared",
+  cleared.every((c) => c.code === 0) && shownNow.display_name === "" && shownNow.username === null &&
+    shownNow.about === null && shownNow.avatar_key === null && seenFrame,
+  cleared.map((c) => c.code).join(" "),
+);
+const clearedRows = [
+  ...(await logged("clear_name")), ...(await logged("clear_username")),
+  ...(await logged("clear_about")), ...(await logged("clear_photo")),
+];
+const emptyAgain = await as("clear", personReport, "about");
+check(
+  "each is logged once, without what was there",
+  clearedRows.length === 4 && clearedRows.every((r) => r.by === "Manizha" && r.subject_id === rogue.id) &&
+    !JSON.stringify(clearedRows).includes(`about-${stamp}`) &&
+    !JSON.stringify(clearedRows).includes(`rogue_${stamp}`) &&
+    emptyAgain.out.includes("no about to clear") && (await logged("clear_about")).length === 1,
+);
+const takeBack = await call("PATCH", "/v1/me", rogue, { username: `rogue_${stamp}` });
+const someoneElse = await call("PATCH", "/v1/me", witness, { username: `rogue_${stamp}` });
+const renamed = await call("PATCH", "/v1/me", rogue, { display_name: "Again" });
+check(
+  "a cleared @name is nobody's to take for now; the name can be set again",
+  takeBack.status === 409 && someoneElse.status === 409 && renamed.status === 200,
+  `${takeBack.status} ${someoneElse.status} ${renamed.status}`,
+);
+
+// A room.
+const roomTitle = `Room ${stamp}`;
+const group = (await post("/v1/chats", rogue, {
+  kind: "group", title: roomTitle, member_ids: [witness.id],
+})).body.id;
+const groupReport = await reported(witness, room(group), group);
+const titleAt = witnessPhone.frames.length;
+const untitled = await as("clear", groupReport, "title");
+const summary = await witnessPhone.wait(
+  (f) => f.t === "chat" && f.d.id === group && !f.d.title, titleAt);
+const groupHistory = await historyOf(witness, group);
+const repainted = await get(`/v1/chats/${group}/changes?change_seq=0&hide_seq=0`, witness);
+check(
+  "and a phone that was away is given the notices again",
+  repainted.body.change_seq > 0 && repainted.body.changes.length === repainted.body.change_seq &&
+    !JSON.stringify(repainted.body).includes(roomTitle),
+  `${repainted.body.change_seq}`,
+);
+check(
+  "a room's title is cleared, also from the notices that repeat it",
+  untitled.code === 0 && summary && groupHistory.length > 0 &&
+    !JSON.stringify(groupHistory).includes(roomTitle) &&
+    (await logged("clear_title")).length === 1,
+  `${untitled.code}`,
+);
+
+const handle = `down_${stamp}`;
+const channel = (await post("/v1/chats", rogue, {
+  kind: "channel", title: "Down", username: handle, member_ids: [witness.id],
+})).body.id;
+const channelFile = await upload(rogue, channel, bytes);
+await sendMedia(roguePhone, channel, channelFile);
+const channelReport = await reported(witness, room(channel), channel);
+const roomAt = witnessPhone.frames.length;
+const down = await as("takedown", channelReport);
+const removed = await witnessPhone.wait(
+  (f) => f.t === "chat_removed" && f.d.chat_id === channel, roomAt);
+const listed2 = await Promise.all([witness, rogue].map((p) => get("/v1/chats", p)));
+const shut = [
+  await get(`/v1/chats/${channel}/messages`, witness),
+  await urlFor(rogue, channel, channelFile),
+  await post(`/v1/chats/${channel}/members`, witness, { user_ids: [witness.id] }),
+];
+const posted = await write(roguePhone, channel, "still here?");
+check(
+  "a room is taken down for everybody in it",
+  down.code === 0 && removed && listed2.every((l) => !l.body.chats.some((c: any) => c.id === channel)) &&
+    shut.every((a) => a.status === 403 || a.status === 404) && posted.answer?.t === "error",
+  `${down.code}, ${statuses(shut)}`,
+);
+const joined = await chatsRepo.addMembers(db, channel, [witness.id], witness.id)
+  .then(() => "joined", (err: Error) => err.message);
+// As if a member's leaving had not yet been seen by a message already on its way.
+await sql`update chat_members set left_at = null where chat_id = ${channel} and user_id = ${rogue.id}`;
+const slipped = await write(roguePhone, channel, "one more");
+const retitled = await call("PATCH", `/v1/chats/${channel}`, rogue, {
+  title: "Up", username: `up_${stamp}`,
+});
+await sql`update chat_members set left_at = now() where chat_id = ${channel} and user_id = ${rogue.id}`;
+check("nobody joins it and nothing more is written in it",
+  joined === "chat not found" && slipped.answer?.t === "error", `${joined}, ${slipped.answer?.t}`);
+const [downRoom] = await sql`select title from chats where id = ${channel}`;
+const nameTried = await get(`/v1/names/up_${stamp}/status`, witness);
+check(
+  "nor is it given another title or @name by a request already on its way",
+  retitled.status === 404 && downRoom!.title === "Down" && nameTried.body.status === "free",
+  `${retitled.status}, ${downRoom!.title}, ${nameTried.body.status}`,
+);
+const nameAfter = await get(`/v1/names/${handle}/status`, witness);
+const byName = await post("/v1/chats/join", witness, { username: handle });
+check(
+  "its @name finds nothing and is nobody's to take",
+  nameAfter.body.status === "taken" && byName.status === 404,
+  `${nameAfter.body.status} ${byName.status}`,
+);
+witnessPhone.close();
+const returned = await connect(witness);
+returned.send({ t: "sync", d: { cursors: [{ chat_id: channel, last_seq: 0 }] } });
+const toldLater = await returned.wait((f) => f.t === "chat_removed" && f.d.chat_id === channel);
+const atTwice = returned.frames.length;
+const twiceDown = await as("takedown", channelReport);
+const roomAgain = await returned.wait(
+  (f) => f.t === "chat_removed" && f.d.chat_id === channel, atTwice);
+const notRoom = await as("takedown", textReport, "--room");
+check(
+  "a phone that was away is told; a direct chat is not a room to take down",
+  toldLater && roomAgain && twiceDown.out.includes("already") && notRoom.code !== 0 &&
+    (await logged("take_down_room")).length === 1,
+);
+
+// The account.
+await call("POST", "/v1/devices/push-token", rogue, {
+  device_id: rogue.deviceId, token: `rogue-${stamp}`, provider: "fcm",
+});
+const signInAgain = async (who: Person) => {
+  const identity = { kind: "email", value: who.email };
+  const code = (await call("POST", "/v1/auth/otp/request", undefined, { identity, locale: "ru" }))
+    .body.dev_code;
+  return call("POST", "/v1/auth/otp/verify", undefined, {
+    identity, code, device: { device_id: who.deviceId, platform: "android", name: "Again" },
+  });
+};
+const badDays = await as("close-account", textReport, "--days", "0");
+const closedFor = await as("close-account", textReport, "--days", "7");
+const [device] = await sql`select push_token, revoked_at from devices where id = ${rogue.deviceId}`;
+const [ban] = await sql`select expires_at from bans
+  where subject = 'user' and subject_id = ${rogue.id} and lifted_at is null`;
+const shutOut = await get("/v1/me", rogue);
+const toldAtSignIn = await signInAgain(rogue);
+const days = (new Date(ban?.expires_at ?? 0).getTime() - Date.now()) / 86_400_000;
+check(
+  "an account is closed for a time: signed out, no push token, and told at sign-in",
+  badDays.code !== 0 && closedFor.code === 0 && days > 6.9 && days <= 7 &&
+    shutOut.status === 401 && device?.push_token === null && device.revoked_at !== null &&
+    toldAtSignIn.status === 403 && toldAtSignIn.body.error.reason === "banned" &&
+    toldAtSignIn.body.error.message === "this account has been suspended",
+  `${closedFor.code}, ${shutOut.status} ${toldAtSignIn.status}`,
+);
+const opened2 = await as("open-account", textReport);
+const backIn = await signInAgain(rogue);
+const openedAgain = await as("open-account", "--user", rogue.id);
+check(
+  "and opened again",
+  opened2.code === 0 && backIn.status === 200 && openedAgain.out.includes("is not closed") &&
+    (await logged("open_account")).length === 1,
+  `${opened2.code} ${backIn.status}`,
+);
+const forGood = await as("close-account", "--user", rogue.id);
+const [standing] = await sql`select expires_at from bans
+  where subject = 'user' and subject_id = ${rogue.id} and lifted_at is null`;
+const closeRows = await logged("close_account");
+check(
+  "or for good",
+  forGood.code === 0 && standing && standing.expires_at === null &&
+    (await signInAgain(rogue)).status === 403 && closeRows.length === 2 &&
+    closeRows[0].detail.days === 7 && closeRows[1].detail.days === null,
+);
+await as("open-account", "--user", rogue.id);
+
+const barredOne = await register("barred", { source: "android_id", value: `phone-${stamp}` });
+const barredReport = await reported(witness, person(barredOne.id), barredOne.id);
+const withPhones = await as("close-account", barredReport, "--devices");
+const phoneBans = async () => count(sql`select count(*)::int as n from bans b
+  join device_fingerprint_users u on u.fingerprint_id = b.subject_id
+  where b.subject = 'device' and b.lifted_at is null and u.user_id = ${barredOne.id}`);
+const phonesBarred = await phoneBans();
+const openedWithPhones = await as("open-account", barredReport);
+check(
+  "with --devices its phones are closed too, and opened with it",
+  withPhones.code === 0 && phonesBarred === 1 && openedWithPhones.code === 0 &&
+    (await phoneBans()) === 0 && !openedWithPhones.out.includes("still barred"),
+  `${phonesBarred} barred`,
+);
+
+// The reporter's answer.
+const noOutcome = await as("close", textReport);
+const answerAt = returned.frames.length;
+const closedActed = await as("close", textReport, "--outcome", "acted");
+const heard = await returned.wait((f) => f.t === "report_closed" && f.d.id === textReport, answerAt);
+await as("close", personReport, "--outcome", "stays");
+const answersNow = (await get("/v1/reports", witness)).body.reports;
+const notMine = (await get("/v1/reports", nodir)).body.reports;
+check(
+  "the reporter is told one line: acted, or it stays",
+  noOutcome.code !== 0 && closedActed.code === 0 && heard?.d.outcome === "acted" &&
+    keys(heard.d) === "closed_at,id,outcome,reported_at" &&
+    answersNow.length === 2 && keys(answersNow[0]) === "closed_at,id,outcome,reported_at" &&
+    answersNow.map((a: any) => a.outcome).join() === "stays,acted" && notMine.length === 0,
+  `${noOutcome.code} ${closedActed.code}, ${answersNow.length} answer(s)`,
+);
+const history = await reports("log", textReport);
+const closeRow = (await logged("close_report")).at(-1);
+check(
+  "the log of a report reads back, and a closing keeps its note on the report alone",
+  history.code === 0 && history.out.includes("take_down_message") && history.out.includes("Manizha") &&
+    history.out.includes("close_report") && closeRow.note === "stays",
+);
+returned.close();
+roguePhone.close();
+
+// How long a closed report is kept.
+const age = (id: string, days: number) =>
+  sql`update reports set closed_at = now() - make_interval(days => ${days}) where id = ${id}`;
+const stays = async (id: string) =>
+  (await count(sql`select count(*)::int as n from reports where id = ${id}`)) === 1;
+const env = loadEnv(process.env);
+const storage = storageFrom(env, env.JWT_SECRET);
+const fileThere = async (key: string) =>
+  (await fetch(await storage.createDownloadUrl(key, 60))).status === 200;
+
+const liveKey = await upload(witness, direct, bytes);
+const liveSender = await connect(witness);
+const liveSeq = await sendMedia(liveSender, direct, liveKey);
+liveSender.close();
+const rogue2 = await register("rogue2");
+await sql`insert into reports (reporter_id, subject_kind, subject_id, chat_id, seq, reason, snapshot, closed_at, outcome)
+  select ${rogue2.id}, 'message', m.id, m.chat_id, m.seq, 'spam',
+         jsonb_build_object('payload', m.payload), now(), 'stays'
+  from messages m where m.chat_id = ${direct} and m.seq = ${liveSeq}`;
+const liveReport = (await sql`select id from reports where reporter_id = ${rogue2.id}`)[0]!.id;
+const harmReport = await reported(witness, person(rogue2.id), rogue2.id);
+await sql`update reports set reason = 'child_harm', closed_at = now(), outcome = 'stays'
+  where id = ${harmReport}`;
+await as("close", mediaReport, "--outcome", "acted");
+await age(mediaReport, 91);
+await age(textReport, 89);
+await age(liveReport, 91);
+await age(harmReport, 400);
+const openReport = await reported(rogue2, person(witness.id), witness.id);
+await sql`update reports set created_at = now() - interval '400 days' where id = ${openReport}`;
+
+const worker = async (extra: Record<string, string>) => {
+  const { startWorker } = await import("../../worker/src/worker.js");
+  const { loadEnv: workerEnv } = await import("../../worker/src/env.js");
+  const running = await startWorker(workerEnv({
+    ...process.env, WORKER_PORT: "4013", STORAGE_LOCAL_DIR: resolve(env.STORAGE_LOCAL_DIR), ...extra,
+  }));
+  await running.close();
+};
+const fileBefore = await fileThere(fileKey);
+await worker({});
+check("nothing is deleted unless the deletion is switched on",
+  (await stays(mediaReport)) && (await stays(liveReport)) && fileBefore);
+await worker({ REPORT_PURGE: "true" });
+check(
+  "switched on, a report closed over 90 days ago goes whole, with a file it alone held",
+  !(await stays(mediaReport)) && !(await fileThere(fileKey)) && !(await stays(liveReport)) &&
+    (await fileThere(liveKey)),
+);
+check(
+  "a newer one, an open one and one of harm to a child stay, and so does the log",
+  (await stays(textReport)) && (await stays(openReport)) && (await stays(harmReport)) &&
+    (await logged("open_message")).length === 2,
+);
+}
 
 // ---------------------------------------------------------------------------
 console.log("\nwords names may not contain");

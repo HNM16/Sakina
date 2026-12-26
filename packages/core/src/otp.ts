@@ -3,6 +3,7 @@ import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
 import type { Database } from "@sakina/db";
 import { otpCodes } from "@sakina/db";
 import { DomainError } from "./errors.js";
+import type { AccountTx } from "./repo/users.js";
 
 export type IdentityKind = "email" | "phone";
 
@@ -21,6 +22,27 @@ function hashCode(canonical: string, code: string, pepper: string): string {
   // Peppered HMAC, not a bare hash: a leaked otp_codes table must not be
   // brute-forceable offline against a 6-digit space.
   return createHmac("sha256", pepper).update(`${canonical}:${code}`).digest("hex");
+}
+
+/**
+ * A code for something other than signing in. It is good for that alone, and
+ * only for the device that asked for it.
+ */
+export interface OtpPurpose {
+  name: "sign_out";
+  deviceId: string;
+}
+
+/** What a code's hash is bound to, beside the code itself. */
+function boundTo(canonical: string, purpose: OtpPurpose | undefined): string {
+  return purpose ? `${purpose.name}:${purpose.deviceId.toLowerCase()}:${canonical}` : canonical;
+}
+
+/** The rows that are codes of this sort. A sign-in code has no purpose. */
+function ofPurpose(purpose: OtpPurpose | undefined) {
+  return purpose
+    ? and(eq(otpCodes.purpose, purpose.name), eq(otpCodes.deviceId, purpose.deviceId))
+    : isNull(otpCodes.purpose);
 }
 
 function constantTimeEqual(a: string, b: string): boolean {
@@ -76,6 +98,8 @@ export interface OtpOptions {
   testIdentities?: Map<string, string> | undefined;
   /** Overrides OTP_RESEND_COOLDOWN_SECONDS. Set to 0 in tests. */
   resendCooldownSeconds?: number | undefined;
+  /** Left out for a sign-in code. */
+  purpose?: OtpPurpose | undefined;
 }
 
 export interface IssuedOtp {
@@ -133,6 +157,7 @@ export async function issueOtp(
           and(
             eq(otpCodes.kind, kind),
             eq(otpCodes.canonical, canonical),
+            options.purpose ? eq(otpCodes.purpose, options.purpose.name) : isNull(otpCodes.purpose),
             gt(otpCodes.createdAt, new Date(Date.now() - cooldown * 1000)),
           ),
         )
@@ -158,12 +183,31 @@ export async function issueOtp(
     await tx.insert(otpCodes).values({
       kind,
       canonical,
-      codeHash: hashCode(canonical, code, pepper),
+      codeHash: hashCode(boundTo(canonical, options.purpose), code, pepper),
+      purpose: options.purpose?.name ?? null,
+      deviceId: options.purpose?.deviceId ?? null,
       expiresAt,
     });
   });
 
   return { code, expiresAt, isTestIdentity: false };
+}
+
+/** How long a proven address waits, when its account cannot be made yet. */
+export const OTP_HOLD_SECONDS = 3600;
+
+/** A code that was given rightly and is not yet used. */
+export interface ProvenOtp {
+  /**
+   * Uses the code. Throws when it has been used meanwhile. Given the transaction
+   * that does the thing the code is for, both happen or neither.
+   */
+  spend(db: Database | AccountTx): Promise<void>;
+  /**
+   * Keeps the code usable by the phone that proved it, for OTP_HOLD_SECONDS from
+   * the first time it was held.
+   */
+  hold(): Promise<void>;
 }
 
 export async function verifyOtp(
@@ -174,6 +218,22 @@ export async function verifyOtp(
   pepper: string,
   options: OtpOptions = {},
 ): Promise<void> {
+  const proven = await proveOtp(db, kind, canonical, code, pepper, options);
+  await proven.spend(db);
+}
+
+/**
+ * Checks a code without using it. `deviceId` is the phone asking: a code that is
+ * being held is good only on the phone it is held for.
+ */
+export async function proveOtp(
+  db: Database,
+  kind: IdentityKind,
+  canonical: string,
+  code: string,
+  pepper: string,
+  options: OtpOptions & { deviceId?: string | undefined } = {},
+): Promise<ProvenOtp> {
   const testCode = options.testIdentities?.get(canonical);
   if (testCode) {
     // Still a real check, still constant time. A reserved identity skips
@@ -181,19 +241,24 @@ export async function verifyOtp(
     if (!constantTimeEqual(testCode, code)) {
       throw new DomainError("unauthorized", "invalid code");
     }
-    return;
+    // A reserved code never runs out, so there is nothing to use or to hold.
+    return { spend: async () => {}, hold: async () => {} };
   }
 
-  // Only the newest code counts. Once it is used, older ones stay dead.
+  // Only the newest code of its sort counts. Once it is used, older ones stay dead.
   const rows = await db
     .select()
     .from(otpCodes)
-    .where(and(eq(otpCodes.kind, kind), eq(otpCodes.canonical, canonical)))
+    .where(
+      and(eq(otpCodes.kind, kind), eq(otpCodes.canonical, canonical), ofPurpose(options.purpose)),
+    )
     .orderBy(desc(otpCodes.createdAt))
     .limit(1);
 
   const row = rows[0];
-  if (!row || row.consumedAt) {
+  const elsewhere =
+    row?.provenAt != null && row.deviceId !== options.deviceId?.toLowerCase();
+  if (!row || row.consumedAt || elsewhere) {
     throw new DomainError("unauthorized", "no pending code for this address");
   }
   if (row.expiresAt.getTime() < Date.now()) throw new DomainError("unauthorized", "code expired");
@@ -209,15 +274,36 @@ export async function verifyOtp(
     throw new DomainError("rate_limited", "too many attempts; request a new code");
   }
 
-  if (!constantTimeEqual(row.codeHash, hashCode(canonical, code, pepper))) {
+  const given = hashCode(boundTo(canonical, options.purpose), code, pepper);
+  if (!constantTimeEqual(row.codeHash, given)) {
     throw new DomainError("unauthorized", "invalid code");
   }
 
-  // A code signs in once.
-  const consumed = await db
+  // Only wrong guesses count: a right one may be sent again while it is held.
+  await db
     .update(otpCodes)
-    .set({ consumedAt: new Date() })
-    .where(and(eq(otpCodes.id, row.id), isNull(otpCodes.consumedAt)))
-    .returning({ id: otpCodes.id });
-  if (!consumed[0]) throw new DomainError("unauthorized", "no pending code for this address");
+    .set({ attempts: sql`${otpCodes.attempts} - 1` })
+    .where(eq(otpCodes.id, row.id));
+
+  const deviceId = options.deviceId;
+  return {
+    // A code is used once.
+    async spend(at) {
+      const consumed = await at
+        .update(otpCodes)
+        .set({ consumedAt: new Date() })
+        .where(and(eq(otpCodes.id, row.id), isNull(otpCodes.consumedAt)))
+        .returning({ id: otpCodes.id });
+      if (!consumed[0]) throw new DomainError("unauthorized", "no pending code for this address");
+    },
+    async hold() {
+      // Only a sign-in code waits, and once: trying again does not move the end.
+      if (options.purpose || !deviceId) return;
+      const until = new Date(Date.now() + OTP_HOLD_SECONDS * 1000);
+      await db
+        .update(otpCodes)
+        .set({ provenAt: new Date(), deviceId, expiresAt: until })
+        .where(and(eq(otpCodes.id, row.id), isNull(otpCodes.provenAt)));
+    },
+  };
 }

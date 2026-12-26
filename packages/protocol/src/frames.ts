@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { DeviceSummary, ReportAnswer } from "./http.js";
 import { ChatSummary, Message, MessagePayload, PublicUser, SentLocale, Uuid } from "./message.js";
 
 /**
@@ -55,12 +56,24 @@ export const TypingFrame = z.object({
   d: z.object({ chat_id: Uuid }),
 });
 
-/** Reconnect path: "here is where I got to in each chat, send me the diff". */
+/**
+ * Reconnect path: "here is where I got to in each chat, send me the diff".
+ * `change_seq` and `hide_seq` ask also for messages changed or deleted since:
+ * the two numbers last kept for the chat. A phone that sends neither is
+ * answered with new messages alone.
+ */
 export const SyncFrame = z.object({
   t: z.literal("sync"),
   d: z.object({
     cursors: z
-      .array(z.object({ chat_id: Uuid, last_seq: z.number().int().nonnegative().safe() }))
+      .array(
+        z.object({
+          chat_id: Uuid,
+          last_seq: z.number().int().nonnegative().safe(),
+          change_seq: z.number().int().nonnegative().safe().optional(),
+          hide_seq: z.number().int().nonnegative().safe().optional(),
+        }),
+      )
       .max(500),
   }),
 });
@@ -94,6 +107,18 @@ export const ReadyFrame = z.object({
 export const MessageFrame = z.object({ t: z.literal("message"), d: Message });
 
 /**
+ * A message was changed or deleted: here it is as it now is. With `hide_seq`,
+ * you deleted it for yourself on another of your devices.
+ */
+export const ChangedFrame = z.object({
+  t: z.literal("changed"),
+  d: z.object({
+    message: Message,
+    hide_seq: z.number().int().positive().optional(),
+  }),
+});
+
+/**
  * A chat appeared, or something about it changed.
  *
  * Sent when someone is added to a group or channel, when a title changes, and
@@ -119,6 +144,12 @@ export const ChatRemovedFrame = z.object({
  * again".
  */
 export const UserFrame = z.object({ t: z.literal("user"), d: PublicUser });
+
+/** A report of yours was closed. Sent to your own devices only. */
+export const ReportClosedFrame = z.object({ t: z.literal("report_closed"), d: ReportAnswer });
+
+/** Another device signed in to your account. Sent to the devices that were there before. */
+export const NewSignInFrame = z.object({ t: z.literal("new_sign_in"), d: DeviceSummary });
 
 /** Ack of the sender's own `send`. Carries the server-assigned seq — the client
  *  swaps its optimistic local row for this and flips state to `sent`. */
@@ -151,6 +182,11 @@ export const SyncResultFrame = z.object({
     /** True when the client is too far behind to catch up on the socket and
      *  should backfill over HTTP instead. */
     has_more: z.boolean(),
+    /** The four below answer a cursor that had `change_seq` or `hide_seq`. */
+    changes: z.array(Message).optional(),
+    change_seq: z.number().int().nonnegative().optional(),
+    hide_seq: z.number().int().nonnegative().optional(),
+    more_changes: z.boolean().optional(),
   }),
 });
 
@@ -182,6 +218,7 @@ export const PongFrame = z.object({ t: z.literal("pong"), d: z.object({}).defaul
 export const ServerFrame = z.discriminatedUnion("t", [
   ChatFrame,
   ChatRemovedFrame,
+  ChangedFrame,
   ReadyFrame,
   MessageFrame,
   SentFrame,
@@ -191,6 +228,8 @@ export const ServerFrame = z.discriminatedUnion("t", [
   ErrorFrame,
   PongFrame,
   UserFrame,
+  ReportClosedFrame,
+  NewSignInFrame,
 ]);
 export type ServerFrame = z.infer<typeof ServerFrame>;
 

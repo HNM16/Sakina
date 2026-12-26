@@ -1,13 +1,18 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import {
+  changesRepo,
   chatsRepo,
   cleanAbout,
   cleanTitle,
   DomainError,
+  giveBackLimit,
   messagesRepo,
+  photosRepo,
   publishFanout,
   takeLimit,
+  takeMany,
+  usersRepo,
   type FanoutEnvelope,
 } from "@sakina/core";
 import {
@@ -15,6 +20,7 @@ import {
   ChatSettingsBody,
   CreateChatBody,
   HistoryQuery,
+  SetPhotoBody,
   SetRoleBody,
   TypedUsername,
   UpdateChatBody,
@@ -27,8 +33,13 @@ const ChatIdParams = z.object({ id: z.string().uuid() });
 
 /** @names one account may ask for on channels, new ones and changed ones together. */
 const CHANNEL_NAMES_PER_DAY = 20;
-/** People one account may write to first. Opening a chat that exists is not counted. */
-const NEW_DIRECT_CHATS_PER_DAY = 50;
+/**
+ * People one account may reach first in a day: a new direct chat opened with
+ * them, or their addition to a group or channel by someone who has no direct
+ * chat with them and no group in common. Answering, opening a chat that exists
+ * and adding people already known that way are not counted.
+ */
+const NEW_PEOPLE_PER_DAY = 20;
 
 /** The title as it is stored, shown and checked. */
 function titleOf(typed: string): string {
@@ -118,6 +129,33 @@ export function registerChatRoutes(app: FastifyInstance, ctx: AppContext): void 
     );
   }
 
+  /**
+   * Takes `count` of the day's new people, or refuses them all, then does `work`.
+   * A request that was wrong in itself, met a full group or another limit gives
+   * them back, and so do those `reached` leaves out: the same person reached from
+   * another phone at the same moment is one new person.
+   */
+  async function countingNewPeople<T>(
+    userId: string,
+    count: number,
+    work: () => Promise<T>,
+    reached: (done: T) => number = () => count,
+  ): Promise<T> {
+    const limit = { key: `new-people:${userId}`, max: NEW_PEOPLE_PER_DAY, windowSeconds: 86_400 };
+    await takeMany(ctx.redis, limit, count, "too many new people; try again later");
+    try {
+      const done = await work();
+      await giveBackLimit(ctx.redis, limit.key, count - reached(done));
+      return done;
+    } catch (err) {
+      const back = ["conflict", "bad_request", "rate_limited"];
+      if (err instanceof DomainError && back.includes(err.code)) {
+        await giveBackLimit(ctx.redis, limit.key, count);
+      }
+      throw err;
+    }
+  }
+
   /** Throws unless the caller may administer this chat. */
   async function requireAdmin(
     chatId: string,
@@ -147,39 +185,41 @@ export function registerChatRoutes(app: FastifyInstance, ctx: AppContext): void 
     let chatId: string;
     let refused: string[] = [];
     switch (body.kind) {
-      case "direct":
-        if (!(await chatsRepo.findDirectChat(ctx.db, userId, body.peer_id))) {
-          await takeLimit(
-            ctx.redis,
-            [{ key: `chat-direct:${userId}`, max: NEW_DIRECT_CHATS_PER_DAY, windowSeconds: 86_400 }],
-            "too many new chats; try again later",
+      case "direct": {
+        // Somebody already known through a group is new to a direct chat too.
+        const isNew =
+          body.peer_id.toLowerCase() !== userId &&
+          !(await chatsRepo.findDirectChat(ctx.db, userId, body.peer_id)) &&
+          (await usersRepo.findById(ctx.db, body.peer_id)) !== null;
+        const count = isNew ? 1 : 0;
+        ({ chatId } = await countingNewPeople(
+          userId,
+          count,
+          () => chatsRepo.createDirectChat(ctx.db, userId, body.peer_id),
+          (opened) => (opened.created ? count : 0),
+        ));
+        break;
+      }
+      case "group": {
+        const strangers = await chatsRepo.strangersTo(ctx.db, userId, body.member_ids);
+        ({ chatId, refused } = await countingNewPeople(userId, strangers.length, () =>
+          chatsRepo.createGroupChat(ctx.db, userId, title, body.member_ids, description),
+        ));
+        break;
+      }
+      case "channel": {
+        const strangers = await chatsRepo.strangersTo(ctx.db, userId, body.member_ids);
+        ({ chatId, refused } = await countingNewPeople(userId, strangers.length, async () => {
+          if (body.username) await takeChannelName(userId);
+          return chatsRepo.createChannel(
+            ctx.db,
+            userId,
+            { title, username: body.username, description, memberIds: body.member_ids },
+            ctx.blockedWords,
           );
-        }
-        chatId = await chatsRepo.createDirectChat(ctx.db, userId, body.peer_id);
+        }));
         break;
-      case "group":
-        ({ chatId, refused } = await chatsRepo.createGroupChat(
-          ctx.db,
-          userId,
-          title,
-          body.member_ids,
-          description,
-        ));
-        break;
-      case "channel":
-        if (body.username) await takeChannelName(userId);
-        ({ chatId, refused } = await chatsRepo.createChannel(
-          ctx.db,
-          userId,
-          {
-            title,
-            username: body.username,
-            description,
-            memberIds: body.member_ids,
-          },
-          ctx.blockedWords,
-        ));
-        break;
+      }
     }
 
     const [chat] = await chatsRepo.listChatsForUser(ctx.db, userId, chatId);
@@ -259,6 +299,40 @@ export function registerChatRoutes(app: FastifyInstance, ctx: AppContext): void 
     return reply.send(chat);
   });
 
+  /** Answers with the room as it is now, and tells its members of a change. */
+  async function pictureChanged(
+    chatId: string,
+    userId: string,
+    change: photosRepo.PhotoChange,
+  ): Promise<ChatSummary> {
+    if (change.changed) {
+      const failed = (err: unknown) => app.log.warn({ err }, "could not finish a changed picture");
+      // Saved by now, so a failure here is only logged.
+      void changesRepo.removeDeletedFiles(ctx.db, ctx.storage, change.files).catch(failed);
+      await announce(chatId, await chatsRepo.getMemberIds(ctx.db, chatId)).catch(failed);
+    }
+    const [chat] = await chatsRepo.listChatsForUser(ctx.db, userId, chatId);
+    if (!chat) throw new DomainError("forbidden", "not a member of this chat");
+    return chat;
+  }
+
+  app.put("/chats/:id/photo", async (req, reply) => {
+    const { userId } = await requireAuth(ctx, req);
+    const { id: chatId } = ChatIdParams.parse(req.params);
+    const { key } = SetPhotoBody.parse(req.body);
+    await requireAdmin(chatId, userId);
+    const change = await photosRepo.setPhoto(ctx.db, ctx.storage, userId, key, { chatId });
+    return reply.send(await pictureChanged(chatId, userId, change));
+  });
+
+  app.delete("/chats/:id/photo", async (req, reply) => {
+    const { userId } = await requireAuth(ctx, req);
+    const { id: chatId } = ChatIdParams.parse(req.params);
+    await requireAdmin(chatId, userId);
+    const change = await photosRepo.removePhoto(ctx.db, { chatId }, userId);
+    return reply.send(await pictureChanged(chatId, userId, change));
+  });
+
   app.get("/chats/:id/members", async (req, reply) => {
     const { userId } = await requireAuth(ctx, req);
     const { id: chatId } = ChatIdParams.parse(req.params);
@@ -273,6 +347,7 @@ export function registerChatRoutes(app: FastifyInstance, ctx: AppContext): void 
 
     const result = await chatsRepo.listMembers(
       ctx.db,
+      userId,
       chatId,
       query.limit,
       query.offset,
@@ -297,7 +372,13 @@ export function registerChatRoutes(app: FastifyInstance, ctx: AppContext): void 
       throw new DomainError("forbidden", "only admins can add subscribers to a channel");
     }
 
-    const { added, refused } = await chatsRepo.addMembers(ctx.db, chatId, body.user_ids, userId);
+    const strangers = await chatsRepo.strangersTo(ctx.db, userId, body.user_ids, chatId);
+    const { added, refused } = await countingNewPeople(
+      userId,
+      strangers.length,
+      () => chatsRepo.addMembers(ctx.db, chatId, body.user_ids, userId),
+      (done) => strangers.filter((id) => [...done.added, ...done.refused].includes(id)).length,
+    );
     if (added.length > 0) {
       await postSystemMessage(chatId, userId, "member_added", {
         count: String(added.length),
@@ -379,6 +460,7 @@ export function registerChatRoutes(app: FastifyInstance, ctx: AppContext): void 
     const query = HistoryQuery.parse(req.query);
     const result = await messagesRepo.getHistory(ctx.db, {
       chatId,
+      viewerId: userId,
       afterSeq: query.after_seq,
       beforeSeq: query.before_seq,
       limit: query.limit,

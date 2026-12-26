@@ -191,6 +191,13 @@ export async function bannedUserIds(db: Database, userIds: string[]): Promise<Se
   return new Set(rows.map((r) => r.id));
 }
 
+/** Lets a phone show its own words for a refused sign-in. */
+const BANNED = { reason: "banned" } as const;
+
+export function accountClosed(): DomainError {
+  return new DomainError("forbidden", "this account has been suspended", BANNED);
+}
+
 /**
  * The check that runs before a sign-in completes.
  *
@@ -213,14 +220,14 @@ export async function assertNotBanned(
       if (deviceBan) {
         // Says nothing about which account or why in detail — a precise message
         // is a free hint about exactly what to change to evade next time.
-        throw new DomainError("forbidden", "this device is not allowed to use Sakina");
+        throw new DomainError("forbidden", "this device is not allowed to use Sakina", BANNED);
       }
     }
   }
 
   if (opts.userId) {
     const userBan = await banOnUser(db, opts.userId);
-    if (userBan) throw new DomainError("forbidden", "this account has been suspended");
+    if (userBan) throw accountClosed();
   }
 }
 
@@ -228,6 +235,98 @@ export interface BanInput {
   reason: string;
   createdBy?: string | undefined;
   expiresAt?: Date | undefined;
+  /** Runs in the ban's own transaction, once its rows are written. */
+  also?: ((tx: AccountTx, banned: Banned) => Promise<void>) | undefined;
+}
+
+export interface Banned {
+  users: string[];
+  devices: string[];
+  /** The rows of `bans` this call added. */
+  banIds: string[];
+}
+
+/** The rows of the accounts and devices of one ban, and the end of every sign-in. */
+async function writeBan(
+  tx: AccountTx,
+  userIds: string[],
+  deviceIds: string[],
+  input: BanInput,
+): Promise<Banned> {
+  await tx
+    .select({ id: users.id })
+    .from(users)
+    .where(inArray(users.id, userIds))
+    .orderBy(users.id)
+    .for("no key update");
+
+  const row = (subject: "user" | "device", subjectId: string) => ({
+    subject,
+    subjectId,
+    reason: input.reason,
+    createdBy: input.createdBy ?? null,
+    expiresAt: input.expiresAt ?? null,
+  });
+  const added = await tx
+    .insert(bans)
+    .values([
+      ...userIds.map((id) => row("user", id)),
+      ...deviceIds.map((id) => row("device", id)),
+    ])
+    .returning({ id: bans.id });
+
+  const now = new Date();
+  // Retired devices get no notifications either. Their rows first, which is
+  // what every change to their sessions waits for, in the order of their ids
+  // like everything else that takes several.
+  await tx
+    .select({ id: devices.id })
+    .from(devices)
+    .where(inArray(devices.userId, userIds))
+    .orderBy(devices.id)
+    .for("no key update");
+  await tx
+    .update(devices)
+    .set({ revokedAt: now, pushToken: null, pushProvider: "none" })
+    .where(inArray(devices.userId, userIds));
+  await tx
+    .update(sessions)
+    .set({ revokedAt: now, endReason: "banned" })
+    .where(and(inArray(sessions.userId, userIds), isNull(sessions.revokedAt)));
+
+  const banned = { users: userIds, devices: deviceIds, banIds: added.map((b) => b.id) };
+  await input.also?.(tx, banned);
+  return banned;
+}
+
+/**
+ * After the commit, so whoever hears it reads the ban. The ban stands whether
+ * or not the notice gets through.
+ */
+async function announceBan(banned: Banned, redis: Redis | undefined): Promise<Banned> {
+  if (redis) {
+    try {
+      await publishSessionsChanged(redis, banned.users);
+    } catch (err) {
+      console.error("could not announce ended sessions", err);
+    }
+  }
+  return banned;
+}
+
+/**
+ * Ban one account and nothing else: it is signed out on every device, their push
+ * tokens are dropped, and it cannot sign in while the ban stands. The devices
+ * themselves stay free for other accounts.
+ */
+export async function banAccount(
+  db: Database,
+  userId: string,
+  input: BanInput,
+  redis?: Redis,
+): Promise<Banned> {
+  const banned = await db.transaction((tx) => writeBan(tx, [userId], [], input));
+  return announceBan(banned, redis);
 }
 
 /**
@@ -253,7 +352,7 @@ export async function banUserAndDevices(
   userId: string,
   input: BanInput,
   redis?: Redis,
-): Promise<{ users: string[]; devices: string[] }> {
+): Promise<Banned> {
   const banned = await db.transaction(async (tx) => {
     const fingerprints = await tx
       .select({
@@ -290,64 +389,10 @@ export async function banUserAndDevices(
       for (const sibling of siblings) userIds.add(sibling.userId);
     }
 
-    await tx
-      .select({ id: users.id })
-      .from(users)
-      .where(inArray(users.id, [...userIds]))
-      .orderBy(users.id)
-      .for("no key update");
-
-    const rows = [
-      ...[...userIds].map((id) => ({
-        subject: "user" as const,
-        subjectId: id,
-        reason: input.reason,
-        createdBy: input.createdBy ?? null,
-        expiresAt: input.expiresAt ?? null,
-      })),
-      ...deviceIds.map((id) => ({
-        subject: "device" as const,
-        subjectId: id,
-        reason: input.reason,
-        createdBy: input.createdBy ?? null,
-        expiresAt: input.expiresAt ?? null,
-      })),
-    ];
-
-    if (rows.length > 0) await tx.insert(bans).values(rows);
-
-    const now = new Date();
-    // Retired devices get no notifications either. Their rows first, which is
-    // what every change to their sessions waits for, in the order of their ids
-    // like everything else that takes several.
-    await tx
-      .select({ id: devices.id })
-      .from(devices)
-      .where(inArray(devices.userId, [...userIds]))
-      .orderBy(devices.id)
-      .for("no key update");
-    await tx
-      .update(devices)
-      .set({ revokedAt: now, pushToken: null, pushProvider: "none" })
-      .where(inArray(devices.userId, [...userIds]));
-    await tx
-      .update(sessions)
-      .set({ revokedAt: now, endReason: "banned" })
-      .where(and(inArray(sessions.userId, [...userIds]), isNull(sessions.revokedAt)));
-
-    return { users: [...userIds], devices: deviceIds };
+    return writeBan(tx, [...userIds], deviceIds, input);
   });
 
-  // After the commit, so whoever hears it reads the ban. The ban stands whether
-  // or not the notice gets through.
-  if (redis) {
-    try {
-      await publishSessionsChanged(redis, banned.users);
-    } catch (err) {
-      console.error("could not announce ended sessions", err);
-    }
-  }
-  return banned;
+  return announceBan(banned, redis);
 }
 
 export async function liftBans(

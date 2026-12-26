@@ -118,6 +118,9 @@ export const VoicePayload = z.object({
   duration_ms: z.number().int().positive().safe(),
   /** Coarse amplitude buckets for the waveform UI. Kept tiny — this ships over 3G. */
   waveform: z.array(z.number().int().min(0).max(31)).max(128).optional(),
+  /** Bytes of the file, so a phone knows what a download costs before it starts one. */
+  size: z.number().int().nonnegative().safe().optional(),
+  reply_to_seq: ReplyTo,
 });
 
 export const SystemPayload = z.object({
@@ -168,6 +171,12 @@ export const Message = z.object({
   created_at: z.number().int(), // epoch ms, server clock — the client's clock is not trusted
   edited_at: z.number().int().nullable().default(null),
   deleted_at: z.number().int().nullable().default(null),
+  /**
+   * Present once the message was changed or deleted: the number of that change
+   * among the changes of its chat. A later one is higher, so a phone keeps the
+   * one with the highest number it has seen, and a deleted one for good.
+   */
+  change_seq: z.number().int().positive().optional(),
 });
 export type Message = z.infer<typeof Message>;
 
@@ -183,6 +192,10 @@ export const PublicUser = z.object({
   username: z.string().nullable(),
   /** "" means no name yet: show the @name, or the client's own words. */
   display_name: z.string(),
+  /**
+   * Names their photo, to ask `/v1/photos/url` with. Null when they have none,
+   * or this viewer is not one who may see it. A new photo has a new key.
+   */
   avatar_key: z.string().nullable(),
   kind: UserKind,
 });
@@ -190,13 +203,15 @@ export type PublicUser = z.infer<typeof PublicUser>;
 
 /**
  * One person as found by @name or by their link, or opened from a shared chat.
- * These four and nothing else of theirs.
+ * These five and nothing else of theirs.
  */
 export const PersonCard = z.object({
   id: Uuid,
   display_name: z.string(),
   username: z.string().nullable(),
   about: z.string().nullable(),
+  /** Null when they have no photo, or this viewer is not one who may see it. */
+  avatar_key: z.string().nullable(),
   /** Present, and true, only for a viewer who has blocked this person. */
   blocked: z.boolean().optional(),
 });
@@ -233,7 +248,17 @@ export const ChatSummary = z.object({
   /** Public handle for a channel, e.g. @dushanbe_news. Null for private chats. */
   username: z.string().nullable(),
   description: z.string().nullable(),
+  /** The newest message still there for the viewer. */
   last_message: Message.nullable(),
+  /**
+   * How many messages wait to be read: after the viewer's read mark, written by
+   * others and still there for them. It stops at 1000.
+   */
+  unread: z.number().int().nonnegative().optional(),
+  /** Changes of messages in this chat so far; see the `sync` cursor. */
+  change_seq: z.number().int().nonnegative().optional(),
+  /** Messages the viewer has deleted for themselves here so far. */
+  hide_seq: z.number().int().nonnegative().optional(),
   /**
    * Present, and true, only in a direct chat and only for the one who blocked:
    * the composer gives way to "Unblock". The other person's summary never has it.
@@ -251,3 +276,16 @@ export const ChatSummary = z.object({
   archived: z.boolean().optional(),
 });
 export type ChatSummary = z.infer<typeof ChatSummary>;
+
+/**
+ * What changed in one chat for one person since the two numbers their phone
+ * has: each message once, as it now is for them, and the numbers to keep.
+ */
+export const MessageChanges = z.object({
+  changes: z.array(Message),
+  change_seq: z.number().int().nonnegative(),
+  hide_seq: z.number().int().nonnegative(),
+  /** True when the answer was cut short: ask again with the numbers in it. */
+  more_changes: z.boolean(),
+});
+export type MessageChanges = z.infer<typeof MessageChanges>;

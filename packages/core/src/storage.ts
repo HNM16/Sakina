@@ -37,9 +37,45 @@ export interface StorageProvider {
   createUpload(input: { key: string; mime: string; size: number }): Promise<UploadTicket>;
   /** A short-lived URL the client can GET. */
   createDownloadUrl(key: string, ttlSeconds?: number): Promise<string>;
-  /** Used when a message is deleted, and by the orphan sweep. */
+  /**
+   * The bytes of a small file, for the server to look at. Null when there is
+   * none, or it is larger than `maxBytes`.
+   */
+  read(key: string, maxBytes: number): Promise<Buffer | null>;
+  /** Used for the files of deleted messages and of old reports. */
   remove(key: string): Promise<void>;
   close?(): Promise<void>;
+}
+
+/** The settings that say where files are, as the services read them. */
+export interface StorageSettings {
+  STORAGE_PROVIDER: "local" | "s3";
+  STORAGE_LOCAL_DIR: string;
+  STORAGE_PUBLIC_BASE: string;
+  S3_ENDPOINT: string;
+  S3_REGION: string;
+  S3_BUCKET: string;
+  S3_ACCESS_KEY_ID?: string | undefined;
+  S3_SECRET_ACCESS_KEY?: string | undefined;
+  S3_FORCE_PATH_STYLE: boolean;
+}
+
+/** `localSecret` signs the addresses of files on local disk. */
+export function storageFrom(settings: StorageSettings, localSecret: string): StorageProvider {
+  if (settings.STORAGE_PROVIDER === "s3") {
+    if (!settings.S3_ACCESS_KEY_ID || !settings.S3_SECRET_ACCESS_KEY) {
+      throw new Error("S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY are required when STORAGE_PROVIDER=s3");
+    }
+    return new S3Storage({
+      endpoint: settings.S3_ENDPOINT,
+      region: settings.S3_REGION,
+      bucket: settings.S3_BUCKET,
+      accessKeyId: settings.S3_ACCESS_KEY_ID,
+      secretAccessKey: settings.S3_SECRET_ACCESS_KEY,
+      forcePathStyle: settings.S3_FORCE_PATH_STYLE,
+    });
+  }
+  return new LocalStorage(settings.STORAGE_LOCAL_DIR, settings.STORAGE_PUBLIC_BASE, localSecret);
 }
 
 // ---------------------------------------------------------------------------
@@ -219,6 +255,16 @@ export class LocalStorage implements StorageProvider {
     return readFile(this.path(key));
   }
 
+  async read(key: string, maxBytes: number): Promise<Buffer | null> {
+    try {
+      if ((await stat(this.path(key))).size > maxBytes) return null;
+      return await readFile(this.path(key));
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
+      throw err;
+    }
+  }
+
   /** For serving: a piece at a time, so a large file is never whole in memory. */
   stream(key: string): ReadStream {
     return createReadStream(this.path(key));
@@ -396,8 +442,25 @@ export class S3Storage implements StorageProvider {
     });
   }
 
+  async read(key: string, maxBytes: number): Promise<Buffer | null> {
+    const res = await fetch(this.presign("GET", key, 300), {
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (res.status === 404) return null;
+    if (!res.ok) throw new Error(`storage read failed: ${res.status}`);
+    if (Number(res.headers.get("content-length") ?? 0) > maxBytes) {
+      await res.body?.cancel();
+      return null;
+    }
+    const bytes = Buffer.from(await res.arrayBuffer());
+    return bytes.length > maxBytes ? null : bytes;
+  }
+
   async remove(key: string): Promise<void> {
-    const res = await fetch(this.presign("DELETE", key, 300), { method: "DELETE" });
+    const res = await fetch(this.presign("DELETE", key, 300), {
+      method: "DELETE",
+      signal: AbortSignal.timeout(30_000),
+    });
     // 404 is success for our purposes: the orphan sweep runs over keys that may
     // already be gone, and failing there would stall the whole sweep.
     if (!res.ok && res.status !== 404) {

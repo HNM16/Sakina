@@ -443,8 +443,91 @@ await enqueuePush(queue, {
 });
 await settle();
 const queued = await gained(tallies);
-await queue.quit();
 check("mute is looked at when the push is sent", queued === "0 and 1", queued);
+
+// --- a message deleted before it was delivered ------------------------------
+console.log("\na message deleted before it was delivered");
+await mute(false);
+
+/** Sends to the choir and returns the job a slow queue would still hold. */
+async function said() {
+  const clientId = randomUUID();
+  const ack = new Promise((resolve) => {
+    const seen = (raw) => {
+      const frame = JSON.parse(raw.toString());
+      if (frame.t !== "sent" || frame.d.client_id !== clientId) return;
+      aliceWs.socket.off("message", seen);
+      resolve(frame.d);
+    };
+    aliceWs.socket.on("message", seen);
+  });
+  aliceWs.send({
+    t: "send",
+    d: { client_id: clientId, chat_id: choir.id, payload: { type: "text", text: "суруд" } },
+  });
+  const sent = await ack;
+  await settle();
+  return {
+    chat_id: choir.id,
+    seq: sent.seq,
+    message_id: sent.id,
+    sender_id: alice.user.id,
+    recipient_ids: [muter.user.id, other.user.id],
+    is_group: true,
+    queued_at: Date.now(),
+  };
+}
+const erase = (who, job, whom) =>
+  api(`/v1/chats/${choir.id}/messages/${job.seq}?for=${whom}`, {
+    method: "DELETE",
+    headers: { authorization: `Bearer ${who.tokens.access_token}` },
+  });
+/** What each phone gets when the job is taken from the queue now. */
+async function late(job) {
+  const tallies = await counts();
+  await enqueuePush(queue, job);
+  await settle();
+  return gained(tallies);
+}
+
+const stays = await said();
+const stillThere = await late(stays);
+const gone = await said();
+await erase(alice, gone, "everyone");
+const forNobody = await late(gone);
+const hiddenByOne = await said();
+await erase(muter, hiddenByOne, "me");
+const forTheOther = await late(hiddenByOne);
+await queue.quit();
+check(
+  "no push for a message deleted before it got there, or by the one it was for",
+  stillThere === "1 and 1" && forNobody === "0 and 0" && forTheOther === "0 and 1",
+  `${stillThere}; ${forNobody}; ${forTheOther}`,
+);
+
+// --- a sign-in on another phone -------------------------------------------
+console.log("\na sign-in on another phone");
+
+const owner = `owner${stamp}@example.com`;
+const firstToken = `fcm-first-${stamp}`;
+const secondToken = `fcm-second-${stamp}`;
+const firstOfOwner = await register(owner, firstToken, { signIn: "en" });
+const second = await register(owner, secondToken);
+await settle();
+const notices = forToken(await pushes(), firstToken);
+const ownerList = (
+  await api("/v1/me", { headers: { authorization: `Bearer ${firstOfOwner.tokens.access_token}` } })
+).devices;
+const secondShown = ownerList.find((d) => d.id !== firstOfOwner.deviceId)?.id;
+check(
+  "a phone that was there before is notified of it, by the id its device list has",
+  notices.length === 1 && notices[0].data.type === "new_sign_in" &&
+    ownerList.length === 2 && secondShown !== second.deviceId &&
+    notices[0].data.device_id === secondShown && !("chat_id" in notices[0].data) &&
+    notices[0].body === "Signed in on a new phone",
+  `${notices.length} push(es): ${notices[0]?.body}`,
+);
+check("and the one that signed in is not", forToken(await pushes(), secondToken).length === 0);
 
 aliceWs.socket.close();
 

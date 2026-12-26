@@ -1,7 +1,8 @@
-import { and, count, eq, gt, isNotNull, sql } from "drizzle-orm";
+import { and, count, eq, gt, isNotNull, isNull, sql } from "drizzle-orm";
 import type { Database } from "@sakina/db";
 import type { AccountTx } from "./users.js";
-import { inviteCodes, inviteRedemptions, signupAttempts } from "@sakina/db";
+import type { InviteRefusal } from "@sakina/protocol";
+import { inviteCodes, inviteRedemptions, signupAttempts, users } from "@sakina/db";
 import { randomBytes } from "node:crypto";
 import { DomainError } from "../errors.js";
 import { banOnUser } from "./bans.js";
@@ -157,27 +158,52 @@ export async function createInvite(db: Database | AccountTx, input: CreateInvite
   return code;
 }
 
+/** The code as it is kept, however it was typed or pasted. */
+export const inviteCodeOf = (raw: string): string => raw.replace(/[\s-]+/g, "").toUpperCase();
+
+/** Why an account cannot be made, in words and in `invite` for the app. */
+export function refuseInvite(why: InviteRefusal): DomainError {
+  const said: Record<InviteRefusal, string> = {
+    required: "Sakina is invite-only right now",
+    unknown: "that invite code is not valid",
+    used: "that invite code has been used up",
+    expired: "that invite code has expired",
+  };
+  // Each message has the word `invite`, which installed apps look for.
+  return new DomainError("forbidden", said[why], { invite: why });
+}
+
 /**
- * Claim one use of a code. Decrements under a row lock and only when uses
- * remain, so a code shared in a group chat cannot be redeemed past its limit by
- * everyone tapping at once.
+ * The invite behind a code, or why it cannot be used. Takes nothing from it.
  *
  * An invite is worth what its maker's account is: while that account is banned
  * the code reads as unknown.
  */
-export async function redeemInvite(db: Database | AccountTx, rawCode: string, userId: string): Promise<void> {
-  const code = rawCode.trim().toUpperCase();
+export async function checkInvite(db: Database | AccountTx, rawCode: string) {
+  const [invite] = await db
+    .select()
+    .from(inviteCodes)
+    .where(eq(inviteCodes.code, inviteCodeOf(rawCode)));
+  if (!invite || (invite.createdBy && (await banOnUser(db, invite.createdBy)))) {
+    throw refuseInvite("unknown");
+  }
+  if (invite.expiresAt && invite.expiresAt.getTime() < Date.now()) throw refuseInvite("expired");
+  if (invite.remainingUses <= 0) throw refuseInvite("used");
+  return invite;
+}
 
+/**
+ * Claim one use of a code. Decrements under a row lock and only when uses remain,
+ * so a code shared in a group chat cannot be redeemed past its limit by everyone
+ * tapping at once.
+ */
+export async function redeemInvite(
+  db: Database | AccountTx,
+  rawCode: string,
+  userId: string,
+): Promise<void> {
   await db.transaction(async (tx) => {
-    const rows = await tx.select().from(inviteCodes).where(eq(inviteCodes.code, code)).limit(1);
-
-    const invite = rows[0];
-    if (!invite || (invite.createdBy && (await banOnUser(tx, invite.createdBy)))) {
-      throw new DomainError("forbidden", "that invite code is not valid");
-    }
-    if (invite.expiresAt && invite.expiresAt.getTime() < Date.now()) {
-      throw new DomainError("forbidden", "that invite code has expired");
-    }
+    const { code } = await checkInvite(tx, rawCode);
 
     const claimed = await tx
       .update(inviteCodes)
@@ -185,26 +211,45 @@ export async function redeemInvite(db: Database | AccountTx, rawCode: string, us
       .where(and(eq(inviteCodes.code, code), gt(inviteCodes.remainingUses, 0)))
       .returning({ remainingUses: inviteCodes.remainingUses });
 
-    if (!claimed[0]) throw new DomainError("forbidden", "that invite code has been used up");
+    if (!claimed[0]) throw refuseInvite("used");
 
     await tx.insert(inviteRedemptions).values({ code, userId });
   });
 }
 
 /**
- * Mint a single-use code for a member who holds fewer than `maxUnused` unused
- * ones. Returns null when they are at the limit.
+ * Who made the code an account came with. Null when the team made it, when none
+ * was needed, and while the inviter's own account is closed.
  */
-export async function createMemberInvite(
+export async function inviterOf(db: Database, userId: string) {
+  const [row] = await db
+    .select({ user: users })
+    .from(inviteRedemptions)
+    .innerJoin(inviteCodes, eq(inviteCodes.code, inviteRedemptions.code))
+    .innerJoin(users, eq(users.id, inviteCodes.createdBy))
+    .where(and(eq(inviteRedemptions.userId, userId), isNull(users.deletedAt)))
+    .limit(1);
+  return row && !(await banOnUser(db, row.user.id)) ? row.user : null;
+}
+
+/**
+ * A member's own invitation: the one code they hand out, until all its uses are
+ * taken. Then the next one asked for is new, with `uses` of its own. With no
+ * `uses`, members invite nobody.
+ */
+export async function memberInvite(
   db: Database,
   userId: string,
-  maxUnused: number,
-): Promise<string | null> {
+  uses: number,
+): Promise<{ code: string; remainingUses: number }> {
+  if (uses <= 0) throw new DomainError("rate_limited", "members cannot invite right now");
   return db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`invite:${userId}`}))`);
-    const existing = await listInvitesCreatedBy(tx, userId);
-    if (existing.filter((invite) => invite.remainingUses > 0).length >= maxUnused) return null;
-    return createInvite(tx, { createdBy: userId, uses: 1 });
+    const [open] = (await listInvitesCreatedBy(tx, userId))
+      .filter((i) => i.remainingUses > 0 && (!i.expiresAt || i.expiresAt.getTime() > Date.now()))
+      .sort((a, b) => b.remainingUses - a.remainingUses);
+    if (open) return { code: open.code, remainingUses: open.remainingUses };
+    return { code: await createInvite(tx, { createdBy: userId, uses }), remainingUses: uses };
   });
 }
 

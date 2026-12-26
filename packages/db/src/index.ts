@@ -13,6 +13,9 @@ export function createDb(url: string, options: { max?: number } = {}) {
     max: options.max ?? 10,
     // Postgres timestamps come back as Date; we convert to epoch ms at the edge.
     transform: { undefined: null },
+    // Every query here is short. Compiling one, which Postgres does when it guesses
+    // a high cost, takes far longer than running it.
+    connection: { jit: "off" },
   });
   const db = drizzle(sql, { schema });
   return { db, sql };

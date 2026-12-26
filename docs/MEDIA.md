@@ -2,6 +2,9 @@
 
 Run `pnpm test:social` to see all of this exercised end to end.
 
+Photos of people and rooms are stored and checked differently: see
+[Photos of people and rooms](#photos-of-people-and-rooms).
+
 ## The one decision everything follows from
 
 **The bytes never pass through the API.**
@@ -99,7 +102,8 @@ cache by key, so the bytes behind it never change.
 
 With `local`, an upload is written to disk as it arrives, never held whole in
 memory, and the key appears only once all of it is there. Starting the same
-upload again takes over from the one before it.
+upload again takes over from the one before it. The link of a file that has since
+been deleted is refused (403): what is gone is not uploaded again.
 
 The message that carries a key says what the ticket said: a media `kind` that
 disagrees with its `mime` is refused.
@@ -120,10 +124,60 @@ Namespaced by chat, so "delete this chat's media" is a prefix scan. Random, so
 knowing a chat id does not let you enumerate its photos. **No filename** — that
 goes in the message payload, not into a URL that every proxy in between will log.
 
+A file the team took down (`pnpm reports takedown`) gets no download address
+again: `/v1/media/url` answers 404, to everybody. The bytes stay while a report
+holds them; see `docs/BANS.md`, Acting on a report.
+
+**A deleted message's file.** When its author deletes a message for everyone, its
+file and `thumb_key` get no address any more and the bytes are removed: just
+after the request, and for what had to wait, by a look the API takes at its start
+and every ten minutes. A file another message still shows stays. So does one that
+an open report, or a report of harm to a child, holds. An address given out
+before works for at most its hour while the bytes are there. Deleting for
+yourself removes nothing.
+
 Every read re-checks membership rather than trusting the message the key arrived
 in, so leaving a group actually stops working. And a key can only be fetched for
 the chat it belongs to: without that check a member of chat A could ask for a
 signed URL to chat B's photo.
+
+## Photos of people and rooms
+
+A photo belongs to no chat. The requests, and who may see one, are in
+`docs/PROTOCOL.md`, Photos.
+
+| Size | Side, at most | Bytes, at most |
+| --- | --- | --- |
+| `large` | 640 px | 150 KB |
+| `small` | 160 px | 15 KB |
+
+The phone makes both: the server does not resize, so it needs no image library.
+Lists load the small one.
+
+The server reads both files before the photo is shown to anybody, and takes a
+file only if it is a whole JPEG that holds the picture and nothing else:
+
+- baseline or progressive, 8 bits, no larger than its size allows either way;
+- the tables and scans a picture needs, and at most a JFIF header without a
+  thumbnail, an ICC colour profile and the Adobe colour marker;
+- **no Exif, XMP, IPTC or comment**, and nothing after the end of the picture.
+  Those are where a phone writes the place, the time and the camera.
+
+The server refuses such a file; it does not strip it. Many encoders add one of
+these blocks by default, so the app has to write a clean JPEG: decode the
+original, turn it upright, scale it, and encode it anew without metadata.
+
+```
+photo/<uuid>/large.jpg
+photo/<uuid>/small.jpg
+```
+
+`avatar_key` is `photo/<uuid>`. A new picture is a new uuid. A replaced or
+removed photo loses both files the same way a deleted message does, and they are
+kept while a report holds them. An upload that is never put up stays, like other
+orphans (below).
+
+With `s3` the server fetches both files back to check them.
 
 ## On the client
 
@@ -147,8 +201,8 @@ is worse than one that says it failed).
   on `MediaPayload` and the server will sign an upload for one; nothing creates
   them yet. Until then a photo in a list is the full photo, which is exactly the
   data cost the field exists to avoid. This is the highest-value gap here.
-- **Voice notes.** `VoicePayload` has been in the protocol since the first
-  commit; nothing records them.
+- **Voice notes.** `VoicePayload` has a length, a waveform, the size of the file
+  and the message it answers; the app does not record them.
 - **Orphan sweep.** An upload that is ticketed and never sent leaves bytes in
   storage with no message pointing at them. `StorageProvider.remove` exists for
   it; the job that calls it does not.

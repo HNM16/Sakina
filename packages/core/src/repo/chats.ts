@@ -1,6 +1,6 @@
 import { and, asc, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
 import type { Database } from "@sakina/db";
-import { chatMembers, chats, messages, users } from "@sakina/db";
+import { chatMembers, chats, users } from "@sakina/db";
 import type {
   ChatSummary,
   MemberRole,
@@ -19,6 +19,7 @@ import {
 } from "./blocks.js";
 import { toWireMessage } from "./messages.js";
 import { setName } from "./names.js";
+import { visiblePhotos } from "./photos.js";
 import { toPublicUser, type AccountTx } from "./users.js";
 
 export async function isMember(db: Database, chatId: string, userId: string): Promise<boolean> {
@@ -34,6 +35,16 @@ export async function isMember(db: Database, chatId: string, userId: string): Pr
     )
     .limit(1);
   return rows.length > 0;
+}
+
+/** Whether a room this person was in has been taken down by the team. */
+export async function wasTakenDown(db: Database, chatId: string, userId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ takenDownAt: chats.takenDownAt })
+    .from(chatMembers)
+    .innerJoin(chats, eq(chats.id, chatMembers.chatId))
+    .where(and(eq(chatMembers.chatId, chatId), eq(chatMembers.userId, userId)));
+  return row?.takenDownAt != null;
 }
 
 /**
@@ -155,6 +166,43 @@ export async function assertCanPost(
   }
 }
 
+/**
+ * Which of these are new to `userId`: an account that is not theirs, with no
+ * direct chat with them and no group they are both in, and not already in
+ * `intoChatId`. Each comes once; an id no account has is left out.
+ */
+export async function strangersTo(
+  db: Database,
+  userId: string,
+  ids: string[],
+  intoChatId?: string,
+): Promise<string[]> {
+  const others = distinct(ids).filter((id) => id !== userId.toLowerCase());
+  if (others.length === 0) return [];
+  const rows = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(
+      and(
+        inArray(users.id, others),
+        sql`NOT EXISTS (
+          SELECT 1 FROM chat_members AS theirs
+          JOIN chats AS c ON c.id = theirs.chat_id
+          JOIN chat_members AS mine ON mine.chat_id = theirs.chat_id AND mine.user_id = ${userId}
+          WHERE theirs.user_id = users.id
+            AND (c.kind = 'direct'
+              OR (c.kind = 'group' AND theirs.left_at IS NULL AND mine.left_at IS NULL)))`,
+        intoChatId === undefined
+          ? undefined
+          : sql`NOT EXISTS (
+              SELECT 1 FROM chat_members AS there
+              WHERE there.chat_id = ${intoChatId} AND there.user_id = users.id
+                AND there.left_at IS NULL)`,
+      ),
+    );
+  return rows.map((r) => r.id);
+}
+
 /** Fan-out list for the gateway: who should receive a message posted to this chat. */
 export async function getMemberIds(db: Database, chatId: string): Promise<string[]> {
   const rows = await db
@@ -164,11 +212,12 @@ export async function getMemberIds(db: Database, chatId: string): Promise<string
   return rows.map((r) => r.userId);
 }
 
+/** `created` is false when the two had a chat already, also one opened this moment. */
 export async function createDirectChat(
   db: Database,
   userId: string,
   peerId: string,
-): Promise<string> {
+): Promise<{ chatId: string; created: boolean }> {
   if (userId.toLowerCase() === peerId.toLowerCase()) {
     throw new DomainError("bad_request", "cannot open a direct chat with yourself");
   }
@@ -179,14 +228,14 @@ export async function createDirectChat(
   // Direct chats are unique per pair — reopening one must return the existing
   // thread, not fork the history.
   const existing = await findDirectChat(db, userId, peerId);
-  if (existing) return existing;
+  if (existing) return { chatId: existing, created: false };
 
   return db.transaction(async (tx) => {
     // One opener at a time per pair, whichever side asks: the lock is held until
     // commit, and the second look happens under it.
     await lockPair(tx, userId, peerId);
     const opened = await findDirectChat(tx, userId, peerId);
-    if (opened) return opened;
+    if (opened) return { chatId: opened, created: false };
     // A chat that exists is still opened; a new one is not made across a block.
     await assertMayOpenDirectChat(tx, userId, peerId);
 
@@ -203,7 +252,7 @@ export async function createDirectChat(
       { chatId, userId: peerId, role: "member" },
     ]);
 
-    return chatId;
+    return { chatId, created: true };
   });
 }
 
@@ -341,6 +390,7 @@ async function createMultiChat(
         chatId,
         userId,
         role: userId === input.creatorId ? ("owner" as const) : ("member" as const),
+        addedBy: input.creatorId,
       })),
     );
 
@@ -407,10 +457,17 @@ export async function addMembers(
     }
     if (invited.length === 0) return { added: [], refused };
 
+    // Held until the commit, so a room is not taken down underneath. In a group
+    // also one addition at a time: the count below is still true when the rows
+    // are written. In a channel posts do not wait for those who join.
+    const [room] = await tx
+      .select({ takenDownAt: chats.takenDownAt })
+      .from(chats)
+      .where(eq(chats.id, chatId))
+      .for(kind === "group" ? "no key update" : "key share");
+    if (room?.takenDownAt) throw new DomainError("not_found", "chat not found");
+
     if (kind === "group") {
-      // One addition at a time per group: the chat row is held until commit, so
-      // the count below is still true when the rows are written.
-      await tx.select({ id: chats.id }).from(chats).where(eq(chats.id, chatId)).for("no key update");
       const [counted] = await tx
         .select({
           present: sql<number>`count(*)::int`,
@@ -435,6 +492,7 @@ export async function addMembers(
           role: "member" as const,
           readUpToSeq: end,
           joinedSeq: end,
+          addedBy,
         })),
       )
       .onConflictDoUpdate({
@@ -443,6 +501,7 @@ export async function addMembers(
           leftAt: null,
           readUpToSeq: sql`excluded.read_up_to_seq`,
           joinedSeq: sql`excluded.joined_seq`,
+          addedBy: sql`excluded.added_by`,
           pinnedAt: null,
           archivedSeq: null,
           role: sql`CASE WHEN ${chatMembers.role} = 'owner' THEN ${chatMembers.role} ELSE 'member'::member_role END`,
@@ -522,6 +581,13 @@ export async function updateChat(
   if (patch.description !== undefined) values.description = patch.description;
 
   await db.transaction(async (tx) => {
+    // The room first: one being taken down waits for this, or this for it.
+    const [room] = await tx
+      .select({ takenDownAt: chats.takenDownAt })
+      .from(chats)
+      .where(eq(chats.id, chatId))
+      .for("update");
+    if (!room || room.takenDownAt) throw new DomainError("not_found", "chat not found");
     if (patch.title !== undefined || patch.username) {
       await assertTitleAllowed(tx, chatId, patch, words);
     }
@@ -537,7 +603,7 @@ export async function updateChat(
 /**
  * The title of a channel with a public name is checked when it is new, and when
  * a private channel is given a public name. A saved one is not checked again.
- * The row stays locked, so title and name cannot change past each other.
+ * The caller holds the row, so title and name cannot change past each other.
  */
 async function assertTitleAllowed(
   tx: AccountTx,
@@ -548,8 +614,7 @@ async function assertTitleAllowed(
   const [chat] = await tx
     .select({ kind: chats.kind, title: chats.title, username: chats.username })
     .from(chats)
-    .where(eq(chats.id, chatId))
-    .for("update");
+    .where(eq(chats.id, chatId));
   if (chat?.kind !== "channel") return;
   const publicName = patch.username === undefined ? chat.username : patch.username;
   if (publicName === null) return;
@@ -565,7 +630,7 @@ export async function findByUsername(
   const rows = await db
     .select({ id: chats.id, kind: chats.kind })
     .from(chats)
-    .where(eq(chats.username, username.toLowerCase()))
+    .where(and(eq(chats.username, username.toLowerCase()), isNull(chats.takenDownAt)))
     .limit(1);
   return rows[0] ?? null;
 }
@@ -729,6 +794,7 @@ export async function listChatsForUser(
       mutedUntil: chatMembers.mutedUntil,
       pinnedAt: chatMembers.pinnedAt,
       archivedSeq: chatMembers.archivedSeq,
+      hideSeq: chatMembers.hideSeq,
     })
     .from(chatMembers)
     .where(
@@ -745,7 +811,7 @@ export async function listChatsForUser(
   const mineByChat = new Map(memberships.map((m) => [m.chatId, m]));
   const now = new Date();
 
-  const [chatRows, membersByChat, counted, lastMessages, blocked] = await Promise.all([
+  const [chatRows, membersByChat, counted, lastMessages, blocked, unread] = await Promise.all([
     db.select().from(chats).where(inArray(chats.id, chatIds)),
     memberPreviews(db, userId, chatIds),
     db
@@ -759,8 +825,9 @@ export async function listChatsForUser(
       .from(chatMembers)
       .where(and(inArray(chatMembers.chatId, chatIds), isNull(chatMembers.leftAt)))
       .groupBy(chatMembers.chatId),
-    lastMessagePerChat(db, chatIds),
+    lastMessagePerChat(db, userId, chatIds),
     directChatsBlockedBy(db, userId, chatIds),
+    unreadPerChat(db, userId, chatIds),
   ]);
 
   const countByChat = new Map(counted.map((c) => [c.chatId, c]));
@@ -789,6 +856,9 @@ export async function listChatsForUser(
       role,
       can_post: canPost(chat.kind, role),
       last_message: lastMessages.get(chat.id) ?? null,
+      unread: unread.get(chat.id) ?? 0,
+      change_seq: Number(chat.changeSeq),
+      hide_seq: Number(mine.hideSeq),
       // Only the one who blocked is told, and only they have it.
       ...(blocked.has(chat.id) ? { blocked: true } : {}),
     };
@@ -824,18 +894,24 @@ async function memberPreviews(
     ORDER BY v.chat_id, p.role, p.joined_at, p.user_id
   `)) as unknown as RawMemberRow[];
 
+  const pictured = new Set(rows.filter((r) => r.avatar_key !== null).map((r) => r.id));
+  const photos = await visiblePhotos(db, userId, [...pictured]);
+
   const byChat = new Map<string, PublicUser[]>();
   for (const row of rows) {
     const list = byChat.get(row.chat_id) ?? [];
     list.push(
-      toPublicUser({
-        id: row.id,
-        username: row.username,
-        displayName: row.display_name,
-        nameSetAt: row.name_set_at,
-        avatarKey: row.avatar_key,
-        kind: row.kind,
-      }),
+      toPublicUser(
+        {
+          id: row.id,
+          username: row.username,
+          displayName: row.display_name,
+          nameSetAt: row.name_set_at,
+          avatarKey: row.avatar_key,
+          kind: row.kind,
+        },
+        photos.has(row.id),
+      ),
     );
     byChat.set(row.chat_id, list);
   }
@@ -845,22 +921,62 @@ async function memberPreviews(
 type RawMemberRow = PublicUser & { chat_id: string; name_set_at: Date | string | null };
 
 /**
- * One DISTINCT ON query instead of one query per chat. Reads the newest row of
- * each chat straight off the (chat_id, seq) primary key.
+ * The newest message of each chat that is still there for this person, in one
+ * query. Each chat is read backwards off its (chat_id, seq) primary key until
+ * one is found.
  */
 async function lastMessagePerChat(
   db: Database,
+  userId: string,
   chatIds: string[],
 ): Promise<Map<string, Message>> {
   const rows = (await db.execute(sql`
-    SELECT DISTINCT ON (chat_id)
-      chat_id, seq, id, client_id, sender_id, type, payload, created_at, edited_at, deleted_at
-    FROM ${messages}
-    WHERE ${inArray(messages.chatId, chatIds)}
-    ORDER BY chat_id, seq DESC
+    SELECT last.* FROM chat_members v
+    CROSS JOIN LATERAL (
+      SELECT m.chat_id, m.seq, m.id, m.client_id, m.sender_id, m.type, m.payload,
+             m.created_at, m.edited_at, m.deleted_at, m.change_seq
+      FROM messages m
+      WHERE m.chat_id = v.chat_id AND ${stillThere}
+      ORDER BY m.seq DESC
+      LIMIT 1
+    ) last
+    WHERE v.user_id = ${userId} AND ${inArray(sql`v.chat_id`, chatIds)}
   `)) as unknown as RawMessageRow[];
 
   return new Map(rows.map((row) => [row.chat_id, fromRawMessage(row)]));
+}
+
+/** Of a message `m` in a chat of the member `v`: not deleted, for everybody or by them. */
+const stillThere = sql`m.deleted_at IS NULL AND NOT EXISTS (
+  SELECT 1 FROM hidden_messages h
+  WHERE h.user_id = v.user_id AND h.chat_id = m.chat_id AND h.seq = m.seq)`;
+
+/** Where the count of unread messages stops. */
+const UNREAD_LIMIT = 1000;
+
+/**
+ * How many messages of each chat wait for this person: after their read mark,
+ * written by somebody else, and still there.
+ */
+async function unreadPerChat(
+  db: Database,
+  userId: string,
+  chatIds: string[],
+): Promise<Map<string, number>> {
+  const rows = (await db.execute(sql`
+    SELECT v.chat_id, waiting.count FROM chat_members v
+    CROSS JOIN LATERAL (
+      SELECT count(*)::int AS count FROM (
+        SELECT 1 FROM messages m
+        WHERE m.chat_id = v.chat_id AND m.seq > v.read_up_to_seq
+          AND m.sender_id <> v.user_id AND ${stillThere}
+        LIMIT ${UNREAD_LIMIT}
+      ) capped
+    ) waiting
+    WHERE v.user_id = ${userId} AND ${inArray(sql`v.chat_id`, chatIds)}
+  `)) as unknown as { chat_id: string; count: number }[];
+
+  return new Map(rows.map((row) => [row.chat_id, Number(row.count)]));
 }
 
 /**
@@ -879,6 +995,7 @@ interface RawMessageRow {
   created_at: Date | string;
   edited_at: Date | string | null;
   deleted_at: Date | string | null;
+  change_seq: string | number | null;
 }
 
 function toDate(value: Date | string): Date {
@@ -904,6 +1021,7 @@ function fromRawMessage(row: RawMessageRow): Message {
     createdAt: toDate(row.created_at),
     editedAt: toNullableDate(row.edited_at),
     deletedAt: toNullableDate(row.deleted_at),
+    changeSeq: row.change_seq === null ? null : Number(row.change_seq),
   });
 }
 
@@ -984,6 +1102,7 @@ export async function getMemberIdsCached(db: Database, chatId: string): Promise<
  */
 export async function listMembers(
   db: Database,
+  viewerId: string,
   chatId: string,
   limit: number,
   offset: number,
@@ -1022,9 +1141,14 @@ export async function listMembers(
       .from(chatMembers)
       .where(and(eq(chatMembers.chatId, chatId), isNull(chatMembers.leftAt))),
   ]);
+  const photos = await visiblePhotos(
+    db,
+    viewerId,
+    rows.filter((r) => r.user.avatarKey !== null).map((r) => r.user.id),
+  );
 
   return {
-    members: rows.map((r) => ({ ...toPublicUser(r.user), role: r.role })),
+    members: rows.map((r) => ({ ...toPublicUser(r.user, photos.has(r.user.id)), role: r.role })),
     total: counted[0]?.count ?? 0,
   };
 }

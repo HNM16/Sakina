@@ -1,3 +1,4 @@
+import { isAbsolute } from "node:path";
 import { z } from "zod";
 
 const Env = z.object({
@@ -33,6 +34,30 @@ const Env = z.object({
    * said otherwise outside production, and never enabled in production.
    */
   PUSH_DEV_INSPECT: z.string().optional(),
+
+  /**
+   * The daily deletion of reports closed more than REPORT_KEEP_DAYS ago. Off
+   * unless set to "true": how long they are kept is the owner's to decide.
+   */
+  REPORT_PURGE: z
+    .string()
+    .default("false")
+    .transform((v) => v === "true"),
+  REPORT_KEEP_DAYS: z.coerce.number().int().positive().default(90),
+
+  // Where files are, as the API is told. Read only to delete an old report's file.
+  STORAGE_PROVIDER: z.enum(["local", "s3"]).default("local"),
+  STORAGE_LOCAL_DIR: z.string().default(".data/media"),
+  STORAGE_PUBLIC_BASE: z.string().default("http://127.0.0.1:4000"),
+  S3_ENDPOINT: z.string().default("http://127.0.0.1:9000"),
+  S3_REGION: z.string().default("us-east-1"),
+  S3_BUCKET: z.string().default("sakina-media"),
+  S3_ACCESS_KEY_ID: z.string().optional(),
+  S3_SECRET_ACCESS_KEY: z.string().optional(),
+  S3_FORCE_PATH_STYLE: z
+    .string()
+    .default("true")
+    .transform((v) => v === "true"),
 });
 
 export type Env = Omit<z.infer<typeof Env>, "PUSH_DEV_INSPECT"> & { PUSH_DEV_INSPECT: boolean };
@@ -50,6 +75,12 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     PUSH_DEV_INSPECT:
       inspect === undefined ? parsed.data.NODE_ENV !== "production" : inspect === "true",
   };
+
+  // Each service has its own working directory, so a relative one would not be
+  // the API's, and a file would be left behind unnoticed.
+  if (env.REPORT_PURGE && env.STORAGE_PROVIDER === "local" && !isAbsolute(env.STORAGE_LOCAL_DIR)) {
+    throw new Error("STORAGE_LOCAL_DIR must be an absolute path when REPORT_PURGE is on");
+  }
 
   if (env.NODE_ENV === "production") {
     if (parsed.data.PUSH_PROVIDER === "console") {

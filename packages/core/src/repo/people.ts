@@ -8,6 +8,7 @@ import type { BlockedWords } from "../words.js";
 import { banOnUser } from "./bans.js";
 import { blockBetween } from "./blocks.js";
 import { setName } from "./names.js";
+import { visiblePhotos } from "./photos.js";
 import { shownName } from "./users.js";
 
 /**
@@ -75,11 +76,13 @@ async function cardOf(
     .limit(1);
   if (!row || (await banOnUser(db, row.id))) return null;
   const { mine } = await blockBetween(db, viewerId, row.id);
+  const pictured = row.avatarKey !== null && (await visiblePhotos(db, viewerId, [row.id])).has(row.id);
   return {
     id: row.id,
     display_name: shownName(row.displayName, row.nameSetAt),
     username: row.username,
     about: row.about,
+    avatar_key: pictured ? row.avatarKey : null,
     ...(mine ? { blocked: true } : {}),
   };
 }
@@ -96,9 +99,14 @@ export async function cardByName(
 
 export async function channelByName(db: Database, name: string): Promise<ChannelCard | null> {
   const [row] = await db
-    .select({ id: chats.id, title: chats.title, description: chats.description })
+    .select({
+      id: chats.id,
+      title: chats.title,
+      description: chats.description,
+      avatar_key: chats.avatarKey,
+    })
     .from(chats)
-    .where(and(eq(chats.username, name), eq(chats.kind, "channel")));
+    .where(and(eq(chats.username, name), eq(chats.kind, "channel"), isNull(chats.takenDownAt)));
   if (!row) return null;
   const [counted] = await db
     .select({ count: sql<number>`count(*)::int` })

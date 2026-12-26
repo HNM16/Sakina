@@ -70,6 +70,21 @@ export function pushCopy(locale: string | undefined, isGroup = false) {
   return { title: copy.title, body: isGroup ? copy.bodyGroup : copy.body };
 }
 
+const SIGN_IN_COPY: Record<string, string> = {
+  ru: "Вход на новом телефоне",
+  tg: "Даромадан аз телефони нав",
+  en: "Signed in on a new phone",
+};
+
+/**
+ * The line for a sign-in somewhere else. It names no device: a phone's name is
+ * typed by whoever holds it, and is shown only inside the app.
+ */
+export function signInCopy(locale: string | undefined) {
+  const { title } = pushCopy(locale);
+  return { title, body: SIGN_IN_COPY[locale ?? DEFAULT_LOCALE] ?? SIGN_IN_COPY.ru! };
+}
+
 /**
  * How long a push service may take to answer. The worker sends one at a time, so
  * a request that never ends would hold up every notification behind it.

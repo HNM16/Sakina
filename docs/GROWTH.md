@@ -95,8 +95,8 @@ churns has told you something no amount of marketing will fix.
 
 ## Phase 2 — 100 → 1,000 (months 2–4)
 
-Now the invite tree does the work. Each member gets 5 invites
-(`INVITES_PER_USER`). Scarcity is doing two jobs: limiting abuse, and making
+Now the invite tree does the work. Each member gets one invitation that lets in 5
+people (`INVITES_PER_USER`), and another once it is used up. Scarcity is doing two jobs: limiting abuse, and making
 membership feel like something rather than nothing.
 
 Channels that fit this market specifically:

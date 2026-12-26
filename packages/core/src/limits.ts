@@ -39,6 +39,47 @@ export async function takeLimit(redis: Redis, limits: Limit[], message: string):
   }
 }
 
+const TAKE_MANY = `
+  local used = tonumber(redis.call("get", KEYS[1]) or "0")
+  local amount, max = tonumber(ARGV[1]), tonumber(ARGV[2])
+  if used + amount > max then return { 0, max - used, redis.call("ttl", KEYS[1]) } end
+  if redis.call("incrby", KEYS[1], amount) == amount then redis.call("expire", KEYS[1], ARGV[3]) end
+  return { 1, max - used - amount, 0 }
+`;
+
+/**
+ * Counts `amount` uses at once, all of them or none. A refusal says how many are
+ * `left` and, in `retry_after`, the seconds until the count starts again. Give
+ * them back with [giveBackLimit] when what they were taken for is not done.
+ */
+export async function takeMany(
+  redis: Redis,
+  limit: Limit,
+  amount: number,
+  message: string,
+): Promise<void> {
+  if (amount <= 0) return;
+  if (isAway(redis)) throw new DomainError("internal", "not available right now; try again later");
+  const [taken, left, ttl] = (await redis.eval(
+    TAKE_MANY,
+    1,
+    PREFIX + limit.key,
+    amount,
+    limit.max,
+    limit.windowSeconds,
+  )) as [number, number, number];
+  if (taken === 1) return;
+  throw new DomainError("rate_limited", message, {
+    // No count running means the request asked for more than a whole window.
+    retry_after: ttl > 0 ? ttl : limit.windowSeconds,
+    left: Math.max(0, left),
+  });
+}
+
+export async function giveBackLimit(redis: Redis, key: string, amount: number): Promise<void> {
+  if (amount > 0) await giveBack(redis, PREFIX + key, amount);
+}
+
 const GIVE_BACK = `
   if redis.call("exists", KEYS[1]) == 1 then redis.call("decrby", KEYS[1], ARGV[1]) end
 `;

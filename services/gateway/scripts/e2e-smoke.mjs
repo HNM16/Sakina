@@ -358,9 +358,12 @@ for (let i = 0; i < 150; i++) {
   ws.close();
 }
 const letIn = calls.filter((c) => c === "in").length;
+const callersOther = await open(await person("caller"));
+const otherIn = await callersOther.next("ready").then(() => true, () => false);
+callersOther.close();
 check(
-  "handshakes are counted by account",
-  letIn >= 10 && letIn < 150 &&
+  "handshakes are counted by phone: another one of the account still connects",
+  otherIn && letIn >= 10 && letIn < 150 &&
     calls.filter((c) => c === "rate_limited").length === 150 - letIn,
   `${letIn} of 150 let in`,
 );
@@ -530,6 +533,17 @@ const ownVoice = await acked(writerWs, post(writerWs, page.id, voice(page.id)));
 check(
   "clients write only text, attachments and voice",
   forgedAnswers.every((f) => f?.d.code === "forbidden") && !!ownPicture && !!ownVoice,
+);
+
+const answering = { ...voice(page.id), size: 48_213, reply_to_seq: ownPicture?.d.seq };
+const spoken = await acked(writerWs, post(writerWs, page.id, answering));
+const heard = await awaited(readerWs, "message", (f) => f.d.seq === spoken?.d.seq);
+const badSize = await refused(writerWs, post(writerWs, page.id, { ...voice(page.id), size: -1 }));
+check(
+  "a voice message carries its size and which message it answers",
+  heard?.d.payload.size === 48_213 && heard.d.payload.reply_to_seq === ownPicture?.d.seq &&
+    badSize?.d.code === "bad_frame",
+  JSON.stringify([heard?.d.payload.size, heard?.d.payload.reply_to_seq, badSize?.d.code]),
 );
 
 const borrowed = await refused(writerWs, post(writerWs, page.id, attachment(elsewhere.id)));

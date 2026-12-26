@@ -97,7 +97,10 @@ export const users = pgTable(
 export const devices = pgTable(
   "devices",
   {
+    /** The install's own id, which it gives when it signs in. Told to no other device. */
     id: uuid("id").primaryKey(),
+    /** The id the account's other devices have for this one. */
+    handle: uuid("handle").notNull().defaultRandom(),
     userId: uuid("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
@@ -117,6 +120,8 @@ export const devices = pgTable(
     lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    /** The latest sign-in on this device. Null for one from before this was kept. */
+    signedInAt: timestamp("signed_in_at", { withTimezone: true }),
     /** The language the phone last named: ru, tg or en. Null until it names one. */
     locale: text("locale"),
   },
@@ -160,7 +165,16 @@ export const otpCodes = pgTable(
     /** Always the canonical form, so `a.b@gmail.com` cannot get its own code. */
     canonical: text("canonical").notNull(),
     codeHash: text("code_hash").notNull(),
+    /** What the code is for. Null for a sign-in code; `sign_out` for signing out phones. */
+    purpose: text("purpose"),
+    /** With a purpose, the device that asked: only it may use the code. */
+    deviceId: uuid("device_id"),
     attempts: integer("attempts").notNull().default(0),
+    /**
+     * When a sign-in code was given rightly and the account could not be made
+     * yet. From then it is held for the device in `device_id`.
+     */
+    provenAt: timestamp("proven_at", { withTimezone: true }),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     consumedAt: timestamp("consumed_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -350,6 +364,13 @@ export const chats = pgTable("chats", {
    * concurrent senders, which is what makes seq gapless and monotonic.
    */
   lastSeq: bigint("last_seq", { mode: "number" }).notNull().default(0),
+  /**
+   * Counts the messages of this chat changed after they were written. Taken the
+   * same way as `last_seq`, so a number below a visible one is visible too.
+   */
+  changeSeq: bigint("change_seq", { mode: "number" }).notNull().default(0),
+  /** When the team took the room down. Nobody is in it and nobody joins it. */
+  takenDownAt: timestamp("taken_down_at", { withTimezone: true }),
   createdBy: uuid("created_by").references(() => users.id),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
@@ -383,6 +404,13 @@ export const chatMembers = pgTable(
     joinedSeq: bigint("joined_seq", { mode: "number" }).notNull().default(0),
     joinedAt: timestamp("joined_at", { withTimezone: true }).notNull().defaultNow(),
     leftAt: timestamp("left_at", { withTimezone: true }),
+    /**
+     * Who put this member in the group or channel: themselves for one they made
+     * or walked into. Null for a direct chat.
+     */
+    addedBy: uuid("added_by").references(() => users.id, { onDelete: "set null" }),
+    /** Counts the messages of this chat this member has deleted for themselves. */
+    hideSeq: bigint("hide_seq", { mode: "number" }).notNull().default(0),
   },
   (t) => [
     primaryKey({ columns: [t.chatId, t.userId] }),
@@ -408,6 +436,11 @@ export const messages = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     editedAt: timestamp("edited_at", { withTimezone: true }),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
+    /**
+     * The chat's `change_seq` as of the latest change of this message, so a phone
+     * can ask for what changed since a number. Null while it is as written.
+     */
+    changeSeq: bigint("change_seq", { mode: "number" }),
   },
   (t) => [
     // (chat_id, seq) is both the primary key and the sync-scan order. Every
@@ -415,6 +448,38 @@ export const messages = pgTable(
     primaryKey({ columns: [t.chatId, t.seq] }),
     uniqueIndex("messages_chat_client_key").on(t.chatId, t.clientId),
     uniqueIndex("messages_id_key").on(t.id),
+    // Whether somebody has written in a chat.
+    index("messages_sender_idx").on(t.chatId, t.senderId),
+    index("messages_change_idx").on(t.chatId, t.changeSeq).where(sql`${t.changeSeq} IS NOT NULL`),
+    // Whether a message still shows a file, asked for every address of a deleted one.
+    index("messages_file_idx")
+      .on(sql`(${t.payload} ->> 'key')`)
+      .where(sql`${t.payload} ->> 'key' IS NOT NULL`),
+    index("messages_thumb_idx")
+      .on(sql`(${t.payload} ->> 'thumb_key')`)
+      .where(sql`${t.payload} ->> 'thumb_key' IS NOT NULL`),
+  ],
+);
+
+/** A message one person has deleted for themselves. Nobody else is told. */
+export const hiddenMessages = pgTable(
+  "hidden_messages",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    chatId: uuid("chat_id")
+      .notNull()
+      .references(() => chats.id, { onDelete: "cascade" }),
+    seq: bigint("seq", { mode: "number" }).notNull(),
+    /** Their `chat_members.hide_seq` when they deleted it. */
+    hideSeq: bigint("hide_seq", { mode: "number" }).notNull(),
+    at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.chatId, t.seq] }),
+    index("hidden_messages_news_idx").on(t.userId, t.chatId, t.hideSeq),
+    index("hidden_messages_message_idx").on(t.chatId, t.seq),
   ],
 );
 
@@ -507,6 +572,8 @@ export const handles = pgTable(
     userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }),
     chatId: uuid("chat_id").references(() => chats.id, { onDelete: "cascade" }),
     releasedAt: timestamp("released_at", { withTimezone: true }),
+    /** A released name the team took away: its former holder may not take it back. */
+    withheld: boolean("withheld").notNull().default(false),
   },
   (t) => [
     check("handles_one_holder", sql`(${t.userId} IS NULL) <> (${t.chatId} IS NULL)`),
@@ -562,6 +629,9 @@ export const reportReason = pgEnum("report_reason", [
   "child_harm",
 ]);
 
+/** What the reporter is told when their report is closed. */
+export const reportOutcome = pgEnum("report_outcome", ["acted", "stays"]);
+
 /**
  * What people have told the team. One open row for each reporter, thing and
  * reason: once it is closed, the same report is news again.
@@ -589,6 +659,8 @@ export const reports = pgTable(
     closedAt: timestamp("closed_at", { withTimezone: true }),
     closedBy: text("closed_by"),
     closeNote: text("close_note"),
+    /** Null while open, and on a report closed before an outcome was kept. */
+    outcome: reportOutcome("outcome"),
   },
   (t) => [
     uniqueIndex("reports_open_subject_key")
@@ -596,8 +668,79 @@ export const reports = pgTable(
       .where(sql`${t.closedAt} IS NULL`),
     index("reports_open_idx").on(t.createdAt).where(sql`${t.closedAt} IS NULL`),
     index("reports_subject_idx").on(t.subjectKind, t.subjectId),
+    index("reports_reporter_idx").on(t.reporterId, t.closedAt),
   ],
 );
+
+// ---------------------------------------------------------------------------
+// What the team does
+// ---------------------------------------------------------------------------
+
+/**
+ * Every action the team takes: who, what, on which thing, when and why. Rows are
+ * only added. It holds ids, never what was taken down or cleared, and points at
+ * nothing the database enforces, so a row outlives what it names.
+ */
+export const teamLog = pgTable(
+  "team_log",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+    by: text("by").notNull(),
+    action: text("action").notNull(),
+    reportId: uuid("report_id"),
+    /** `user`, `chat` or `message`, with its id. */
+    subjectKind: text("subject_kind").notNull(),
+    subjectId: uuid("subject_id").notNull(),
+    note: text("note").notNull(),
+    detail: jsonb("detail"),
+  },
+  (t) => [
+    index("team_log_report_idx").on(t.reportId),
+    index("team_log_subject_idx").on(t.subjectKind, t.subjectId),
+  ],
+);
+
+/**
+ * Storage keys of files that were taken down. No address is given out for one.
+ */
+export const withheldFiles = pgTable("withheld_files", {
+  key: text("key").primaryKey(),
+  at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
+ * Files of messages their authors deleted for everyone, and of photos that were
+ * replaced or removed. No address is given out for one unless a message still
+ * shows it. The bytes are removed once no message
+ * and no report holds them, and `removed_at` says when.
+ */
+export const deletedFiles = pgTable(
+  "deleted_files",
+  {
+    key: text("key").primaryKey(),
+    at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+    removedAt: timestamp("removed_at", { withTimezone: true }),
+  },
+  (t) => [index("deleted_files_waiting_idx").on(t.key).where(sql`${t.removedAt} IS NULL`)],
+);
+
+/**
+ * A picture of a person or a room. The row is made when somebody asks to upload
+ * one, and says whose it is once it is put up. It goes when the picture is
+ * replaced or removed.
+ */
+export const photos = pgTable("photos", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  uploaderId: uuid("uploader_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  /** The person it shows as theirs, once put up. */
+  userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }),
+  /** The group or channel it is the picture of, once put up. */
+  chatId: uuid("chat_id").references(() => chats.id, { onDelete: "cascade" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
 
 export const schema = {
   users,
@@ -618,6 +761,11 @@ export const schema = {
   personalLinks,
   blocks,
   reports,
+  teamLog,
+  withheldFiles,
+  hiddenMessages,
+  deletedFiles,
+  photos,
   ledgerAccounts,
   ledgerTransactions,
   ledgerEntries,

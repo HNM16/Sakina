@@ -2,6 +2,7 @@ import { createServer, type Server } from "node:http";
 import { WebSocketServer, type WebSocket } from "ws";
 import { createDb } from "@sakina/db";
 import {
+  changesRepo,
   chatsRepo,
   clientPayload,
   createTokenSigner,
@@ -10,6 +11,7 @@ import {
   markOffline,
   markOnline,
   messagesRepo,
+  photosRepo,
   PRESENCE_TTL_SECONDS,
   sessionsRepo,
   usersRepo,
@@ -37,7 +39,7 @@ const SYNC_PAGE_SIZE = 200;
 const SIGNAL_RATE_LIMIT = 300;
 /** Per account, per send window. A client sends one `sync` per connect. */
 const SYNC_RATE_LIMIT = 10;
-/** Per account, per send window. A phone says `hello` once per connection. */
+/** Per phone, per send window. A phone says `hello` once per connection. */
 const HELLO_RATE_LIMIT = 60;
 /** A sync pauses while this much is still waiting to leave the socket. */
 const SYNC_BUFFER_LIMIT = 4 * 1024 * 1024;
@@ -265,7 +267,7 @@ export async function startGateway(env: Env) {
       return null;
     }
 
-    if (!budget.take(`hello:${claims.sub}`, HELLO_RATE_LIMIT)) {
+    if (!budget.take(`hello:${claims.sub}/${claims.did}`, HELLO_RATE_LIMIT)) {
       fail(socket, "rate_limited", "too many connections; slow down");
       socket.close();
       return null;
@@ -319,7 +321,7 @@ export async function startGateway(env: Env) {
     sendFrame(socket, {
       t: "ready",
       d: {
-        user: usersRepo.toPublicUser(user),
+        user: usersRepo.toPublicUser(user, true),
         server_time: Date.now(),
         chats,
       },
@@ -383,6 +385,14 @@ export async function startGateway(env: Env) {
       // the device that sent it is skipped, since it already got the ack.
       exclude_device_id: conn.deviceId,
     });
+
+    if ((await chatsRepo.getChatKind(db, frame.d.chat_id)) === "direct") {
+      // Not waited for: the message is out, and the photo is in their next list.
+      void photosRepo
+        .firstWordFrame(db, message)
+        .then((news) => news && bus.publish(news))
+        .catch((err: unknown) => console.error("could not show a photo", err));
+    }
 
     // Hand off to the worker rather than calling FCM here: a push is an HTTP
     // round trip to a third party, and the user watching the spinner must not
@@ -475,17 +485,39 @@ export async function startGateway(env: Env) {
 
     for (const cursor of cursors.values()) {
       if (!(await drained(conn.socket))) return;
-      if (!(await chatsRepo.isMember(db, cursor.chat_id, conn.userId))) continue;
+      // Read before the messages: what changes after it is asked for again.
+      const state = await changesRepo.changeState(db, cursor.chat_id, conn.userId);
+      if (!state) {
+        // A phone that was away when the team took a room down is told now.
+        if (await chatsRepo.wasTakenDown(db, cursor.chat_id, conn.userId)) {
+          sendFrame(conn.socket, { t: "chat_removed", d: { chat_id: cursor.chat_id } });
+        }
+        continue;
+      }
 
       const { messages, hasMore } = await messagesRepo.getHistory(db, {
         chatId: cursor.chat_id,
+        viewerId: conn.userId,
         afterSeq: cursor.last_seq,
         limit: SYNC_PAGE_SIZE,
       });
 
+      // Changes and deletions, for a phone that keeps count of them.
+      const changes =
+        cursor.change_seq === undefined && cursor.hide_seq === undefined
+          ? {}
+          : await changesRepo.getChanges(db, {
+              chatId: cursor.chat_id,
+              userId: conn.userId,
+              state,
+              afterChange: cursor.change_seq ?? state.changeSeq,
+              afterHide: cursor.hide_seq ?? state.hideSeq,
+              upToSeq: cursor.last_seq,
+            });
+
       sendFrame(conn.socket, {
         t: "sync",
-        d: { chat_id: cursor.chat_id, messages, has_more: hasMore },
+        d: { chat_id: cursor.chat_id, messages, has_more: hasMore, ...changes },
       });
     }
   }
@@ -614,6 +646,8 @@ function toErrorCode(code: DomainError["code"]): ErrorCode {
     case "unauthorized":
       return "unauthorized";
     case "forbidden":
+    case "code_required":
+    case "too_late":
       return "forbidden";
     case "not_found":
       return "not_found";

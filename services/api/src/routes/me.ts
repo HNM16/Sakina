@@ -2,13 +2,21 @@ import type { FastifyInstance } from "fastify";
 import {
   cleanAbout,
   cleanName,
+  changesRepo,
   DomainError,
   peopleRepo,
+  photosRepo,
   publishFanout,
   takeLimit,
   usersRepo,
 } from "@sakina/core";
-import { ABOUT_MAX_LENGTH, NAME_MAX_LENGTH, UpdateMeBody, type MeUser } from "@sakina/protocol";
+import {
+  ABOUT_MAX_LENGTH,
+  NAME_MAX_LENGTH,
+  SetPhotoBody,
+  UpdateMeBody,
+  type MeUser,
+} from "@sakina/protocol";
 import { requireAuth, type AppContext } from "../app.js";
 
 const NAME_CHANGES_PER_DAY = 20;
@@ -21,7 +29,7 @@ export function registerMeRoutes(app: FastifyInstance, ctx: AppContext): void {
   async function ownUser(userId: string) {
     const user = await usersRepo.findById(ctx.db, userId);
     if (!user) throw new DomainError("not_found", "user not found");
-    const me: MeUser = { ...usersRepo.toPublicUser(user), about: user.about };
+    const me: MeUser = { ...usersRepo.toPublicUser(user, true), about: user.about };
     return me;
   }
 
@@ -34,17 +42,16 @@ export function registerMeRoutes(app: FastifyInstance, ctx: AppContext): void {
     const failed = (err: unknown) => app.log.warn({ err }, "could not announce a changed profile");
     try {
       const contacts = toContacts ? await peopleRepo.directContactIds(ctx.db, user.id) : [];
-      void publishFanout(ctx.redis, {
-        user_ids: [user.id, ...contacts],
-        frame: { t: "user", d: user },
-      }).catch(failed);
+      for (const envelope of await photosRepo.userFrames(ctx.db, user, [user.id, ...contacts])) {
+        void publishFanout(ctx.redis, envelope).catch(failed);
+      }
     } catch (err) {
       failed(err);
     }
   }
 
   app.get("/me", async (req, reply) => {
-    const { userId } = await requireAuth(ctx, req);
+    const { userId, deviceId } = await requireAuth(ctx, req);
 
     const [user, devices, identities] = await Promise.all([
       ownUser(userId),
@@ -59,13 +66,7 @@ export function registerMeRoutes(app: FastifyInstance, ctx: AppContext): void {
         value: i.value,
         verified: i.verifiedAt !== null,
       })),
-      devices: devices.map((d) => ({
-        id: d.id,
-        platform: d.platform,
-        name: d.name,
-        last_seen_at: d.lastSeenAt?.getTime() ?? null,
-        created_at: d.createdAt.getTime(),
-      })),
+      devices: devices.map((d) => usersRepo.toDeviceSummary(d, deviceId.toLowerCase())),
     });
   });
 
@@ -102,6 +103,32 @@ export function registerMeRoutes(app: FastifyInstance, ctx: AppContext): void {
     // About is not in the frame, so a change of it alone is news to nobody else.
     await announce(user, body.display_name !== undefined || body.username !== undefined);
     return reply.send({ user });
+  });
+
+  /** Puts the changed photo's files away and tells who should know. */
+  async function photoChanged(userId: string, change: photosRepo.PhotoChange) {
+    const user = await ownUser(userId);
+    if (change.changed) {
+      // Saved by now, so a failure here is only logged; the sweep tries again.
+      void changesRepo
+        .removeDeletedFiles(ctx.db, ctx.storage, change.files)
+        .catch((err: unknown) => app.log.warn({ err }, "could not remove an old photo"));
+      await announce(user, true);
+    }
+    return { user };
+  }
+
+  app.put("/me/photo", async (req, reply) => {
+    const { userId } = await requireAuth(ctx, req);
+    const { key } = SetPhotoBody.parse(req.body);
+    const change = await photosRepo.setPhoto(ctx.db, ctx.storage, userId, key, { userId });
+    return reply.send(await photoChanged(userId, change));
+  });
+
+  app.delete("/me/photo", async (req, reply) => {
+    const { userId } = await requireAuth(ctx, req);
+    const change = await photosRepo.removePhoto(ctx.db, { userId }, userId);
+    return reply.send(await photoChanged(userId, change));
   });
 
   app.get("/me/link", async (req, reply) => {

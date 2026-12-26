@@ -5,10 +5,14 @@ import {
   canonicalizePhone,
   cleanDeviceName,
   DomainError,
+  enqueueSignInNotice,
   hashIp,
   isPrivateAddress,
   issueOtp,
   networkOf,
+  photosRepo,
+  proveOtp,
+  publishFanout,
   publishSessionsChanged,
   returnLimit,
   takeLimit,
@@ -16,10 +20,17 @@ import {
   sessionsRepo,
   signupRepo,
   usersRepo,
-  verifyOtp,
+  type CodeUse,
+  type IdentityKind,
   type Limit,
 } from "@sakina/core";
-import { OtpRequestBody, OtpVerifyBody, RefreshBody, type IdentityInput } from "@sakina/protocol";
+import {
+  OtpRequestBody,
+  OtpVerifyBody,
+  RefreshBody,
+  type IdentityInput,
+  type PublicUser,
+} from "@sakina/protocol";
 import { requireAuth, type AppContext } from "../app.js";
 
 /**
@@ -38,7 +49,7 @@ function canonicalize(ctx: AppContext, identity: IdentityInput) {
     : canonicalizePhone(identity.value);
 }
 
-function clientIpHash(ctx: AppContext, req: FastifyRequest): string | null {
+export function clientIpHash(ctx: AppContext, req: FastifyRequest): string | null {
   const ip = req.ip;
   return ip ? hashIp(networkOf(ip), ctx.env.OTP_PEPPER) : null;
 }
@@ -59,14 +70,97 @@ function isLocalCaller(ctx: AppContext, req: FastifyRequest): boolean {
  * changes, so wrong guesses are counted here: a few per network, and a ceiling
  * over all of them.
  */
-function reservedGuessLimits(canonical: string, ipHash: string | null): Limit[] {
+export function reservedGuessLimits(canonical: string, ipHash: string | null): Limit[] {
   return [
     { key: `reserved:${canonical}:${ipHash ?? ""}`, max: 10, windowSeconds: 3600 },
     { key: `reserved:${canonical}`, max: 100, windowSeconds: 3600 },
   ];
 }
 
+/**
+ * Invite codes one address, and one network, may be wrong about in an hour. Many
+ * homes share one operator address, so that one is wide.
+ */
+function inviteTryLimits(canonical: string, ipHash: string | null): Limit[] {
+  return [
+    { key: `invite-try:${canonical}`, max: 10, windowSeconds: 3600 },
+    { key: `invite-try-net:${ipHash ?? ""}`, max: 100, windowSeconds: 3600 },
+  ];
+}
+
+/**
+ * Sends an issued code to its address, and gives the answer the phone gets. The
+ * answer is the same for every address, so that it says nothing about who has an
+ * account.
+ */
+export async function deliverCode(
+  ctx: AppContext,
+  req: FastifyRequest,
+  issued: {
+    kind: IdentityKind;
+    value: string;
+    canonical: string;
+    code: string;
+    isTestIdentity: boolean;
+    locale: string | undefined;
+    use?: CodeUse | undefined;
+  },
+) {
+  const { kind, value, canonical, code, isTestIdentity } = issued;
+  // A reserved identity has a fixed code the caller already knows; delivering
+  // it would be a wasted message to an address that may not exist.
+  if (!isTestIdentity) {
+    try {
+      if (kind === "email") {
+        await ctx.email.sendOtp(value, code, issued.locale, issued.use);
+      } else {
+        await ctx.sms.sendOtp(value, code);
+      }
+    } catch (err) {
+      req.log.error({ err, kind }, "otp delivery failed");
+      if (!ctx.env.OTP_DEV_MODE) {
+        throw new DomainError("internal", "could not deliver verification code");
+      }
+    }
+  }
+
+  const showCode = ctx.env.OTP_DEV_MODE && isLocalCaller(ctx, req);
+  if (ctx.env.OTP_DEV_MODE) {
+    devInbox.push({ identity: canonical, code, issued_at: Date.now() });
+    if (devInbox.length > DEV_INBOX_LIMIT) devInbox.shift();
+  }
+
+  // The same for every address, so that the phone can start its clock.
+  const wait = ctx.env.OTP_RESEND_COOLDOWN_SECONDS;
+  return {
+    expires_in: 600,
+    ...(wait > 0 ? { resend_after: wait } : {}),
+    ...(showCode ? { dev_code: code } : {}),
+  };
+}
+
 export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext): void {
+  /**
+   * Tells the account's other phones of this sign-in: a frame to those that are
+   * connected, a notification to the rest.
+   */
+  async function tellOtherDevices(userId: string, deviceId: string): Promise<void> {
+    const devices = await usersRepo.listDevices(ctx.db, userId);
+    const mine = devices.find((d) => d.id === deviceId.toLowerCase());
+    if (!mine || devices.length < 2) return;
+    await publishFanout(ctx.redis, {
+      user_ids: [userId],
+      frame: { t: "new_sign_in", d: usersRepo.toDeviceSummary(mine) },
+      exclude_device_id: mine.id,
+    });
+    await enqueueSignInNotice(ctx.redis, {
+      user_id: userId,
+      device_id: mine.id,
+      handle: mine.handle,
+      queued_at: Date.now(),
+    });
+  }
+
   app.post("/otp/request", async (req, reply) => {
     const body = OtpRequestBody.parse(req.body);
     const { kind, value } = body.identity;
@@ -90,38 +184,16 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext): void 
       resendCooldownSeconds: ctx.env.OTP_RESEND_COOLDOWN_SECONDS,
     });
 
-    // A reserved identity has a fixed code the caller already knows; delivering
-    // it would be a wasted message to an address that may not exist.
-    if (!isTestIdentity) {
-      try {
-        if (kind === "email") {
-          await ctx.email.sendOtp(value, code, body.locale);
-        } else {
-          await ctx.sms.sendOtp(value, code);
-        }
-      } catch (err) {
-        req.log.error({ err, kind }, "otp delivery failed");
-        if (!ctx.env.OTP_DEV_MODE) {
-          throw new DomainError("internal", "could not deliver verification code");
-        }
-      }
-    }
-
-    const showCode = ctx.env.OTP_DEV_MODE && isLocalCaller(ctx, req);
-    if (ctx.env.OTP_DEV_MODE) {
-      devInbox.push({ identity: canonical, code, issued_at: Date.now() });
-      if (devInbox.length > DEV_INBOX_LIMIT) devInbox.shift();
-    }
-
-    // Deliberately the same response whether or not the address is registered:
-    // this endpoint must not become a way to enumerate who has an account.
-    // The same for every address, so that the phone can start its clock.
-    const wait = ctx.env.OTP_RESEND_COOLDOWN_SECONDS;
-    return reply.send({
-      expires_in: 600,
-      ...(wait > 0 ? { resend_after: wait } : {}),
-      ...(showCode ? { dev_code: code } : {}),
-    });
+    return reply.send(
+      await deliverCode(ctx, req, {
+        kind,
+        value,
+        canonical,
+        code,
+        isTestIdentity,
+        locale: body.locale,
+      }),
+    );
   });
 
   /**
@@ -136,6 +208,26 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext): void 
       if (!isLocalCaller(ctx, req)) throw new DomainError("not_found", "not found");
       return reply.send({ codes: [...devInbox].reverse() });
     });
+  }
+
+  /**
+   * Refuses an invite code that could not make this account, before anything is
+   * spent. Only refused ones count against the tries.
+   */
+  async function checkInvite(typed: string | undefined, canonical: string, ipHash: string | null) {
+    if (!typed) throw signupRepo.refuseInvite("required");
+    const limits = inviteTryLimits(canonical, ipHash);
+    await takeLimit(ctx.redis, limits, "too many invite codes tried; try again later");
+    await signupRepo.checkInvite(ctx.db, typed);
+    await returnLimit(ctx.redis, limits);
+  }
+
+  /** Who made the code this account came with, as it may see them. */
+  async function inviter(viewerId: string): Promise<PublicUser | undefined> {
+    const user = await signupRepo.inviterOf(ctx.db, viewerId);
+    if (!user) return undefined;
+    const photo = (await photosRepo.visiblePhotos(ctx.db, viewerId, [user.id])).has(user.id);
+    return usersRepo.toPublicUser(user, photo);
   }
 
   app.post("/otp/verify", async (req, reply) => {
@@ -154,8 +246,10 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext): void 
       : [];
     await takeLimit(ctx.redis, guessLimits, "too many attempts; try again later");
 
-    await verifyOtp(ctx.db, kind, canonical, body.code, ctx.env.OTP_PEPPER, {
+    // Checked here and used further down, with what it is used for.
+    const proof = await proveOtp(ctx.db, kind, canonical, body.code, ctx.env.OTP_PEPPER, {
       testIdentities: ctx.testIdentities,
+      deviceId: body.device.device_id,
     });
     await returnLimit(ctx.redis, guessLimits);
 
@@ -173,23 +267,33 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext): void 
 
     // Only a signup is limited or needs an invite. Someone signing back in on a
     // new handset, or a family sharing one, must not be blocked by a limit meant
-    // for account farming. Both are settled where the account is created, so a
-    // refused signup leaves no account behind.
-    const { user, isNewUser } = await usersRepo.resolveIdentity(
-      ctx.db,
-      { kind, value, canonical },
-      async (tx, userId) => {
+    // for account farming. All of it is settled where the account is created, so
+    // a refused signup leaves no account behind and the code unused.
+    const createAccount = async () => {
+      if (ctx.signupLimits.requireInvite) {
+        await checkInvite(body.invite_code, canonical, signupCtx.ipHash);
+      }
+      return usersRepo.resolveIdentity(ctx.db, { kind, value, canonical }, async (tx, userId) => {
+        await proof.spend(tx);
         await signupRepo.lockSignup(tx, signupCtx);
         await signupRepo.assertSignupAllowed(tx, signupCtx, ctx.signupLimits);
         if (ctx.signupLimits.requireInvite) {
-          if (!body.invite_code) {
-            throw new DomainError("forbidden", "Sakina is invite-only right now");
-          }
-          await signupRepo.redeemInvite(tx, body.invite_code, userId);
+          await signupRepo.redeemInvite(tx, body.invite_code!, userId);
         }
         await signupRepo.recordSignup(tx, signupCtx, true);
-      },
-    );
+      });
+    };
+
+    if (known) await proof.spend(ctx.db);
+    const { user, isNewUser } = known
+      ? { user: known, isNewUser: false }
+      : await createAccount().catch(async (err: unknown) => {
+          // The address is proven: it waits while a better invite is looked for.
+          if (ctx.signupLimits.requireInvite) await proof.hold();
+          throw err;
+        });
+    // Somebody else made the account a moment ago: signing in uses the code too.
+    if (!known && !isNewUser) await proof.spend(ctx.db);
 
     await usersRepo.upsertDevice(ctx.db, {
       deviceId: body.device.device_id,
@@ -225,19 +329,26 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext): void 
     }
 
     const refreshToken = await sessionsRepo.createSession(ctx.db, user.id, body.device.device_id);
+    // Signed in by now, so a failure to tell the others is only logged.
+    void tellOtherDevices(user.id, body.device.device_id).catch((err: unknown) => {
+      req.log.warn({ err }, "could not announce a sign-in");
+    });
     const accessToken = await ctx.signer.signAccessToken({
       sub: user.id,
       did: body.device.device_id,
     });
 
+    // Until they have given a name, so also at a sign-in that follows a lost answer.
+    const invitedBy = user.nameSetAt === null ? await inviter(user.id) : undefined;
     return reply.send({
-      user: usersRepo.toPublicUser(user),
+      user: usersRepo.toPublicUser(user, true),
       tokens: {
         access_token: accessToken,
         refresh_token: refreshToken,
         expires_in: ACCESS_TOKEN_TTL_SECONDS,
       },
       is_new_user: isNewUser,
+      ...(invitedBy ? { invited_by: invitedBy } : {}),
     });
   });
 
@@ -284,22 +395,14 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext): void 
   });
 
   /**
-   * Every member can hand out a few invites. That is the growth loop and the
-   * abuse limit at the same time: joining requires someone already inside to
+   * Every member has one invitation with a few uses. That is the growth loop and
+   * the abuse limit at the same time: joining requires someone already inside to
    * spend one of theirs.
    */
   app.post("/invites", async (req, reply) => {
     const { userId } = await requireAuth(ctx, req);
-
-    const code = await signupRepo.createMemberInvite(ctx.db, userId, ctx.env.INVITES_PER_USER);
-    if (!code) {
-      throw new DomainError(
-        "rate_limited",
-        `you can have ${ctx.env.INVITES_PER_USER} unused invites at a time`,
-      );
-    }
-
-    return reply.status(201).send({ code, remaining_uses: 1 });
+    const invite = await signupRepo.memberInvite(ctx.db, userId, ctx.env.INVITES_PER_USER);
+    return reply.status(201).send({ code: invite.code, remaining_uses: invite.remainingUses });
   });
 
   app.get("/invites", async (req, reply) => {

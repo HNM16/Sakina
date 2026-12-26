@@ -5,7 +5,7 @@ import { devices, sessions, users } from "@sakina/db";
 import type { SessionEndReason } from "@sakina/protocol";
 import { DomainError } from "../errors.js";
 import { generateRefreshToken, hashToken, refreshTokenExpiry } from "../tokens.js";
-import { banOnUser, bannedUserIds } from "./bans.js";
+import { accountClosed, banOnUser, bannedUserIds } from "./bans.js";
 import type { AccountTx } from "./users.js";
 
 /**
@@ -45,14 +45,12 @@ export async function createSession(
     // Held until the commit, so a ban or a sign-out of all others is either over
     // by now or sees this session.
     await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for("share");
-    if (await banOnUser(tx, userId)) {
-      throw new DomainError("forbidden", "this account has been suspended");
-    }
+    if (await banOnUser(tx, userId)) throw accountClosed();
     await holdDevice(tx, deviceId);
     // Signed out between the device being saved and this session: it is in again.
     await tx
       .update(devices)
-      .set({ revokedAt: null })
+      .set({ revokedAt: null, signedInAt: new Date() })
       .where(and(eq(devices.id, deviceId), eq(devices.userId, userId)));
     await tx
       .update(sessions)

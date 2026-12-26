@@ -106,10 +106,11 @@ for IPv6).
 `REQUIRE_INVITE=true`
 
 The strong one. An account has to be vouched for by an existing account, and each
-member holds a small number of invites (`INVITES_PER_USER`, default 5). Codes are
-single-use by default and claimed under a row lock, so a code pasted into a group
-chat cannot be redeemed twice by everyone tapping at once. While a member is
-banned, their codes do not work.
+member holds one invitation, a code that works a small number of times
+(`INVITES_PER_USER`, default 5). Each use is claimed under a row lock, so a code
+pasted into a group chat lets in that many people and no more, however many tap at
+once. When all its uses are taken, the member can ask for another. While a member
+is banned, their codes do not work.
 
 Codes avoid `0`, `O`, `1`, `I` and `L`, because they get read aloud and typed
 from screenshots.

@@ -3,6 +3,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import {
   assertWithinLimit,
+  changesRepo,
   chatsRepo,
   DomainError,
   extensionFor,
@@ -10,7 +11,10 @@ import {
   mediaKey,
   mediaKindFor,
   MEDIA_LIMITS,
+  moderationRepo,
   isValidKey,
+  PHOTO_BYTES,
+  photoOfFile,
   safeFilename,
   takeUploadBudget,
   THUMBNAIL_LIMIT,
@@ -97,6 +101,12 @@ export function registerMediaRoutes(app: FastifyInstance, ctx: AppContext): void
     if (!(await chatsRepo.isMember(ctx.db, query.chat_id, userId))) {
       throw new DomainError("forbidden", "not a member of this chat");
     }
+    if (
+      (await moderationRepo.isWithheld(ctx.db, query.key)) ||
+      (await changesRepo.isDeletedFile(ctx.db, query.key))
+    ) {
+      throw new DomainError("not_found", "media not found");
+    }
 
     const url = await ctx.storage.createDownloadUrl(query.key, 3600);
     return reply.send({ key: query.key, url, expires_in: 3600 });
@@ -113,6 +123,8 @@ export function registerMediaRoutes(app: FastifyInstance, ctx: AppContext): void
 
   const SignedQuery = z.object({ exp: z.coerce.number().int(), sig: z.string().min(1) });
   const UploadQuery = SignedQuery.extend({ max: z.coerce.number().int().positive() });
+  /** A file this transport holds: a chat's attachment, or a size of a photo. */
+  const isStored = (key: string): boolean => isValidKey(key) || photoOfFile(key) !== null;
   /** Empty, which is no key at all, when the percent encoding is malformed. */
   const keyOf = (params: unknown): string => {
     try {
@@ -144,13 +156,18 @@ export function registerMediaRoutes(app: FastifyInstance, ctx: AppContext): void
           const query = UploadQuery.safeParse(req.query);
           if (
             !query.success ||
-            !isValidKey(key) ||
+            !isStored(key) ||
             !storage.verify("PUT", key, query.data.exp, query.data.sig, query.data.max) ||
             Number(req.headers["content-length"] ?? 0) > query.data.max
           ) {
             // Closes the connection rather than draining an unwanted body.
             reply.header("connection", "close");
             throw new DomainError("forbidden", "invalid or expired upload URL");
+          }
+          // An address outlives a deletion by some minutes. What is gone stays gone.
+          if (await changesRepo.isListedForRemoval(ctx.db, key)) {
+            reply.header("connection", "close");
+            throw new DomainError("forbidden", "that file was deleted");
           }
         },
       },
@@ -163,11 +180,14 @@ export function registerMediaRoutes(app: FastifyInstance, ctx: AppContext): void
           throw new DomainError("bad_request", "expected a binary body");
         }
 
-        const kind = key.split("/")[2] as "image" | "video" | "file";
+        const photo = photoOfFile(key);
+        const ceiling = photo
+          ? PHOTO_BYTES[photo.size]
+          : MEDIA_LIMITS[key.split("/")[2] as "image" | "video" | "file"];
         // Kept, because an upload that ends early lets go of its request.
         const { socket } = req.raw;
         try {
-          await storage.put(key, body, Math.min(max, MEDIA_LIMITS[kind]));
+          await storage.put(key, body, Math.min(max, ceiling));
         } catch (err) {
           // A caller who hangs up, or has started the same upload again, leaves
           // nobody to answer and nothing to log.
@@ -189,7 +209,7 @@ export function registerMediaRoutes(app: FastifyInstance, ctx: AppContext): void
     const key = keyOf(req.params);
     const { exp, sig } = SignedQuery.parse(req.query);
 
-    if (!isValidKey(key) || !storage.verify("GET", key, exp, sig)) {
+    if (!isStored(key) || !storage.verify("GET", key, exp, sig)) {
       throw new DomainError("forbidden", "invalid or expired media URL");
     }
     if (!(await storage.exists(key))) {

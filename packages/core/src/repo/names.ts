@@ -62,10 +62,14 @@ function heldBy(holder: NameHolder) {
 /**
  * The rows of `handles` that do not stand in the way of this holder: their own,
  * and for a channel the name that whoever is naming it gave up as a person.
+ * Never a name the team took away.
  */
 function mayTake(holder: NameHolder) {
-  if ("userId" in holder) return heldBy(holder);
-  return or(heldBy(holder), and(eq(handles.userId, holder.by), isNotNull(handles.releasedAt)));
+  const theirs =
+    "userId" in holder
+      ? heldBy(holder)
+      : or(heldBy(holder), and(eq(handles.userId, holder.by), isNotNull(handles.releasedAt)));
+  return and(eq(handles.withheld, false), theirs);
 }
 
 type Reader = Pick<Database, "select">;
@@ -173,6 +177,7 @@ export async function setName(
       .where(
         and(
           heldBy(holder),
+          eq(handles.withheld, false),
           isNotNull(handles.releasedAt),
           next === null ? undefined : ne(handles.name, next),
         ),
@@ -218,4 +223,35 @@ export async function setName(
     if (next && constraint_name?.endsWith("_username_key")) throw nameTaken(next);
     throw err;
   }
+}
+
+/**
+ * Takes the holder's @name away. Unlike a name they gave up themselves, it is
+ * kept from everybody, its holder too, for as long as a given-up name is kept;
+ * after that it is anyone's. False when they had none. Call inside a
+ * transaction.
+ */
+export async function withholdName(
+  tx: AccountTx,
+  holder: { userId: string } | { chatId: string },
+): Promise<boolean> {
+  const whose: NameHolder = "userId" in holder ? holder : { chatId: holder.chatId, by: "" };
+  const current = await currentName(tx, whose, true);
+  if (current === null) return false;
+  const row = {
+    userId: "userId" in holder ? holder.userId : null,
+    chatId: "chatId" in holder ? holder.chatId : null,
+    releasedAt: new Date(),
+    withheld: true,
+  };
+  await tx
+    .insert(handles)
+    .values({ name: current, ...row })
+    .onConflictDoUpdate({ target: handles.name, set: row });
+  if ("userId" in holder) {
+    await tx.update(users).set({ username: null }).where(eq(users.id, holder.userId));
+  } else {
+    await tx.update(chats).set({ username: null }).where(eq(chats.id, holder.chatId));
+  }
+  return true;
 }

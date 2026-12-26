@@ -185,8 +185,9 @@ check(
 // physical phone.
 const newEmail = await signIn(`brandnew${stamp}@example.com`, handset);
 check(
-  "a NEW email on the SAME handset is refused",
-  newEmail.status === 403,
+  "a NEW email on the SAME handset is refused, and the app can say so in its own words",
+  newEmail.status === 403 && newEmail.error?.reason === "banned" &&
+    newEmail.error.message === "this device is not allowed to use Sakina",
   newEmail.error?.message ?? `status ${newEmail.status}`,
 );
 

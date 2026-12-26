@@ -16,7 +16,8 @@
  * and the same DATABASE_URL here as there.
  */
 import { randomUUID } from "node:crypto";
-import { bansRepo, hashToken, sessionsRepo, usersRepo } from "@sakina/core";
+import { createServer } from "node:http";
+import { bansRepo, hashToken, HttpEmailProvider, sessionsRepo, usersRepo } from "@sakina/core";
 import { createDb } from "@sakina/db";
 import WebSocket from "ws";
 
@@ -288,8 +289,9 @@ const asked = await Promise.all(
 );
 const held = await call("GET", "/v1/auth/invites", { token: member.tokens?.access_token });
 check(
-  "a member holds five unused invites, even asked at once",
-  tally(asked) === "201x5 429x7" && held.body?.invites?.length === 5,
+  "a member has one invitation with five uses, even asked at once",
+  tally(asked) === "201x12" && new Set(asked.map((a) => a.body.code)).size === 1 &&
+    held.body?.invites?.length === 1 && held.body.invites[0].remaining_uses === 5,
   tally(asked),
 );
 
@@ -445,6 +447,14 @@ check("a stored placeholder is never sent", leaks(longStanding) === "", leaks(lo
 
 // --- sessions --------------------------------------------------------------
 console.log("\nsessions");
+
+const { sql: clock } = createDb(DATABASE, { max: 1 });
+/**
+ * Puts a phone's latest sign-in this many hours back. One signed in for more
+ * than a day signs others out without a code.
+ */
+const settle = (deviceId, hours = 25) =>
+  clock`update devices set signed_in_at = now() - make_interval(hours => ${hours}) where id = ${deviceId}`;
 
 const lost = await signIn(`lost${stamp}@example.com`);
 const answer = await refresh(lost.tokens.refresh_token);
@@ -626,7 +636,9 @@ await phoneOf(owner3, "Turning", turning.deviceId);
 check("nor does one from before the phone signed in again", saysNothing(await refused(newest)));
 
 const nameless = await phoneOf(owner3, undefined);
-const unnamedDesk = await signIn(owner3, { deviceId: randomUUID(), name: "unknown" });
+const unnamedId = randomUUID();
+const unnamedDesk = await signIn(owner3, { deviceId: unnamedId, name: "unknown" });
+await settle(unnamedId);
 await call("DELETE", `/v1/devices/${nameless.deviceId}`, { token: unnamedDesk.tokens.access_token });
 const bySomething = await refused(nameless.token);
 check(
@@ -636,6 +648,7 @@ check(
 );
 
 const wordy = await phoneOf(owner3, `  Desk\n\u202e\u0007 phone ${"x".repeat(80)}`);
+await settle(wordy.deviceId);
 await call("DELETE", `/v1/devices/${desk3.deviceId}`, { token: wordy.access });
 const byWordy = await refused(desk3.token);
 check(
@@ -659,6 +672,7 @@ const ranOut = new Date(Date.now() - 86_400_000);
 await store`update sessions set expires_at = ${ranOut.toISOString()} where refresh_token_hash = ${hashToken(idle.token)}`;
 const unused = await refused(idle.token);
 const busyPhone = await phoneOf(`idle${stamp}@example.com`, "Busy");
+await settle(busyPhone.deviceId);
 await others(busyPhone);
 const unusedStill = await refused(idle.token);
 check(
@@ -692,6 +706,8 @@ for (let round = 0; round < 8; round++) {
   if (round % 4 === 0) account = `duel${stamp}n${round / 4}@example.com`;
   const a = await phoneOf(account, "A");
   const b = await phoneOf(account, "B");
+  await settle(a.deviceId, 26);
+  await settle(b.deviceId);
   await Promise.all([others(a), others(b)]);
   const left = [await me(a.access), await me(b.access)].filter((r) => r.status === 200).length;
   duels.push(left);
@@ -705,6 +721,7 @@ check(
 // A sign-in saves the phone and then makes its session. The others are signed
 // out between the two here, step by step, so that nothing is left to timing.
 const caller = await phoneOf(`listed${stamp}@example.com`, "Caller");
+await settle(caller.deviceId);
 const arriving = randomUUID();
 await usersRepo.upsertDevice(db, {
   deviceId: arriving,
@@ -714,10 +731,10 @@ await usersRepo.upsertDevice(db, {
 });
 await usersRepo.retireOtherDevices(db, caller.userId, caller.deviceId);
 await sessionsRepo.createSession(db, caller.userId, arriving);
-const inList = (await me(caller.access)).body?.devices.map((d) => d.id) ?? [];
+const inList = (await me(caller.access)).body?.devices.map((d) => d.name) ?? [];
 check(
   "a phone that is signed in is in the device list",
-  inList.includes(arriving),
+  inList.includes("Arriving"),
   `${inList.length} listed`,
 );
 
@@ -793,7 +810,7 @@ const sweep = await whileHeld(
 );
 await signingIn;
 const newcomerIn = await sessionsRepo.isSessionLive(db, caller.userId, newcomer);
-const newcomerListed = (await me(caller.access)).body?.devices.some((d) => d.id === newcomer);
+const newcomerListed = (await me(caller.access)).body?.devices.some((d) => d.name === "Newcomer");
 check(
   "a phone signing in while the others are signed out stays, and is listed",
   sweep.waited && sweep.seen && sweep.ended === "done" && newcomerIn && newcomerListed === true,
@@ -834,6 +851,191 @@ const banning = await inOrder(await pairOf(caller.userId), () =>
 );
 check("and so does a ban", banning.ok, banning.detail);
 await store.end();
+
+// --- signing out from a new phone -------------------------------------------
+console.log("\nsigning out from a new phone");
+{
+
+const signOutCode = (phone) => call("POST", "/v1/devices/code", { token: phone.access, body: {} });
+const signOutWith = (from, deviceId, code) =>
+  call("DELETE", `/v1/devices/${deviceId}`, { token: from.access, body: { code } });
+const answerOf = (r) => `${r.status} ${r.body?.error?.code ?? ""}`.trim();
+const answers = (all) => all.map(answerOf).join(", ");
+const askedFor = (r) => r.status === 403 && r.body.error.code === "code_required";
+const stillSignedIn = async (phone) => (await me(phone.access)).status === 200;
+/** The id under which `phone` is shown the one with this name. */
+const idFor = async (phone, name) =>
+  (await me(phone.access)).body?.devices?.find((d) => d.name === name)?.id;
+
+const guarded = `guard${stamp}@example.com`;
+const elder = await phoneOf(guarded, "Elder");
+const elderLine = await connect(elder.access, elder.deviceId);
+await elderLine.next("ready");
+const newest1 = await phoneOf(guarded, "Newest");
+const told = await elderLine.next("new_sign_in");
+check(
+  "the other phones are told of a sign-in",
+  told?.id && told.id === (await idFor(elder, "Newest")) && told.name === "Newest" && told.platform === "android" &&
+    typeof told.signed_in_at === "number",
+  JSON.stringify(told),
+);
+const newestLine = await connect(newest1.access, newest1.deviceId);
+await newestLine.next("ready");
+await new Promise((resolve) => setTimeout(resolve, 300));
+check("and the one that signed in is not", (await newestLine.next("error")) === null);
+elderLine.close();
+newestLine.close();
+const times = (await me(newest1.access)).body.devices.map((d) => d.signed_in_at);
+check("the device list says when each signed in",
+  times.length === 2 && times.every((t) => typeof t === "number"), JSON.stringify(times));
+
+const bare = [await signOut(newest1, elder.deviceId), await others(newest1)];
+check(
+  "a phone signed in today is asked for a code to sign out an earlier one",
+  bare.every(askedFor) && (await stillSignedIn(elder)),
+  answers(bare),
+);
+const signInCode = await requestCode(email(guarded));
+const withSignInCode = await signOutWith(newest1, elder.deviceId, signInCode);
+check("a sign-in code does not do", askedFor(withSignInCode) && (await stillSignedIn(elder)),
+  answerOf(withSignInCode));
+const sentCode = await signOutCode(newest1);
+const asSignIn = await verify(email(guarded), sentCode.body?.dev_code);
+check(
+  "the sign-out code does not sign in",
+  sentCode.status === 200 && sentCode.body.expires_in === 600 && asSignIn.status === 401,
+  `${sentCode.status} ${asSignIn.status}`,
+);
+const third = await phoneOf(guarded, "Third");
+const borrowed = await signOutWith(third, elder.deviceId, sentCode.body.dev_code);
+check("it serves only the phone that asked for it",
+  askedFor(borrowed) && (await stillSignedIn(elder)), answerOf(borrowed));
+const newerGone = await signOutWith(newest1, third.deviceId, sentCode.body.dev_code);
+const elderGone = await signOutWith(newest1, elder.deviceId, sentCode.body.dev_code);
+check(
+  "a code that is not needed is left for the sign-out that needs it",
+  newerGone.status === 204 && elderGone.status === 204 && !(await stillSignedIn(elder)),
+  answers([newerGone, elderGone]),
+);
+
+const home = await phoneOf(`home${stamp}@example.com`, "Home");
+const today = await phoneOf(`home${stamp}@example.com`, "Today");
+const homeShown = await idFor(today, "Home");
+check(
+  "a phone is shown its own id, and the others by an id that signs nobody in",
+  (await idFor(today, "Today")) === today.deviceId && (await idFor(home, "Home")) === home.deviceId &&
+    !!homeShown && homeShown !== home.deviceId,
+);
+await signIn(`elsewhere${stamp}@example.com`, { deviceId: homeShown });
+check("a sign-in with an id from that list leaves every phone signed in", await stillSignedIn(home));
+const byShown = [
+  await signOut(today, homeShown),
+  await signOutWith(today, homeShown, (await signOutCode(today)).body.dev_code),
+];
+check(
+  "and that id signs the phone out, with the code where one is needed",
+  askedFor(byShown[0]) && byShown[1].status === 204 && !(await stillSignedIn(home)),
+  answers(byShown),
+);
+
+const crowded = `crowd${stamp}@example.com`;
+const calm = await phoneOf(crowded, "Calm");
+const busy = await phoneOf(crowded, "Busy");
+let lastOfBusy = 0;
+for (let i = 0; i < 26; i += 1) {
+  const batch = Array.from({ length: 50 }, () => call("GET", "/v1/chats", { token: busy.access }));
+  lastOfBusy = (await Promise.all(batch)).at(-1).status;
+}
+const busyShown = await idFor(calm, "Busy");
+const outOfTurn = busyShown ? await signOut(calm, busyShown) : null;
+check(
+  "however many requests one phone has made, another can still sign it out",
+  lastOfBusy === 429 && outOfTurn?.status === 204 && !(await stillSignedIn(busy)),
+  `${lastOfBusy}, ${outOfTurn?.status}`,
+);
+
+const swept1 = `sweep${stamp}@example.com`;
+const before = await phoneOf(swept1, "Before");
+const after1 = await phoneOf(swept1, "After");
+const forAll = (await signOutCode(after1)).body.dev_code;
+const allGone = await call("DELETE", "/v1/devices/others", {
+  token: after1.access,
+  body: { code: forAll },
+});
+check("the code signs out all the others too",
+  allGone.status === 204 && !(await stillSignedIn(before)), answerOf(allGone));
+
+const tried = `tried${stamp}@example.com`;
+const target = await phoneOf(tried, "Target");
+const guesser = await phoneOf(tried, "Guesser");
+const right = (await signOutCode(guesser)).body.dev_code;
+const wrongCode = right === "111111" ? "222222" : "111111";
+for (let i = 0; i < 5; i += 1) await signOutWith(guesser, target.deviceId, wrongCode);
+const tooLate = await signOutWith(guesser, target.deviceId, right);
+check("five wrong tries end a sign-out code",
+  tooLate.status === 429 && (await stillSignedIn(target)), answerOf(tooLate));
+
+// Two sign-in codes and one for signing out have gone to this address.
+const more = [];
+for (let i = 0; i < 8; i += 1) more.push(await signOutCode(guesser));
+check("sign-out codes count among the codes of an hour",
+  tally(more) === "200x7 429x1", tally(more));
+
+const days = `days${stamp}@example.com`;
+const old1 = await phoneOf(days, "Old");
+const day = await phoneOf(days, "Day");
+await settle(old1.deviceId, 48);
+await settle(day.deviceId, 23);
+await clock`update devices set created_at = now() - interval '10 days' where id = ${day.deviceId}`;
+const at23 = await signOut(day, old1.deviceId);
+const refreshedDay = (await refresh(day.token)).body.access_token;
+const afterRefresh = await signOut({ access: refreshedDay }, old1.deviceId);
+check(
+  "the day is counted from the latest sign-in, not from a refresh or the first one",
+  askedFor(at23) && askedFor(afterRefresh),
+  answers([at23, afterRefresh]),
+);
+await settle(day.deviceId, 25);
+const at25 = await signOut(day, old1.deviceId);
+check("after a day no code is asked", at25.status === 204, answerOf(at25));
+
+const mailed = [];
+const sink = createServer((req, res) => {
+  let body = "";
+  req.on("data", (chunk) => (body += chunk));
+  req.on("end", () => {
+    mailed.push(JSON.parse(body));
+    res.end("{}");
+  });
+});
+await new Promise((resolve) => sink.listen(0, "127.0.0.1", resolve));
+const provider = new HttpEmailProvider({ url: `http://127.0.0.1:${sink.address().port}/` });
+const { buildApp } = await import("../dist/app.js");
+const { loadEnv } = await import("../dist/env.js");
+const inner = await buildApp(loadEnv(process.env), { email: provider });
+const mailedFor = await phoneOf(`mail${stamp}@example.com`, "Mail");
+for (const locale of ["ru", "tg", "en"]) {
+  await inner.inject({
+    method: "POST",
+    url: "/v1/devices/code",
+    headers: { authorization: `Bearer ${mailedFor.access}` },
+    payload: { locale },
+  });
+}
+await inner.close();
+sink.close();
+const plainly = [
+  "С этим кодом выходят из Сакины на других ваших телефонах",
+  "Бо ин рамз аз Сакина дар телефонҳои дигаратон мебароянд",
+  "This code signs out your other phones",
+];
+check(
+  "the message with the code says what the code does, in each language",
+  mailed.length === 3 && mailed.every((m, i) => m.text.includes(plainly[i])),
+  mailed.map((m) => m.subject).join(" | "),
+);
+await clock.end();
+}
 
 // --- what a request may carry ----------------------------------------------
 console.log("\nrequests");

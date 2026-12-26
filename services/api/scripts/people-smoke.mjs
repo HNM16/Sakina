@@ -77,7 +77,7 @@ const channelOf = (who, username, title = "Channel") =>
 
 /** The keys of an object as one string, whatever order they came in. */
 const keys = (object) => Object.keys(object ?? {}).sort().join(",");
-const CARD = "about,display_name,id,username";
+const CARD = "about,avatar_key,display_name,id,username";
 const same = (responses) => new Set(responses.map((r) => JSON.stringify(r))).size === 1;
 const statuses = (responses) => responses.map((r) => r.status).join(" ");
 
@@ -375,14 +375,14 @@ check("the whole @name finds the person",
   person.body?.kind === "person" && person.body.user.id === anna.id &&
     person.body.user.display_name === "Анна" && person.body.user.about === "Дӯзанда",
   `status ${person.status}`);
-check("the card is id, name, @name and about, nothing else",
+check("the card is id, name, @name, about and photo, nothing else",
   keys(person.body) === "kind,user" && keys(person.body.user) === CARD, keys(person.body?.user));
 
 const channel = await find(bek, at("room"));
 check("a channel is found the same way",
   channel.body?.kind === "channel" && channel.body.chat.id === room.body.id &&
     channel.body.chat.member_count === 2 &&
-    keys(channel.body.chat) === "description,id,member_count,title,username",
+    keys(channel.body.chat) === "avatar_key,description,id,member_count,title,username",
   keys(channel.body?.chat));
 
 const banned = await register("banned");
@@ -608,13 +608,91 @@ check("and a thousand a day", lastOfDay.status === 200 && pastDay.status === 429
 
 const greeter = await register("greeter");
 const greet = (who) => post("/v1/chats", greeter, { kind: "direct", peer_id: who.id });
-await redis.set(`sakina:limit:chat-direct:${greeter.id}`, 49, "EX", 600);
+await redis.set(`sakina:limit:new-people:${greeter.id}`, 19, "EX", 600);
 const greeted = [await greet(anna), await greet(bek), await greet(anna)];
 const answered = await post("/v1/chats", bek, { kind: "direct", peer_id: greeter.id });
-check("fifty people a day are written to first; a chat that exists still opens",
+check("twenty new people a day are written to first; a chat that exists still opens",
   statuses(greeted) === "201 429 201" && greeted[2].body.id === greeted[0].body.id &&
     answered.status === 201,
   `${statuses(greeted)}, ${answered.status}`);
+
+{
+  const [host, friend, mate, other] = [
+    await register("host"), await register("friend"), await register("mate"), await register("other"),
+  ];
+  const [first, second] = [await register("first"), await register("second")];
+  const group = (who, members) => post("/v1/chats", who, {
+    kind: "group", title: "Group", member_ids: members.map((m) => m.id),
+  });
+  const channel = (who, members, username) => post("/v1/chats", who, {
+    kind: "channel", title: "News", username, member_ids: members.map((m) => m.id),
+  });
+  const add = (who, chat, members) => post(`/v1/chats/${chat.body.id}/members`, who, {
+    user_ids: members.map((m) => m.id),
+  });
+  const direct = (who, peer) => post("/v1/chats", who, { kind: "direct", peer_id: peer.id });
+  const chatCount = async (who) => (await get("/v1/chats", who)).body.chats.length;
+  const used = (who, n) => redis.set(`sakina:limit:new-people:${who.id}`, n, "EX", 600);
+
+  await group(mate, [host, other]);
+  await direct(host, friend);
+  await used(host, 19);
+
+  const had = await chatCount(host);
+  const tooMany = await group(host, [first, second]);
+  check("a request that would pass the limit is refused whole, and says what is left",
+    tooMany.status === 429 && tooMany.body.error.code === "rate_limited" &&
+      tooMany.body.error.left === 1 && tooMany.body.error.retry_after > 0 &&
+      tooMany.body.error.retry_after <= 600 && (await chatCount(host)) === had,
+    JSON.stringify(tooMany.body?.error));
+
+  const room = await group(host, [friend, mate]);
+  const known = [room, await channel(host, [friend, other])];
+  check("adding people already known from a chat or a group is not counted",
+    statuses(known) === "201 201", statuses(known));
+
+  const pair = await register("pair");
+  const countOf = () => redis.get(`sakina:limit:new-people:${pair.id}`);
+  const both = await Promise.all([1, 2, 3, 4].map(() => direct(pair, second)));
+  const afterDirect = Number(await countOf());
+  const den = await group(pair, [second]);
+  await Promise.all([1, 2, 3, 4].map(() => add(pair, den, [first])));
+  const afterAdd = Number(await countOf());
+  check("one person reached from several phones at the same moment is counted once",
+    new Set(both.map((r) => r.body.id)).size === 1 && afterDirect === 1 && afterAdd === 2,
+    `${statuses(both)}, ${afterDirect} then ${afterAdd} counted`);
+
+  await redis.set(`sakina:limit:channel-name:${host.id}`, 20, "EX", 600);
+  const noName = await channel(host, [first], at("fresh"));
+  const counted = Number(await redis.get(`sakina:limit:new-people:${host.id}`));
+  check("another limit that refuses a request leaves the new people uncounted",
+    noName.status === 429 && counted === 19, `${noName.status}, ${counted} counted`);
+
+  await redis.del(`sakina:limit:channel-name:${host.id}`);
+  const taken = await channel(host, [first], at("room"));
+  const lastOne = await add(host, room, [first]);
+  check("a refused @name gives the count back, and the last new person is added",
+    taken.status === 409 && lastOne.status === 200, `${taken.status} ${lastOne.status}`);
+
+  const over = [
+    await add(host, room, [second]),
+    await group(host, [second]),
+    await channel(host, [second]),
+    await direct(host, second),
+    await direct(host, mate),
+  ];
+  check("past twenty nobody new is reached: not by a group, a channel or a first message",
+    statuses(over) === "429 429 429 429 429", statuses(over));
+  const still = [
+    await add(host, room, [friend, first]),
+    await channel(host, [first]),
+    await direct(host, friend),
+    await direct(second, host),
+  ];
+  check("those known are still added and written to, and others may still write",
+    still.map((r) => r.status).join(" ") === "200 201 201 201",
+    statuses(still));
+}
 
 const relinker = await register("relinker");
 const links = [];

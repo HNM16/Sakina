@@ -198,3 +198,14 @@ export function clientPayload(chatId: string, payload: MessagePayload): MessageP
     ...(payload.caption === undefined ? {} : { caption: dropUnstorable(payload.caption) }),
   };
 }
+
+/** The storage keys a message holds: its file, and the preview of it. */
+export function fileKeys(payload: MessagePayload): string[] {
+  const keys =
+    payload.type === "media"
+      ? [payload.key, payload.thumb_key]
+      : payload.type === "voice"
+        ? [payload.key]
+        : [];
+  return keys.filter((key): key is string => key !== undefined && isValidKey(key));
+}

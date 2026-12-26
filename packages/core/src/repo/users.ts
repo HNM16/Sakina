@@ -1,7 +1,7 @@
-import { and, eq, gt, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNotNull, isNull, lt, ne, or, sql } from "drizzle-orm";
 import type { Database } from "@sakina/db";
 import { devices, identities, sessions, users } from "@sakina/db";
-import type { Locale, Platform, PublicUser } from "@sakina/protocol";
+import type { DeviceSummary, Locale, Platform, PublicUser } from "@sakina/protocol";
 import { DomainError } from "../errors.js";
 import type { IdentityKind } from "../otp.js";
 
@@ -14,18 +14,22 @@ export function shownName(displayName: string, nameSetAt: Date | string | null):
   return nameSetAt === null ? "" : displayName;
 }
 
-/** The one way a user row becomes a `PublicUser`. */
+/**
+ * The one way a user row becomes a `PublicUser`. Their photo is left out unless
+ * the caller says this viewer may see it (see photos.ts).
+ */
 export function toPublicUser(
   row: Pick<typeof users.$inferSelect, "id" | "username" | "displayName" | "avatarKey" | "kind"> & {
     /** A string when the row came from a query written by hand. */
     nameSetAt: Date | string | null;
   },
+  withPhoto = false,
 ): PublicUser {
   return {
     id: row.id,
     username: row.username,
     display_name: shownName(row.displayName, row.nameSetAt),
-    avatar_key: row.avatarKey,
+    avatar_key: withPhoto ? row.avatarKey : null,
     kind: row.kind,
   };
 }
@@ -212,19 +216,103 @@ export async function listDevices(db: Database, userId: string) {
 }
 
 /**
+ * A device as its own account is told of it. `id` is the install's own id for the
+ * device that reads it, and the handle of every other one.
+ */
+export function toDeviceSummary(
+  row: typeof devices.$inferSelect,
+  readerDeviceId?: string,
+): DeviceSummary {
+  return {
+    id: row.id === readerDeviceId ? row.id : row.handle,
+    platform: row.platform,
+    name: row.name,
+    last_seen_at: row.lastSeenAt?.getTime() ?? null,
+    created_at: row.createdAt.getTime(),
+    signed_in_at: row.signedInAt?.getTime() ?? null,
+  };
+}
+
+/** The device of this account that `id` names, by its handle or its own id. */
+export async function findDeviceId(
+  db: Database,
+  userId: string,
+  id: string,
+): Promise<string | null> {
+  const [device] = await db
+    .select({ id: devices.id })
+    .from(devices)
+    .where(and(eq(devices.userId, userId), or(eq(devices.handle, id), eq(devices.id, id))));
+  return device?.id ?? null;
+}
+
+/** For this long after signing in, a phone is new: see [signOutNeedsCode]. */
+const NEW_SIGN_IN_MS = 24 * 3600 * 1000;
+
+/**
+ * Whether `callerDeviceId` may sign `target` out only with a fresh emailed code:
+ * it signed in less than a day ago, and `target` (or, for "others", any of the
+ * other devices) was signed in before it. A phone may always sign out itself and
+ * any device that signed in after it.
+ */
+export async function signOutNeedsCode(
+  db: Pick<Database, "select">,
+  userId: string,
+  callerDeviceId: string,
+  target: string | "others",
+): Promise<boolean> {
+  const [caller] = await db
+    .select({ signedInAt: devices.signedInAt })
+    .from(devices)
+    .where(and(eq(devices.id, callerDeviceId), eq(devices.userId, userId)));
+  const since = caller?.signedInAt;
+  if (!since || since.getTime() <= Date.now() - NEW_SIGN_IN_MS) return false;
+  const [older] = await db
+    .select({ id: devices.id })
+    .from(devices)
+    .where(
+      and(
+        eq(devices.userId, userId),
+        ne(devices.id, callerDeviceId),
+        target === "others" ? undefined : eq(devices.id, target),
+        isNull(devices.revokedAt),
+        // No time kept means it signed in before times were kept.
+        or(isNull(devices.signedInAt), lt(devices.signedInAt, since)),
+      ),
+    )
+    .limit(1);
+  return older !== undefined;
+}
+
+function codeRequired(): DomainError {
+  return new DomainError("code_required", "enter the code from the email to sign out that phone");
+}
+
+/**
  * Signs one of the caller's own devices out: its sessions end, its push token is
  * dropped and it leaves the device list. Returns false if it is not theirs.
  * `byDeviceId` is the device that asked, which is what the other is told.
+ * `proven` says that device has given the code [signOutNeedsCode] asks for.
  */
 export async function retireDevice(
   db: Database,
   userId: string,
   deviceId: string,
   byDeviceId: string,
+  proven = false,
 ): Promise<boolean> {
   const itself = deviceId.toLowerCase() === byDeviceId.toLowerCase();
   return db.transaction(async (tx) => {
     const now = new Date();
+    if (!itself && !proven) {
+      // Held first, so a sign-in on it cannot fall between the question and the answer.
+      await tx
+        .select({ id: devices.id })
+        .from(devices)
+        .where(and(eq(devices.id, deviceId), eq(devices.userId, userId)))
+        .for("no key update");
+      if (await signOutNeedsCode(tx, userId, byDeviceId, deviceId)) throw codeRequired();
+    }
     // The device row first, which is what every change to its sessions waits for.
     const retired = await tx
       .update(devices)
@@ -261,6 +349,7 @@ export async function retireOtherDevices(
   db: Database,
   userId: string,
   callerDeviceId: string,
+  proven = false,
 ): Promise<void> {
   await db.transaction(async (tx) => {
     await tx
@@ -287,6 +376,9 @@ export async function retireOtherDevices(
       )
       .limit(1);
     if (!caller) throw new DomainError("unauthorized", "invalid or expired token");
+    if (!proven && (await signOutNeedsCode(tx, userId, callerDeviceId, "others"))) {
+      throw codeRequired();
+    }
 
     const now = new Date();
     await tx

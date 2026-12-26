@@ -1,11 +1,18 @@
-import { and, asc, desc, eq, gt, isNull, lt, sql } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, gt, isNotNull, isNull, lt, sql, type SQL } from "drizzle-orm";
 import type { Database } from "@sakina/db";
-import { chatMembers, chats, messages } from "@sakina/db";
+import { chatMembers, chats, hiddenMessages, messages } from "@sakina/db";
 import type { Message, MessagePayload } from "@sakina/protocol";
 import { DomainError } from "../errors.js";
 import { noBlockInChat } from "./blocks.js";
+import type { AccountTx } from "./users.js";
 
 type MessageRow = typeof messages.$inferSelect;
+
+/**
+ * What stands where a message is gone. Apps that do not know of deletion show the
+ * words; one that does draws nothing, going by `deleted_at`.
+ */
+export const DELETED_TEXT = "Сообщение удалено";
 
 export function toWireMessage(row: MessageRow): Message {
   return {
@@ -18,7 +25,84 @@ export function toWireMessage(row: MessageRow): Message {
     created_at: row.createdAt.getTime(),
     edited_at: row.editedAt?.getTime() ?? null,
     deleted_at: row.deletedAt?.getTime() ?? null,
+    ...(row.changeSeq == null ? {} : { change_seq: Number(row.changeSeq) }),
   };
+}
+
+/**
+ * A message as one person is shown it. One they deleted for themselves keeps its
+ * number, so their history has no hole, and nothing else of it.
+ */
+export function toViewerMessage(row: MessageRow, hiddenAt: Date | null): Message {
+  if (hiddenAt === null) return toWireMessage(row);
+  return toWireMessage({
+    ...row,
+    type: "text",
+    payload: { type: "text", text: DELETED_TEXT },
+    editedAt: null,
+    deletedAt: row.deletedAt ?? hiddenAt,
+  });
+}
+
+/** For a join of `messages` with what `viewerId` has deleted for themselves. */
+export function hiddenFrom(viewerId: string): SQL {
+  return and(
+    eq(hiddenMessages.userId, viewerId),
+    eq(hiddenMessages.chatId, messages.chatId),
+    eq(hiddenMessages.seq, messages.seq),
+  )!;
+}
+
+/**
+ * For a statement on `chats`: `userId` may write in this chat now. Membership and
+ * the right to post in one predicate: in a channel only owners and admins may
+ * write, and that restriction is what makes a channel a channel. Nothing is
+ * written into a room that was taken down, or into a direct chat with a block
+ * between its two.
+ */
+export function mayWrite(chatId: string, userId: string): SQL {
+  return and(
+    isNull(chats.takenDownAt),
+    sql`EXISTS (SELECT 1 FROM ${chatMembers}
+                WHERE ${chatMembers.chatId} = ${chatId}
+                  AND ${chatMembers.userId} = ${userId}
+                  AND ${chatMembers.leftAt} IS NULL
+                  AND (${chats.kind} <> 'channel'
+                       OR ${chatMembers.role} IN ('owner', 'admin')))`,
+    noBlockInChat(userId),
+  )!;
+}
+
+/** Why [mayWrite] is false, in the words the writer is answered with. */
+export async function writeRefusal(
+  tx: AccountTx,
+  chatId: string,
+  userId: string,
+): Promise<DomainError> {
+  const [chat] = await tx
+    .select({ id: chats.id, kind: chats.kind })
+    .from(chats)
+    .where(eq(chats.id, chatId))
+    .limit(1);
+  if (!chat) return new DomainError("not_found", "chat not found");
+
+  const [membership] = await tx
+    .select({ role: chatMembers.role })
+    .from(chatMembers)
+    .where(
+      and(
+        eq(chatMembers.chatId, chatId),
+        eq(chatMembers.userId, userId),
+        isNull(chatMembers.leftAt),
+      ),
+    )
+    .limit(1);
+  if (!membership) return new DomainError("forbidden", "sender is not a member of this chat");
+  // A block is answered without saying that there is one.
+  return new DomainError(
+    "forbidden",
+    chat.kind === "channel" ? "only admins can post in this channel" : "this message cannot be sent",
+  );
 }
 
 const UNIQUE_VIOLATION = "23505";
@@ -71,72 +155,21 @@ export async function insertMessage(
 
   try {
     return await db.transaction(async (tx) => {
-      // Membership is folded into the UPDATE rather than checked by a separate
-      // SELECT. This is a hot path — every message pays for it — and the round
-      // trip saved is one of the handful the send path makes. The row lock and
-      // the authorisation now happen in a single statement.
+      // The right to write is folded into the UPDATE rather than checked by a
+      // separate SELECT. This is a hot path — every message pays for it — and the
+      // round trip saved is one of the handful the send path makes. The row lock
+      // and the authorisation happen in a single statement, on the row as locked.
       const bumped = await tx
         .update(chats)
         .set({ lastSeq: sql`${chats.lastSeq} + 1` })
-        .where(
-          and(
-            eq(chats.id, input.chatId),
-            // Membership AND the right to post, in one predicate. In a channel
-            // only owners and admins may write; that restriction is what makes
-            // a channel a channel, so it is enforced in the same atomic
-            // statement that allocates the seq rather than in a route that
-            // something else could bypass.
-            sql`EXISTS (SELECT 1 FROM ${chatMembers}
-                        WHERE ${chatMembers.chatId} = ${input.chatId}
-                          AND ${chatMembers.userId} = ${input.senderId}
-                          AND ${chatMembers.leftAt} IS NULL
-                          AND (${chats.kind} <> 'channel'
-                               OR ${chatMembers.role} IN ('owner', 'admin')))`,
-            // A direct chat with a block between its two takes no message from
-            // either. In this statement, so no way of writing can leave it out.
-            noBlockInChat(input.senderId),
-          ),
-        )
+        .where(and(eq(chats.id, input.chatId), mayWrite(input.chatId, input.senderId)))
         .returning({ lastSeq: chats.lastSeq });
 
       const seq = bumped[0]?.lastSeq;
-      if (seq === undefined) {
-        // No row means one of four things: no such chat, not a member, a member
-        // of a channel without the right to post, or a block. Telling them apart
-        // costs a query, which is fine here because this is the error path and
-        // it runs rarely — and "only admins can post in this channel" is a
-        // message someone can act on, where "forbidden" is not.
-        const chatRow = await tx
-          .select({ id: chats.id, kind: chats.kind })
-          .from(chats)
-          .where(eq(chats.id, input.chatId))
-          .limit(1);
-
-        if (!chatRow[0]) throw new DomainError("not_found", "chat not found");
-
-        const membership = await tx
-          .select({ role: chatMembers.role })
-          .from(chatMembers)
-          .where(
-            and(
-              eq(chatMembers.chatId, input.chatId),
-              eq(chatMembers.userId, input.senderId),
-              isNull(chatMembers.leftAt),
-            ),
-          )
-          .limit(1);
-
-        if (!membership[0]) {
-          throw new DomainError("forbidden", "sender is not a member of this chat");
-        }
-        // A block is answered without saying that there is one.
-        throw new DomainError(
-          "forbidden",
-          chatRow[0].kind === "channel"
-            ? "only admins can post in this channel"
-            : "this message cannot be sent",
-        );
-      }
+      // Telling the reasons apart costs queries, which is fine on this path: it
+      // runs rarely, and "only admins can post in this channel" is a message
+      // someone can act on, where "forbidden" is not.
+      if (seq === undefined) throw await writeRefusal(tx, input.chatId, input.senderId);
 
       const inserted = await tx
         .insert(messages)
@@ -181,6 +214,8 @@ export async function findByClientId(
 
 export interface HistoryQuery {
   chatId: string;
+  /** Who is asking: what they deleted for themselves is empty for them. */
+  viewerId: string;
   afterSeq?: number;
   beforeSeq?: number;
   limit: number;
@@ -189,32 +224,41 @@ export interface HistoryQuery {
 /**
  * `after_seq` is the sync path (catch up forward, ascending). `before_seq` is
  * the scroll-back path (older history, descending then reversed). Both are
- * range scans on the (chat_id, seq) primary key.
+ * range scans on the (chat_id, seq) primary key. A deleted message keeps its
+ * place, so the numbers have no holes.
  */
 export async function getHistory(
   db: Database,
   query: HistoryQuery,
 ): Promise<{ messages: Message[]; hasMore: boolean }> {
   const limit = Math.min(query.limit, 200);
+  const forward = query.afterSeq !== undefined;
 
-  if (query.afterSeq !== undefined) {
-    const rows = await db
-      .select()
-      .from(messages)
-      .where(and(eq(messages.chatId, query.chatId), gt(messages.seq, query.afterSeq)))
-      .orderBy(asc(messages.seq))
-      .limit(limit + 1);
-    return { messages: rows.slice(0, limit).map(toWireMessage), hasMore: rows.length > limit };
-  }
-
-  const before = query.beforeSeq ?? Number.MAX_SAFE_INTEGER;
   const rows = await db
-    .select()
+    .select({ ...getTableColumns(messages), hiddenAt: hiddenMessages.at })
     .from(messages)
-    .where(and(eq(messages.chatId, query.chatId), lt(messages.seq, before)))
-    .orderBy(desc(messages.seq))
+    .leftJoin(hiddenMessages, hiddenFrom(query.viewerId))
+    .where(
+      and(
+        eq(messages.chatId, query.chatId),
+        forward
+          ? gt(messages.seq, query.afterSeq!)
+          : lt(messages.seq, query.beforeSeq ?? Number.MAX_SAFE_INTEGER),
+      ),
+    )
+    .orderBy(forward ? asc(messages.seq) : desc(messages.seq))
     .limit(limit + 1);
 
-  const page = rows.slice(0, limit).map(toWireMessage).reverse();
+  const page = rows.slice(0, limit).map((row) => toViewerMessage(row, row.hiddenAt));
+  if (!forward) page.reverse();
   return { messages: page, hasMore: rows.length > limit };
+}
+
+/** Whether a message is gone for everybody. */
+export async function isDeleted(db: Database, messageId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ id: messages.id })
+    .from(messages)
+    .where(and(eq(messages.id, messageId), isNotNull(messages.deletedAt)));
+  return row !== undefined;
 }

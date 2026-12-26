@@ -61,6 +61,12 @@ export function registerSafetyRoutes(app: FastifyInstance, ctx: AppContext): voi
     return reply.send(await blocksRepo.listBlocks(ctx.db, userId, limit, offset));
   });
 
+  /** What the team has answered to the caller's own reports. */
+  app.get("/reports", async (req, reply) => {
+    const { userId } = await requireAuth(ctx, req);
+    return reply.send({ reports: await reportsRepo.listAnswers(ctx.db, userId) });
+  });
+
   app.post("/reports", async (req, reply) => {
     const { userId } = await requireAuth(ctx, req);
     await takeLimit(

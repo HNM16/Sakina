@@ -21,6 +21,11 @@ import { z } from "zod";
  */
 
 export const PUSH_QUEUE_KEY = "sakina:push:queue";
+/**
+ * Notices of a new sign-in have a list of their own, so that a worker of the
+ * previous version never pops one.
+ */
+export const SIGN_IN_QUEUE_KEY = "sakina:push:sign-in";
 
 /** Keeps a burst from consuming unbounded memory if the worker is down. */
 export const PUSH_QUEUE_MAX = 10_000;
@@ -39,6 +44,24 @@ export const PushJob = z.object({
 });
 export type PushJob = z.infer<typeof PushJob>;
 
+/** Tell the account's other phones that `device_id` has signed in. */
+export const SignInJob = z.object({
+  user_id: z.string().uuid(),
+  device_id: z.string().uuid(),
+  /** The id the others have for that phone. */
+  handle: z.string().uuid(),
+  queued_at: z.number().int(),
+});
+export type SignInJob = z.infer<typeof SignInJob>;
+
+export async function enqueueSignInNotice(redis: Redis, job: SignInJob): Promise<void> {
+  await redis
+    .pipeline()
+    .lpush(SIGN_IN_QUEUE_KEY, JSON.stringify(job))
+    .ltrim(SIGN_IN_QUEUE_KEY, 0, PUSH_QUEUE_MAX - 1)
+    .exec();
+}
+
 export async function enqueuePush(redis: Redis, job: PushJob): Promise<void> {
   // LPUSH then LTRIM: if the worker is down, old jobs are dropped rather than
   // the queue growing until Redis falls over. A stale notification is worthless
@@ -51,11 +74,16 @@ export async function enqueuePush(redis: Redis, job: PushJob): Promise<void> {
 }
 
 /** Blocks until a job arrives or `timeoutSeconds` elapses. */
-export async function dequeuePush(redis: Redis, timeoutSeconds = 5): Promise<PushJob | null> {
-  const popped = await redis.brpop(PUSH_QUEUE_KEY, timeoutSeconds);
+export async function dequeuePush(
+  redis: Redis,
+  timeoutSeconds = 5,
+): Promise<PushJob | SignInJob | null> {
+  const popped = await redis.brpop(SIGN_IN_QUEUE_KEY, PUSH_QUEUE_KEY, timeoutSeconds);
   if (!popped) return null;
 
-  const parsed = PushJob.safeParse(JSON.parse(popped[1]));
+  const [key, raw] = popped;
+  const shape = key === SIGN_IN_QUEUE_KEY ? SignInJob : PushJob;
+  const parsed = shape.safeParse(JSON.parse(raw));
   // A malformed job is a bug in a peer, not a reason to stop the worker.
   return parsed.success ? parsed.data : null;
 }

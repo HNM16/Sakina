@@ -26,6 +26,12 @@ const Env = z.object({
   OTP_REQUESTS_PER_IP_PER_HOUR: z.coerce.number().int().positive().default(300),
   CORS_ORIGIN: z.string().default("*"),
   /**
+   * The gateway's ceiling on sending, which changing and deleting messages have
+   * too. Set them alike.
+   */
+  SEND_RATE_LIMIT: z.coerce.number().int().positive().default(30),
+  SEND_RATE_WINDOW_MS: z.coerce.number().int().positive().default(10_000),
+  /**
    * Used only to publish chat changes onto the gateway's fan-out channel, so
    * that being added to a group shows up on an already-connected phone. The API
    * never subscribes.
@@ -54,6 +60,7 @@ const Env = z.object({
     .string()
     .default("false")
     .transform((v) => v === "true"),
+  /** Uses of a member's one invitation; 0 and members invite nobody. */
   INVITES_PER_USER: z.coerce.number().int().nonnegative().default(5),
   MAX_SIGNUPS_PER_DEVICE: z.coerce.number().int().positive().default(3),
   MAX_SIGNUPS_PER_IP: z.coerce.number().int().positive().default(20),

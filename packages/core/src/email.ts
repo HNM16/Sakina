@@ -1,5 +1,8 @@
 import { DEFAULT_LOCALE } from "@sakina/protocol";
 
+/** What the code in the message is for. Left out, it signs in. */
+export type CodeUse = "sign_out";
+
 /**
  * Verification-code delivery over email.
  *
@@ -17,7 +20,7 @@ import { DEFAULT_LOCALE } from "@sakina/protocol";
  */
 export interface EmailProvider {
   readonly name: string;
-  sendOtp(to: string, code: string, locale?: string): Promise<void>;
+  sendOtp(to: string, code: string, locale?: string, use?: CodeUse): Promise<void>;
 }
 
 export class EmailDeliveryError extends Error {
@@ -63,8 +66,28 @@ const COPY: Record<string, OtpCopy> = {
   },
 };
 
-function copyFor(locale: string | undefined): OtpCopy {
-  return COPY[locale ?? DEFAULT_LOCALE] ?? COPY.ru!;
+/** The message says what its code does, so that it is not taken for a sign-in code. */
+const SIGN_OUT_COPY: Record<string, OtpCopy> = {
+  ru: {
+    subject: "Код для выхода на других телефонах",
+    body: (code) =>
+      `Ваш код: ${code}\nС этим кодом выходят из Сакины на других ваших телефонах.\nНикому не говорите этот код, даже если пишут от имени Сакины.\n\nКод действителен 10 минут.\nЕсли вы его не запрашивали, никому его не давайте и смените пароль от почты.`,
+  },
+  tg: {
+    subject: "Рамз барои баромадан аз телефонҳои дигар",
+    body: (code) =>
+      `Рамзи шумо: ${code}\nБо ин рамз аз Сакина дар телефонҳои дигаратон мебароянд.\nИн рамзро ба ҳеҷ кас нагӯед, ҳатто агар аз номи Сакина нависанд.\n\nИн рамз 10 дақиқа эътибор дорад.\nАгар шумо онро дархост накарда бошед, ба касе надиҳед ва пароли почтаатонро иваз кунед.`,
+  },
+  en: {
+    subject: "Code to sign out your other phones",
+    body: (code) =>
+      `Your code is ${code}\nThis code signs out your other phones.\nDo not tell anyone this code, even if they say they are from Sakina.\n\nIt expires in 10 minutes.\nIf you did not ask for it, give it to nobody and change your email password.`,
+  },
+};
+
+function copyFor(locale: string | undefined, use?: CodeUse): OtpCopy {
+  const copy = use === "sign_out" ? SIGN_OUT_COPY : COPY;
+  return copy[locale ?? DEFAULT_LOCALE] ?? copy.ru!;
 }
 
 export interface ResendOptions {
@@ -83,8 +106,8 @@ export class ResendEmailProvider implements EmailProvider {
 
   constructor(private readonly options: ResendOptions) {}
 
-  async sendOtp(to: string, code: string, locale?: string): Promise<void> {
-    const copy = copyFor(locale);
+  async sendOtp(to: string, code: string, locale?: string, use?: CodeUse): Promise<void> {
+    const copy = copyFor(locale, use);
     const baseUrl = this.options.baseUrl ?? "https://api.resend.com";
 
     const response = await fetch(`${baseUrl}/emails`, {
@@ -123,8 +146,8 @@ export class HttpEmailProvider implements EmailProvider {
 
   constructor(private readonly options: SmtpishOptions) {}
 
-  async sendOtp(to: string, code: string, locale?: string): Promise<void> {
-    const copy = copyFor(locale);
+  async sendOtp(to: string, code: string, locale?: string, use?: CodeUse): Promise<void> {
+    const copy = copyFor(locale, use);
 
     const response = await fetch(this.options.url, {
       method: "POST",

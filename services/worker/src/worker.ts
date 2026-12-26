@@ -3,17 +3,23 @@ import { Redis } from "ioredis";
 import { createDb } from "@sakina/db";
 import {
   ApnsPushProvider,
+  changesRepo,
   chatsRepo,
   ConsolePushProvider,
   dequeuePush,
   FcmPushProvider,
+  messagesRepo,
   onlineDevices,
   pushCopy,
   queueDepth,
+  reportsRepo,
+  signInCopy,
+  storageFrom,
   usersRepo,
   type PushJob,
   type PushMessage,
   type PushProvider,
+  type SignInJob,
 } from "@sakina/core";
 import type { Env } from "./env.js";
 
@@ -31,7 +37,11 @@ export interface WorkerStats {
   skippedOnline: number;
   retired: number;
   failed: number;
+  /** Old reports deleted, when REPORT_PURGE is on. */
+  reportsDeleted: number;
 }
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 export async function startWorker(env: Env) {
   const { db, sql } = createDb(env.DATABASE_URL);
@@ -46,6 +56,7 @@ export async function startWorker(env: Env) {
     skippedOnline: 0,
     retired: 0,
     failed: 0,
+    reportsDeleted: 0,
   };
 
   let running = true;
@@ -54,11 +65,13 @@ export async function startWorker(env: Env) {
     stats.processed += 1;
 
     // Asked now rather than when the job was queued, so a chat muted meanwhile
-    // stays quiet.
+    // stays quiet, and a message deleted meanwhile is not announced.
+    if (await messagesRepo.isDeleted(db, job.message_id)) return;
     const muted = await chatsRepo.mutedMemberIds(db, job.chat_id, job.recipient_ids);
+    const hidden = await changesRepo.hiddenBy(db, job.chat_id, job.seq);
     const targets = await usersRepo.pushTargetsForUsers(
       db,
-      job.recipient_ids.filter((id) => !muted.has(id)),
+      job.recipient_ids.filter((id) => !muted.has(id) && !hidden.has(id)),
     );
     if (targets.length === 0) return;
 
@@ -95,30 +108,64 @@ export async function startWorker(env: Env) {
         collapseKey: job.chat_id,
       };
 
-      const provider = providers[target.pushProvider];
-      if (!provider) continue;
+      await deliver(target.pushProvider, target.deviceId, message);
+    }
+  }
 
-      // One device's failure is one device's: the rest of the job still goes.
-      const outcome = await provider
-        .send(message)
-        .catch((err) => ({ status: "failed" as const, reason: String(err) }));
-
-      switch (outcome.status) {
-        case "sent":
-          stats.sent += 1;
-          await usersRepo.recordPushSuccess(db, target.deviceId);
-          break;
-        case "unregistered":
-          // Authoritative — the app is gone from that device. Retire the token
-          // rather than retrying it forever.
-          stats.retired += 1;
-          await usersRepo.recordPushFailure(db, target.deviceId, true);
-          break;
-        case "failed":
-          stats.failed += 1;
-          await usersRepo.recordPushFailure(db, target.deviceId, false);
-          break;
+  /** A new sign-in, to every other phone of the account that is not connected. */
+  async function tellOfSignIn(job: SignInJob): Promise<void> {
+    stats.processed += 1;
+    const targets = await usersRepo.pushTargetsForUsers(db, [job.user_id]);
+    const others = targets.filter((t) => t.deviceId !== job.device_id);
+    if (others.length === 0) return;
+    // A connected phone already has the frame.
+    const live = await onlineDevices(
+      redis,
+      others.map((t) => t.deviceId),
+    );
+    for (const target of others) {
+      if (live.has(target.deviceId)) {
+        stats.skippedOnline += 1;
+        continue;
       }
+      if (!target.pushToken || target.pushProvider === "none") continue;
+      await deliver(target.pushProvider, target.deviceId, {
+        token: target.pushToken,
+        ...signInCopy(target.locale ?? undefined),
+        data: { type: "new_sign_in", device_id: job.handle },
+        collapseKey: "new-sign-in",
+      });
+    }
+  }
+
+  async function deliver(
+    via: "fcm" | "apns",
+    deviceId: string,
+    message: PushMessage,
+  ): Promise<void> {
+    const provider = providers[via];
+    if (!provider) return;
+
+    // One device's failure is one device's: the rest of the job still goes.
+    const outcome = await provider
+      .send(message)
+      .catch((err) => ({ status: "failed" as const, reason: String(err) }));
+
+    switch (outcome.status) {
+      case "sent":
+        stats.sent += 1;
+        await usersRepo.recordPushSuccess(db, deviceId);
+        break;
+      case "unregistered":
+        // Authoritative — the app is gone from that device. Retire the token
+        // rather than retrying it forever.
+        stats.retired += 1;
+        await usersRepo.recordPushFailure(db, deviceId, true);
+        break;
+      case "failed":
+        stats.failed += 1;
+        await usersRepo.recordPushFailure(db, deviceId, false);
+        break;
     }
   }
 
@@ -126,7 +173,7 @@ export async function startWorker(env: Env) {
     while (running) {
       try {
         const job = await dequeuePush(redis, 5);
-        if (job) await handle(job);
+        if (job) await ("chat_id" in job ? handle(job) : tellOfSignIn(job));
       } catch (err) {
         // A bad job must not take the worker down with it.
         console.error("push job failed:", err);
@@ -162,6 +209,25 @@ export async function startWorker(env: Env) {
     res.writeHead(404).end();
   });
 
+  // Once at the start and then daily. Without the setting nothing is deleted.
+  let purging: Promise<void> = Promise.resolve();
+  let daily: NodeJS.Timeout | undefined;
+  if (env.REPORT_PURGE) {
+    // Only removal is asked of the storage, so no address is ever signed here.
+    const storage = storageFrom(env, "");
+    const purge = () => {
+      purging = reportsRepo
+        .purgeClosedReports(db, storage, env.REPORT_KEEP_DAYS)
+        .then((gone) => {
+          stats.reportsDeleted += gone;
+          if (gone > 0) console.log(`deleted ${gone} old report(s)`);
+        })
+        .catch((err) => console.error("could not delete old reports:", err));
+    };
+    purge();
+    daily = setInterval(purge, DAY_MS);
+  }
+
   await new Promise<void>((resolve) => {
     httpServer.listen(env.WORKER_PORT, env.WORKER_HOST, resolve);
   });
@@ -173,6 +239,8 @@ export async function startWorker(env: Env) {
     stats,
     async close() {
       running = false;
+      clearInterval(daily);
+      await purging;
       await new Promise<void>((resolve) => httpServer.close(() => resolve()));
       await Promise.allSettled(Object.values(providers).map((p) => p?.close?.()));
       redis.disconnect();

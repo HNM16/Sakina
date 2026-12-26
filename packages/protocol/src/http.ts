@@ -102,6 +102,11 @@ export const OtpVerifyResponse = z.object({
   tokens: AuthTokens,
   /** True when this call created the account rather than signing one back in. */
   is_new_user: z.boolean(),
+  /**
+   * Whose invitation the account was made with, when a member made the code.
+   * Given until the account has a name.
+   */
+  invited_by: PublicUser.optional(),
 });
 
 export const RefreshBody = z.object({ refresh_token: z.string().min(1) });
@@ -116,6 +121,24 @@ export const DeviceSummary = z.object({
   name: z.string(),
   last_seen_at: z.number().int().nullable(),
   created_at: z.number().int(),
+  /** The latest sign-in; null for one from before this was kept. */
+  signed_in_at: z.number().int().nullable(),
+});
+export type DeviceSummary = z.infer<typeof DeviceSummary>;
+
+/** Asking for the code that signs out other phones. */
+export const SignOutCodeBody = z.object({
+  /** The language of the message; left out, the one this phone last named. */
+  locale: SentLocale,
+});
+
+/** The body of `DELETE /v1/devices/:id` and `/v1/devices/others`. May be left out. */
+export const SignOutBody = z.object({
+  /** From `POST /v1/devices/code`, when the server answered `code_required`. */
+  code: z
+    .string()
+    .regex(/^\d{6}$/)
+    .optional(),
 });
 
 export const IdentitySummary = z.object({
@@ -193,6 +216,8 @@ export const ChannelCard = z.object({
   username: z.string(),
   description: z.string().nullable(),
   member_count: z.number().int().nonnegative(),
+  /** The channel's picture, or null. */
+  avatar_key: z.string().nullable(),
 });
 
 export const FoundByName = z.discriminatedUnion("kind", [
@@ -282,6 +307,20 @@ export const ReportBody = z.object({ reason: ReportReason, target: ReportTarget 
 
 export const ReportResponse = z.object({ received: z.literal(true) });
 
+/** What a reporter is told of a closed report: never what was done, or to whom. */
+export const ReportAnswer = z.object({
+  id: Uuid,
+  /** `acted`: we looked, and acted. `stays`: we looked, and it stays. */
+  outcome: z.enum(["acted", "stays"]),
+  reported_at: z.number().int(),
+  closed_at: z.number().int(),
+});
+export type ReportAnswer = z.infer<typeof ReportAnswer>;
+
+/** The caller's own closed reports, the latest first. */
+export const ReportListResponse = z.object({ reports: z.array(ReportAnswer) });
+export type ReportListResponse = z.infer<typeof ReportListResponse>;
+
 export const UpdateChatBody = z.object({
   title: z.string().min(1).max(128).optional(),
   description: z.string().max(512).nullable().optional(),
@@ -354,7 +393,74 @@ export const MediaLimits = z.object({
   file: z.number().int().positive(),
 });
 
+// ---------------------------------------------------------------------------
+// Photos of people and rooms. A phone makes both sizes and uploads them outside
+// any chat, then puts the photo up with its key.
+// ---------------------------------------------------------------------------
+
+/** `large` is at most 640 wide and tall, `small` at most 160. Lists show `small`. */
+export const PhotoSize = z.enum(["large", "small"]);
+export type PhotoSize = z.infer<typeof PhotoSize>;
+
+/** The bytes of the two files. Both are JPEG, with nothing in them but the picture. */
+export const PhotoUploadBody = z.object({
+  size: z.number().int().positive().safe(),
+  small_size: z.number().int().positive().safe(),
+});
+export type PhotoUploadBody = z.infer<typeof PhotoUploadBody>;
+
+const PhotoPut = z.object({
+  url: z.string(),
+  method: z.enum(["PUT", "POST"]),
+  headers: z.record(z.string()),
+});
+
+export const PhotoUploadResponse = z.object({
+  /** What to put the photo up with. */
+  key: z.string(),
+  large: PhotoPut,
+  small: PhotoPut,
+  expires_in: z.number().int().positive(),
+});
+export type PhotoUploadResponse = z.infer<typeof PhotoUploadResponse>;
+
+export const SetPhotoBody = z.object({ key: z.string().min(1).max(64) });
+export type SetPhotoBody = z.infer<typeof SetPhotoBody>;
+
+export const PhotoUrlQuery = z.object({ key: z.string().min(1).max(64), size: PhotoSize });
+
+export const PhotoUrlResponse = z.object({
+  key: z.string(),
+  size: PhotoSize,
+  url: z.string(),
+  expires_in: z.number().int().positive(),
+});
+export type PhotoUrlResponse = z.infer<typeof PhotoUrlResponse>;
+
 export const ChatListResponse = z.object({ chats: z.array(ChatSummary) });
+
+/** The new words of your own message: its text, or the caption of its file. */
+export const EditMessageBody = z.object({ text: z.string().max(4096) });
+export type EditMessageBody = z.infer<typeof EditMessageBody>;
+
+/** `me` removes it from your own devices; `everyone`, only for your own, from all. */
+export const DeleteMessageQuery = z.object({ for: z.enum(["me", "everyone"]) });
+export type DeleteMessageQuery = z.infer<typeof DeleteMessageQuery>;
+
+export const ChangedMessageResponse = z.object({
+  message: Message,
+  /** Present after `for=me`: your count of deletions in this chat. */
+  hide_seq: z.number().int().positive().optional(),
+});
+export type ChangedMessageResponse = z.infer<typeof ChangedMessageResponse>;
+
+export const ChangesQuery = z.object({
+  change_seq: z.coerce.number().int().nonnegative().safe(),
+  hide_seq: z.coerce.number().int().nonnegative().safe(),
+  /** The newest message held; changes of later ones are left out. */
+  up_to_seq: z.coerce.number().int().nonnegative().safe().optional(),
+});
+export type ChangesQuery = z.infer<typeof ChangesQuery>;
 
 export const HistoryQuery = z.object({
   after_seq: z.coerce.number().int().nonnegative().safe().optional(),
@@ -368,18 +474,29 @@ export const HistoryResponse = z.object({
   has_more: z.boolean(),
 });
 
+/** `required`: none was given. The rest say what is wrong with the one given. */
+export const InviteRefusal = z.enum(["required", "unknown", "used", "expired"]);
+export type InviteRefusal = z.infer<typeof InviteRefusal>;
+
 export const ApiError = z.object({
   error: z.object({
     code: z.string(),
     message: z.string(),
-    /** Only on a refused refresh, when the server can say why. */
+    /**
+     * On a refused refresh, when the server can say why; and `banned` on a
+     * sign-in that is refused because of a ban.
+     */
     reason: SessionEndReason.optional(),
     /** When the sign-in ended, epoch ms. Comes with `reason`. */
     at: z.number().int().optional(),
     /** Comes with `other_device`; null when that device gave no name. */
     device_name: z.string().nullable().optional(),
-    /** Whole seconds to wait, when a code was asked for again too soon. */
+    /** Whole seconds to wait: a code asked for too soon, or too many new people. */
     retry_after: z.number().int().positive().optional(),
+    /** With too many new people: how many may still be added before then. */
+    left: z.number().int().nonnegative().optional(),
+    /** On a sign-in that cannot make an account for want of an invitation: why. */
+    invite: InviteRefusal.optional(),
   }),
 });
 
@@ -404,6 +521,13 @@ export const InviteSummary = z.object({
 });
 
 export const InviteListResponse = z.object({ invites: z.array(InviteSummary) });
+
+/** Your own invitation to give: the same code until all its uses are taken. */
+export const MemberInviteResponse = z.object({
+  code: z.string(),
+  remaining_uses: z.number().int().positive(),
+});
+export type MemberInviteResponse = z.infer<typeof MemberInviteResponse>;
 
 export type OtpRequestBody = z.infer<typeof OtpRequestBody>;
 export type OtpVerifyBody = z.infer<typeof OtpVerifyBody>;

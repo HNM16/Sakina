@@ -83,6 +83,11 @@ what makes the rest of this real rather than decorative.
   hardware is recognised.
 - `banUserAndDevices()` bans the account, every device it has used, and every
   other account seen on those devices.
+- `banAccount()` bans the account alone. It is what closing an account from a
+  report does unless `--devices` is given.
+- A suspended account is told so when it signs in, once its code has been
+  checked: 403 `this account has been suspended`, `reason: "banned"`. Why, and
+  for how long, is not said.
 
 A ban signs the account out: its sessions end at once. Pass a Redis connection,
 `banUserAndDevices(db, userId, input, redis)`, and the gateway is told, so open
@@ -92,7 +97,8 @@ sockets close at once too. Without one they close within one heartbeat.
 a shared handset, a resold device. Walking the graph further would eventually
 ban a village.
 
-Refusals say "this device is not allowed to use Sakina" and nothing more.
+Refusals say "this device is not allowed to use Sakina" and nothing more, with
+`reason: "banned"`, so that the app can say it in the person's language.
 A precise message is a free hint about exactly what to change next time.
 
 ### What it actually stops
@@ -135,8 +141,8 @@ So when someone is banned:
 - their own unused invites stop working while the ban stands
 - the code they used is known, and so is who created it
 - an inviter whose invitees are repeatedly banned can lose invite privileges
-- rejoining requires convincing a real person to spend one of their five invites
-  on you, knowing it counts against them
+- rejoining requires convincing a real person to spend one of the five uses of
+  their invitation on you, knowing it counts against them
 
 That is social cost, and it scales better than technical countermeasures because
 it does not depend on winning an arms race against a modified APK. It is also
@@ -148,6 +154,47 @@ accountability" before "better fingerprinting". The second is a treadmill; the
 first is a property of the network.
 
 ---
+
+## Acting on a report
+
+The team works from the command line, with the servers' settings
+(`DATABASE_URL`, `REDIS_URL`; `open` also needs the storage ones and
+`JWT_SECRET`). No route does any of this.
+
+| Command | What it does |
+| --- | --- |
+| `pnpm reports list [--all]`, `show <report>` | Read the reports. |
+| `pnpm reports open <report>` | A reported message as it was, with an address for its file that works for 5 minutes. For a report of a person or a room, such addresses for both sizes of its photo, as it was when reported. |
+| `pnpm reports takedown <report>` | Takes the reported message down for everybody: its words are replaced and no address is given out for its file. A report of a room takes the room down. |
+| `pnpm reports takedown <report> --room` | Takes down the room a reported message is in. Everybody leaves it, its @name is withheld, nobody can join or write. Not for a direct chat. |
+| `pnpm reports clear <report> name\|username\|about\|photo` | Clears what the person shows. A cleared @name is withheld from everybody for the time a given-up one is kept, its owner too. `photo` also on a report of a room. |
+| `pnpm reports clear <report> title` | Clears a room's title, also from the notices that repeat it. |
+| `pnpm reports close-account <report> [--days N] [--devices]` | Closes the account for N days, or for good: its sessions end, its push tokens are dropped, and sign-in is refused with `this account has been suspended`. `--devices` also bars its phones, as above. `--user <id>` in place of the report. |
+| `pnpm reports open-account <report>` | Opens it again, with what was closed together with it. `--user <id>` too. |
+| `pnpm reports close <report> --outcome acted\|stays` | Closes the report and tells its reporter that one word. |
+| `pnpm reports log [<report>]` | What was done, by whom and why. |
+
+Every command from `open` to `close` needs `--by <name>` and `--note "why"`, and
+is written to `team_log` in the same transaction as what it does. The log holds
+ids, never the words or names that were taken away. A `takedown` repeated changes
+and logs nothing, and tells connected phones once more, for when Redis was away.
+
+**A reported message its author deletes** for everyone leaves the chat at once.
+The report keeps its copy, so `open` still shows the words. The file stays while
+the report is open, and after that too for harm to a child; once a report of any
+other reason is closed, the file is removed within ten minutes unless another
+message or report holds it. Open a file before closing its report.
+
+**Photos.** A report of a person or a room holds the photo shown at that moment,
+on the same terms as a file: replaced, removed or cleared, it gets no address for
+anybody else, and its files stay while the report holds them.
+
+**How long a closed report is kept** is for the owner and the lawyer. The worker
+can delete, once a day, reports closed more than `REPORT_KEEP_DAYS` (90) ago:
+the copy, the reporter and the team's note, and a file that only the report still
+held. Open reports, reports of harm to a child, bans and the log stay. It is
+**off** unless the worker is given `REPORT_PURGE=true`, and then needs the API's
+storage settings, with `STORAGE_LOCAL_DIR` as an absolute path for local disk.
 
 ## Client work still needed
 
