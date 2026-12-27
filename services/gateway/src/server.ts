@@ -377,7 +377,7 @@ export async function startGateway(env: Env) {
 
     if (deduped) return;
 
-    const memberIds = await chatsRepo.getMemberIdsCached(db, frame.d.chat_id);
+    const memberIds = await chatsRepo.getMemberIdsCached(db, frame.d.chat_id, message.seq);
     await bus.publish({
       user_ids: memberIds,
       frame: { t: "message", d: message },

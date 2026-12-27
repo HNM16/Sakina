@@ -103,7 +103,8 @@ export function registerMediaRoutes(app: FastifyInstance, ctx: AppContext): void
     }
     if (
       (await moderationRepo.isWithheld(ctx.db, query.key)) ||
-      (await changesRepo.isDeletedFile(ctx.db, query.key))
+      (await changesRepo.isDeletedFile(ctx.db, query.key)) ||
+      (await changesRepo.isFileFromBefore(ctx.db, query.key, query.chat_id, userId))
     ) {
       throw new DomainError("not_found", "media not found");
     }

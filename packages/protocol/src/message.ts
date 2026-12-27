@@ -260,6 +260,18 @@ export const ChatSummary = z.object({
   /** Messages the viewer has deleted for themselves here so far. */
   hide_seq: z.number().int().nonnegative().optional(),
   /**
+   * Only in a group: whether people added from now on are shown what was written
+   * before they came. The owner's choice, which everybody in the group can see.
+   */
+  new_members_see_history: z.boolean().optional(),
+  /**
+   * Present when the viewer is not shown the whole chat: it starts for them after
+   * this message, and what others do to a message up to it is not told to them. A
+   * phone that holds messages of the chat up to this one removes them: it was away
+   * while its owner was taken out and added again, and would not hear of a change.
+   */
+  history_after_seq: z.number().int().positive().optional(),
+  /**
    * Present, and true, only in a direct chat and only for the one who blocked:
    * the composer gives way to "Unblock". The other person's summary never has it.
    */

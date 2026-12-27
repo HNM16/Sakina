@@ -14,6 +14,7 @@ import {
   DELETED_TEXT,
   hiddenFrom,
   mayWrite,
+  shownTo,
   toViewerMessage,
   toWireMessage,
   writeRefusal,
@@ -84,8 +85,8 @@ const membership = (ref: MessageRef) =>
 
 /**
  * The message, locked with its chat, for the one who wrote it. Its writer is
- * answered also after leaving the chat; to anybody else outside the chat it does
- * not exist.
+ * answered also after leaving the chat. To anybody else it does not exist when
+ * they are outside the chat, or it is from before the chat starts for them.
  */
 async function ownMessage(tx: AccountTx, ref: MessageRef) {
   // The chat first, which is the order every writer of messages takes.
@@ -94,10 +95,10 @@ async function ownMessage(tx: AccountTx, ref: MessageRef) {
   if (!row) throw notFound();
   if (row.senderId !== ref.userId) {
     const [member] = await tx
-      .select({ userId: chatMembers.userId })
+      .select({ historyAfterSeq: chatMembers.historyAfterSeq })
       .from(chatMembers)
       .where(membership(ref));
-    if (!member) throw notFound();
+    if (!member || ref.seq <= member.historyAfterSeq) throw notFound();
     throw new DomainError("forbidden", "only your own message can be changed or deleted");
   }
   return row;
@@ -235,11 +236,11 @@ export async function deleteForMe(db: Database, ref: MessageRef): Promise<Hidden
     await tx.select({ id: chats.id }).from(chats).where(eq(chats.id, ref.chatId)).for("key share");
     // One deletion at a time for a member: the count is theirs.
     const [member] = await tx
-      .select({ hideSeq: chatMembers.hideSeq })
+      .select({ hideSeq: chatMembers.hideSeq, historyAfterSeq: chatMembers.historyAfterSeq })
       .from(chatMembers)
       .where(membership(ref))
       .for("no key update");
-    if (!member) throw notFound();
+    if (!member || ref.seq <= member.historyAfterSeq) throw notFound();
     const [row] = await tx.select().from(messages).where(at(ref));
     if (!row) throw notFound();
 
@@ -273,8 +274,8 @@ export async function deleteForMe(db: Database, ref: MessageRef): Promise<Hidden
 
 /**
  * Tells the members who are connected that a message has changed or is gone.
- * Somebody who deleted it for themselves hears nothing more of it. Call it after
- * the commit. Gives back who was told.
+ * Somebody who deleted it for themselves hears nothing more of it, and somebody it
+ * was never shown to nothing at all. Call it after the commit. Gives back who was told.
  */
 export async function announceChange(
   db: Database,
@@ -282,7 +283,7 @@ export async function announceChange(
   message: Message,
   excludeDeviceId?: string,
 ): Promise<string[]> {
-  const members = await getMemberIds(db, message.chat_id);
+  const members = await getMemberIds(db, message.chat_id, message.seq);
   const hidden = await hiddenBy(db, message.chat_id, message.seq);
   const told = members.filter((id) => !hidden.has(id));
   await publishFanout(redis, {
@@ -363,6 +364,7 @@ export async function getChanges(db: Database, query: ChangesQuery): Promise<Mes
               // One they deleted for themselves is gone for them: it comes below,
               // once, and later changes of it are nothing to them.
               isNull(hiddenMessages.seq),
+              shownTo(userId, chatId),
               inRange,
             ),
           )
@@ -385,6 +387,7 @@ export async function getChanges(db: Database, query: ChangesQuery): Promise<Mes
               eq(hiddenMessages.chatId, chatId),
               gt(hiddenMessages.hideSeq, query.afterHide),
               lte(hiddenMessages.hideSeq, state.hideSeq),
+              shownTo(userId, chatId),
               inRange,
             ),
           )
@@ -425,6 +428,28 @@ export async function isListedForRemoval(db: Database, key: string): Promise<boo
 /** Whether a file went with its message, so that no address is given out for it. */
 export async function isDeletedFile(db: Database, key: string): Promise<boolean> {
   return (await isListedForRemoval(db, key)) && !(await isShown(db, key));
+}
+
+/**
+ * Whether a file is only in messages from before its chat starts for this member,
+ * so that no address is given out for it to them.
+ */
+export async function isFileFromBefore(
+  db: Database,
+  key: string,
+  chatId: string,
+  userId: string,
+): Promise<boolean> {
+  const [member] = await db
+    .select({ start: chatMembers.historyAfterSeq })
+    .from(chatMembers)
+    .where(and(eq(chatMembers.chatId, chatId), eq(chatMembers.userId, userId)));
+  const start = member?.start ?? 0;
+  if (start === 0) return false;
+  return (
+    (await messageShows(db, key, lte(messages.seq, start))) &&
+    !(await messageShows(db, key, gt(messages.seq, start)))
+  );
 }
 
 /** Files looked at in one query. */

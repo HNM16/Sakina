@@ -108,7 +108,7 @@ export function registerChatRoutes(app: FastifyInstance, ctx: AppContext): void 
         clientId: crypto.randomUUID(),
         payload: { type: "system", event, meta },
       });
-      const memberIds = await chatsRepo.getMemberIds(ctx.db, chatId);
+      const memberIds = await chatsRepo.getMemberIds(ctx.db, chatId, message.seq);
       await publishFanout(ctx.redis, {
         user_ids: memberIds,
         frame: { t: "message", d: message },
@@ -276,6 +276,15 @@ export function registerChatRoutes(app: FastifyInstance, ctx: AppContext): void 
     if (patch.username !== undefined && membership.role !== "owner") {
       throw new DomainError("forbidden", "only the owner can change the public handle");
     }
+    if (patch.new_members_see_history !== undefined) {
+      if (membership.kind !== "group") {
+        throw new DomainError("bad_request", "a channel is open to whoever joins it");
+      }
+      // It decides who reads what the others wrote.
+      if (membership.role !== "owner") {
+        throw new DomainError("forbidden", "only the owner can change what new members see");
+      }
+    }
     const title = patch.title === undefined ? undefined : titleOf(patch.title);
     const description =
       typeof patch.description === "string" ? cleanAbout(patch.description) : patch.description;
@@ -285,7 +294,12 @@ export function registerChatRoutes(app: FastifyInstance, ctx: AppContext): void 
       ctx.db,
       chatId,
       userId,
-      { title, description, username: patch.username },
+      {
+        title,
+        description,
+        username: patch.username,
+        newMembersSeeHistory: patch.new_members_see_history,
+      },
       ctx.blockedWords,
     );
 

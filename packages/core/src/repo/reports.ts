@@ -1,4 +1,4 @@
-import { and, desc, eq, isNotNull, isNull, lt, ne, or, sql } from "drizzle-orm";
+import { and, desc, eq, gt, isNotNull, isNull, lt, ne, or, sql, type SQL } from "drizzle-orm";
 import type { Redis } from "ioredis";
 import type { Database } from "@sakina/db";
 import { chatMembers, chats, messages, reports, users } from "@sakina/db";
@@ -114,7 +114,7 @@ async function room(tx: AccountTx, reporterId: string, id: string): Promise<Subj
   };
 }
 
-/** A message in a chat the reporter is in, written by somebody else. */
+/** A message shown to the reporter in a chat they are in, written by somebody else. */
 async function message(
   tx: AccountTx,
   reporterId: string,
@@ -131,6 +131,7 @@ async function message(
         eq(chatMembers.chatId, messages.chatId),
         eq(chatMembers.userId, reporterId),
         isNull(chatMembers.leftAt),
+        gt(messages.seq, chatMembers.historyAfterSeq),
       ),
     )
     // A deleted message has nothing left to report.
@@ -345,8 +346,8 @@ async function photoShown(db: Database, key: string): Promise<boolean> {
   return room !== undefined;
 }
 
-/** Whether a message that is still there shows this file. */
-export async function messageShows(db: Database, key: string): Promise<boolean> {
+/** Whether a message that is still there, one of `among` when given, shows this file. */
+export async function messageShows(db: Database, key: string, among?: SQL): Promise<boolean> {
   // Asked one by one: each has an index of its own, and a chat may be long.
   for (const names of [
     sql`${messages.payload} ->> 'key' = ${key}`,
@@ -355,7 +356,9 @@ export async function messageShows(db: Database, key: string): Promise<boolean> 
     const [live] = await db
       .select({ seq: messages.seq })
       .from(messages)
-      .where(and(names, eq(messages.chatId, key.split("/")[1]!), isNull(messages.deletedAt)))
+      .where(
+        and(names, eq(messages.chatId, key.split("/")[1]!), isNull(messages.deletedAt), among),
+      )
       .limit(1);
     if (live) return true;
   }

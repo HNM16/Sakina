@@ -44,6 +44,16 @@ export function toViewerMessage(row: MessageRow, hiddenAt: Date | null): Message
   });
 }
 
+/**
+ * For a query of `messages`: this one was written after where its chat starts
+ * for `viewerId`. False for somebody who was never in it.
+ */
+export function shownTo(viewerId: string, chatId: string): SQL {
+  return sql`${messages.seq} > (
+    SELECT ${chatMembers.historyAfterSeq} FROM ${chatMembers}
+    WHERE ${chatMembers.chatId} = ${chatId} AND ${chatMembers.userId} = ${viewerId})`;
+}
+
 /** For a join of `messages` with what `viewerId` has deleted for themselves. */
 export function hiddenFrom(viewerId: string): SQL {
   return and(
@@ -225,7 +235,8 @@ export interface HistoryQuery {
  * `after_seq` is the sync path (catch up forward, ascending). `before_seq` is
  * the scroll-back path (older history, descending then reversed). Both are
  * range scans on the (chat_id, seq) primary key. A deleted message keeps its
- * place, so the numbers have no holes.
+ * place, so the numbers have no holes. Nothing from before the chat starts for
+ * the viewer is in it, and there is no more once that is reached.
  */
 export async function getHistory(
   db: Database,
@@ -241,6 +252,7 @@ export async function getHistory(
     .where(
       and(
         eq(messages.chatId, query.chatId),
+        shownTo(query.viewerId, query.chatId),
         forward
           ? gt(messages.seq, query.afterSeq!)
           : lt(messages.seq, query.beforeSeq ?? Number.MAX_SAFE_INTEGER),

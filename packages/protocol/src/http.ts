@@ -325,6 +325,8 @@ export const UpdateChatBody = z.object({
   title: z.string().min(1).max(128).optional(),
   description: z.string().max(512).nullable().optional(),
   username: TypedUsername.nullable().optional(),
+  /** A group, and its owner only. See `ChatSummary`. */
+  new_members_see_history: z.boolean().optional(),
 });
 
 /** Your own settings for one chat. */

@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import type { Database } from "@sakina/db";
 import { chatMembers, chats, users } from "@sakina/db";
 import type {
@@ -203,12 +203,25 @@ export async function strangersTo(
   return rows.map((r) => r.id);
 }
 
-/** Fan-out list for the gateway: who should receive a message posted to this chat. */
-export async function getMemberIds(db: Database, chatId: string): Promise<string[]> {
+/**
+ * Who is in this chat. With `seq`, those of them who are shown that message:
+ * somebody added after it was written may not be.
+ */
+export async function getMemberIds(
+  db: Database,
+  chatId: string,
+  seq?: number,
+): Promise<string[]> {
   const rows = await db
     .select({ userId: chatMembers.userId })
     .from(chatMembers)
-    .where(and(eq(chatMembers.chatId, chatId), isNull(chatMembers.leftAt)));
+    .where(
+      and(
+        eq(chatMembers.chatId, chatId),
+        isNull(chatMembers.leftAt),
+        seq === undefined ? undefined : lt(chatMembers.historyAfterSeq, seq),
+      ),
+    );
   return rows.map((r) => r.userId);
 }
 
@@ -418,6 +431,9 @@ function distinct(ids: string[]): string[] {
  * loses their pin and their place in the archive. Admin rights do not come back
  * with them: only the owner grants those. An owner who left returns as the owner.
  *
+ * In a group whose owner has not opened its history to new members, whoever joins
+ * or comes back is shown only what is written from then on.
+ *
  * Someone who has blocked `addedBy` is left out, and named in `refused`. One who
  * is already in stays, and is not named.
  */
@@ -461,7 +477,7 @@ export async function addMembers(
     // also one addition at a time: the count below is still true when the rows
     // are written. In a channel posts do not wait for those who join.
     const [room] = await tx
-      .select({ takenDownAt: chats.takenDownAt })
+      .select({ takenDownAt: chats.takenDownAt, open: chats.newMembersSeeHistory })
       .from(chats)
       .where(eq(chats.id, chatId))
       .for(kind === "group" ? "no key update" : "key share");
@@ -483,6 +499,8 @@ export async function addMembers(
     }
 
     const end = sql`(SELECT ${chats.lastSeq} FROM ${chats} WHERE ${chats.id} = ${chatId})`;
+    // What is written in a channel is for whoever comes to it.
+    const seesAll = kind !== "group" || room?.open === true;
     const rows = await tx
       .insert(chatMembers)
       .values(
@@ -492,6 +510,7 @@ export async function addMembers(
           role: "member" as const,
           readUpToSeq: end,
           joinedSeq: end,
+          historyAfterSeq: seesAll ? 0 : end,
           addedBy,
         })),
       )
@@ -501,6 +520,7 @@ export async function addMembers(
           leftAt: null,
           readUpToSeq: sql`excluded.read_up_to_seq`,
           joinedSeq: sql`excluded.joined_seq`,
+          historyAfterSeq: sql`excluded.history_after_seq`,
           addedBy: sql`excluded.added_by`,
           pinnedAt: null,
           archivedSeq: null,
@@ -573,12 +593,20 @@ export async function updateChat(
   db: Database,
   chatId: string,
   userId: string,
-  patch: { title?: string; description?: string | null; username?: string | null },
+  patch: {
+    title?: string;
+    description?: string | null;
+    username?: string | null;
+    newMembersSeeHistory?: boolean;
+  },
   words: BlockedWords,
 ): Promise<void> {
-  const values: Record<string, unknown> = {};
+  const values: Partial<typeof chats.$inferInsert> = {};
   if (patch.title !== undefined) values.title = patch.title;
   if (patch.description !== undefined) values.description = patch.description;
+  if (patch.newMembersSeeHistory !== undefined) {
+    values.newMembersSeeHistory = patch.newMembersSeeHistory;
+  }
 
   await db.transaction(async (tx) => {
     // The room first: one being taken down waits for this, or this for it.
@@ -795,6 +823,7 @@ export async function listChatsForUser(
       pinnedAt: chatMembers.pinnedAt,
       archivedSeq: chatMembers.archivedSeq,
       hideSeq: chatMembers.hideSeq,
+      historyAfterSeq: chatMembers.historyAfterSeq,
     })
     .from(chatMembers)
     .where(
@@ -859,6 +888,10 @@ export async function listChatsForUser(
       unread: unread.get(chat.id) ?? 0,
       change_seq: Number(chat.changeSeq),
       hide_seq: Number(mine.hideSeq),
+      ...(chat.kind === "group" ? { new_members_see_history: chat.newMembersSeeHistory } : {}),
+      ...(Number(mine.historyAfterSeq) > 0
+        ? { history_after_seq: Number(mine.historyAfterSeq) }
+        : {}),
       // Only the one who blocked is told, and only they have it.
       ...(blocked.has(chat.id) ? { blocked: true } : {}),
     };
@@ -946,8 +979,11 @@ async function lastMessagePerChat(
   return new Map(rows.map((row) => [row.chat_id, fromRawMessage(row)]));
 }
 
-/** Of a message `m` in a chat of the member `v`: not deleted, for everybody or by them. */
-const stillThere = sql`m.deleted_at IS NULL AND NOT EXISTS (
+/**
+ * Of a message `m` in a chat of the member `v`: written after where the chat
+ * starts for them, and not deleted, for everybody or by them.
+ */
+const stillThere = sql`m.seq > v.history_after_seq AND m.deleted_at IS NULL AND NOT EXISTS (
   SELECT 1 FROM hidden_messages h
   WHERE h.user_id = v.user_id AND h.chat_id = m.chat_id AND h.seq = m.seq)`;
 
@@ -1046,6 +1082,9 @@ const MEMBER_CACHE_MAX = 5_000;
 
 interface CachedMembers {
   ids: string[];
+  /** Where the chat starts for those who are not shown all of it, and the last of these. */
+  startsAfter: Map<string, number>;
+  lastStart: number;
   expiresAt: number;
   /** For a direct chat, once asked: a block stands between the two. */
   blocked?: boolean;
@@ -1078,19 +1117,40 @@ export async function typingRecipients(
 }
 
 /** Cached form of [getMemberIds] for the hot fan-out path. */
-export async function getMemberIdsCached(db: Database, chatId: string): Promise<string[]> {
+export async function getMemberIdsCached(
+  db: Database,
+  chatId: string,
+  seq?: number,
+): Promise<string[]> {
+  const { ids, startsAfter, lastStart } = await cachedMembers(db, chatId);
+  // Nearly every message is newer than the last person to join.
+  if (seq === undefined || seq > lastStart) return ids;
+  return ids.filter((id) => seq > (startsAfter.get(id) ?? 0));
+}
+
+async function cachedMembers(db: Database, chatId: string): Promise<CachedMembers> {
   const now = Date.now();
   const hit = memberCache.get(chatId);
-  if (hit && hit.expiresAt > now) return hit.ids;
+  if (hit && hit.expiresAt > now) return hit;
 
-  const ids = await getMemberIds(db, chatId);
+  const rows = await db
+    .select({ userId: chatMembers.userId, after: chatMembers.historyAfterSeq })
+    .from(chatMembers)
+    .where(and(eq(chatMembers.chatId, chatId), isNull(chatMembers.leftAt)));
+  const startsAfter = new Map(rows.filter((r) => r.after > 0).map((r) => [r.userId, r.after]));
+  const members: CachedMembers = {
+    ids: rows.map((r) => r.userId),
+    startsAfter,
+    lastStart: Math.max(0, ...startsAfter.values()),
+    expiresAt: now + MEMBER_CACHE_TTL_MS,
+  };
 
   // Crude bound rather than a real LRU: this is a cache of small string arrays
   // and the eviction policy matters far less than not growing without limit.
   if (memberCache.size >= MEMBER_CACHE_MAX) memberCache.clear();
-  memberCache.set(chatId, { ids, expiresAt: now + MEMBER_CACHE_TTL_MS });
+  memberCache.set(chatId, members);
 
-  return ids;
+  return members;
 }
 
 /**

@@ -301,6 +301,36 @@ group the notice of their joining follows, and is unread. Adding somebody who is
 already in changes nothing for them. Someone who comes back keeps their mute and
 loses their pin and their place in the archive.
 
+### What new members of a group see
+
+The owner of a group chooses whether people added to it are shown what was
+written before they came:
+
+`PATCH /v1/chats/:id` `{ "new_members_see_history": true }` → 200 `ChatSummary`.
+Only the owner (403 for anybody else, admins too) and only in a group (400 in a
+channel). Everybody in the group gets its `chat` frame, in a large one the first
+64 of them.
+
+- **A new group starts closed.** Every member finds the choice as
+  `new_members_see_history` in a group's `ChatSummary`.
+- **It counts from then on.** It is read when somebody is added. Changing it
+  shows nothing more to those who are in, and takes nothing from them. Whoever
+  leaves and comes back is added anew.
+- **A member who is not shown everything** has `history_after_seq` in their
+  `ChatSummary`: for them the group starts after that message. Its `last_seq` and
+  `change_seq` still count all of the group.
+- **A phone that holds messages of the group up to that one removes them**, also
+  from its search. It was away while its owner was taken out and added again: it
+  never got `chat_removed`, and changes of those messages are not told to it.
+- Nothing up to that message reaches them: not in the list, the history, a `sync`
+  or a `changed` frame. No address is given out for its files (404), and to
+  delete, change or report it is 404, as if it were not there. Only its own
+  writer still changes or deletes it for everyone, as after leaving. A file that
+  is sent again later opens for them. Their history ends
+  with `has_more: false` at the first message they may see. An answer to an older
+  message carries its `reply_to_seq` and nothing of its words.
+- A channel is open to whoever joins it.
+
 ## Signing out
 
 | Request | Answer |

@@ -369,6 +369,12 @@ export const chats = pgTable("chats", {
    * same way as `last_seq`, so a number below a visible one is visible too.
    */
   changeSeq: bigint("change_seq", { mode: "number" }).notNull().default(0),
+  /**
+   * Whether somebody added to this group is shown what was written before. The
+   * owner's choice. It is read when they are added, so it changes nothing for
+   * those who are in.
+   */
+  newMembersSeeHistory: boolean("new_members_see_history").notNull().default(false),
   /** When the team took the room down. Nobody is in it and nobody joins it. */
   takenDownAt: timestamp("taken_down_at", { withTimezone: true }),
   createdBy: uuid("created_by").references(() => users.id),
@@ -402,6 +408,8 @@ export const chatMembers = pgTable(
      * have read something only once it is past this.
      */
     joinedSeq: bigint("joined_seq", { mode: "number" }).notNull().default(0),
+    /** This member is shown only messages after this one. 0 is all of them. */
+    historyAfterSeq: bigint("history_after_seq", { mode: "number" }).notNull().default(0),
     joinedAt: timestamp("joined_at", { withTimezone: true }).notNull().defaultNow(),
     leftAt: timestamp("left_at", { withTimezone: true }),
     /**
