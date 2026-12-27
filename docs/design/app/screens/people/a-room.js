@@ -3,7 +3,7 @@
   const S = window.Sakina;
   const W = S.world;
   const SHOWN = 8; // members before «Show everyone»
-  const WHAT = ['write', 'add', 'rename'];
+  const WHAT = ['write', 'add', 'history', 'rename'];
 
   const members = (c, room) => {
     const P = S.people;
@@ -73,8 +73,9 @@
 
       const rules = WHAT.map((what) => k.row({
         title: c.t(`people.room.rule.${what}`),
-        meta: c.t(`people.room.${P.rule(room, what)}`),
-        go: runs && !offline ? `people/room-who?what=${what}&id=${room.id}&state=${what}` : undefined,
+        meta: c.t(what === 'history' ? `people.room.history.${P.rule(room, what)}` : `people.room.${P.rule(room, what)}`),
+        // Who reads what the others wrote is the owner's to decide.
+        go: (what === 'history' ? role === 'owner' : runs) && !offline ? `people/room-who?what=${what}&id=${room.id}&state=${what}` : undefined,
       }));
       return k.page({
         header,
@@ -107,13 +108,26 @@
     kind: 'sheet',
     over: 'people/room?state=owner',
     states: WHAT,
-    why: 'One question about a group: everyone, or admins.',
-    needs: 'Three settings on a room: who writes, adds and renames.',
+    why: 'One question about a group: everyone, or admins; and what new members see.',
+    needs: 'Three settings on a room: who writes, adds and renames. What new members see is there: new_members_see_history.',
     render(c) {
       const P = S.people;
       const k = c.kit;
       const room = P.room(c);
       const what = c.params.what ?? (WHAT.includes(c.state) ? c.state : 'write');
+      if (what === 'history') {
+        const see = (value) => k.radioRow({
+          name: P.ruleName(room, what),
+          value,
+          title: c.t(`people.room.history.${value}_long`),
+          sub: c.t(`people.room.history.${value}_sub`),
+          on: P.rule(room, what) === value,
+        });
+        return k.sheet({
+          title: c.t('people.room.rule.history'),
+          children: [see('new'), see('all'), `<p class="people-note t-sub">${c.esc(c.t('people.room.history.foot'))}</p>`],
+        });
+      }
       const option = (value) => k.radioRow({
         name: P.ruleName(room, what),
         value,

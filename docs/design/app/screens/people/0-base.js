@@ -119,8 +119,9 @@
   P.openChannels = () => [W.rooms.kitob, ...channels].map((c) => ({ ...c, last: c.last ?? '10:30' }));
 
   /* ---- who may do what in a room ------------------------------------------ */
-  // One of 'all' | 'admins', kept where kit.radioRow keeps it.
-  const RULES = { write: 'all', add: 'all', rename: 'admins' };
+  // One of 'all' | 'admins', kept where kit.radioRow keeps it. For `history`, what
+  // new members see: 'new' | 'all'.
+  const RULES = { write: 'all', add: 'all', history: 'new', rename: 'admins' };
   P.ruleName = (room, what) => `people-${what}-${room.id}`;
   P.rule = (room, what) => S.prefs[P.ruleName(room, what)] ?? (room.id === 'brigada' && what === 'add' ? 'admins' : RULES[what]);
 

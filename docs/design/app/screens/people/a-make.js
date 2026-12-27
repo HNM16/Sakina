@@ -63,8 +63,8 @@
     const said = names || (room ? '' : c.t('people.add.later'));
     return S.people.foot(
       said ? `<p class="t-sub${names ? ' two' : ''}" aria-live="polite">${c.esc(said)}</p>` : '',
-      // The server keeps no «from the day of joining», so say it before they are added.
-      room?.kind === 'group' ? `<p class="t-sub">${c.esc(c.t('people.add.history'))}</p>` : '',
+      // What the owner chose for the group, said before they are added.
+      room?.kind === 'group' ? `<p class="t-sub">${c.esc(c.t(S.people.rule(room, 'history') === 'all' ? 'people.add.history' : 'people.add.history_new'))}</p>` : '',
       room
         ? c.kit.button({ label: c.t('people.add.do'), kind: 'filled', act: 'add', disabled: !ids.length })
         : c.kit.button({ label: c.t('people.add.next'), kind: 'filled', go: `people/create-group?who=${ids.join(',')}` }),

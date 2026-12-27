@@ -54,7 +54,7 @@ none is given.
 | `people/scan` | B | default, denied, other | Read the QR code on someone's phone |
 | `people/person` | A | default, stranger, blocked, in-room, offline | Who is this, and what can I do |
 | `people/room` | A | owner, member, channel, own-channel, offline | A group or channel: who is in it, how it is set |
-| `people/room-who` | A | sheet: write, add, rename | One question about a group: everyone, or admins |
+| `people/room-who` | A | sheet: write, add, history, rename | One question about a group: everyone, or admins; for history, what new members see |
 | `people/add` | A | default, chosen, to-group, refused | Choose people for a group |
 | `people/create-group` | A | default, filled, edit, offline | Name it, see who is in it; rename it later |
 | `people/create-channel` | A | default, filled, checking, taken, offline, edit | Name it, give it a link; change it later |
