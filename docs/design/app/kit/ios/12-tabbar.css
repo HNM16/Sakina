@@ -4,9 +4,9 @@
 #phone[data-platform=ios] { --tab-h: 60px; --tab-up: max(12px, calc(var(--inset-bottom) - 10px)); }
 @container phone (max-height: 479px) { #phone[data-platform=ios] > :is(.page, .tabbar) { --tab-h: 48px; } } /* a turned phone */
 
-#phone[data-platform=ios] > .tabbar { --l: max(var(--tabs-side), var(--inset-left)); --r: max(var(--tabs-side), var(--inset-right)); --i: 0; height: auto; padding: 0 calc(var(--r) + 4px) var(--tab-up) calc(var(--l) + 4px); background: none; pointer-events: none; }
-#phone[data-platform=ios] > .tabbar::before { content: ''; position: absolute; z-index: -1; left: var(--l); right: var(--r); top: 0; height: var(--tab-h); border-radius: 30px; background: var(--glass-tint); -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter); box-shadow: var(--glass-rim), var(--glass-shadow); transition: right .32s var(--glide), top .32s var(--glide), height .32s var(--glide); }
-#phone[data-platform=ios] > .tabbar::after { content: ''; position: absolute; z-index: -1; top: 4px; left: calc(var(--l) + 4px); width: calc((100% - var(--l) - var(--r) - 8px) / 4); height: calc(var(--tab-h) - 8px); border-radius: 26px; background: var(--glass-fill); transform: translateX(calc(var(--i) * 100%)); transition: opacity .14s; }
+#phone[data-platform=ios] > .tabbar { --l: max(var(--tabs-side), var(--inset-left)); --r: max(var(--tabs-side), var(--inset-right)); --out: calc(var(--l) - max(var(--row-side), var(--inset-left))); --i: 0; height: auto; padding: 0 calc(var(--r) + 4px) var(--tab-up) calc(var(--l) + 4px); background: none; pointer-events: none; }
+#phone[data-platform=ios] > .tabbar::before { content: ''; position: absolute; z-index: -1; left: var(--l); right: var(--r); top: 0; height: var(--tab-h); border-radius: 30px; background: var(--glass-tint); -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter); box-shadow: var(--glass-rim), var(--glass-shadow); transition: left .32s var(--glide), right .32s var(--glide), top .32s var(--glide), height .32s var(--glide); }
+#phone[data-platform=ios] > .tabbar::after { content: ''; position: absolute; z-index: -1; top: 4px; left: calc(var(--l) + 4px); width: calc((100% - var(--l) - var(--r) - 8px) / var(--tab-n, 4)); height: calc(var(--tab-h) - 8px); border-radius: 26px; background: var(--glass-fill); transform: translateX(calc(var(--i) * 100%)); transition: opacity .14s; }
 #phone[data-platform=ios] > .tabbar[data-home]::after { transition: transform .2s var(--settle), opacity .14s; }
 #phone[data-platform=ios] > .tabbar:has(> :nth-child(2)[aria-current]) { --i: 1; }
 #phone[data-platform=ios] > .tabbar:has(> :nth-child(3)[aria-current]) { --i: 2; }
@@ -20,12 +20,13 @@
 #phone[data-platform=ios] > .tabbar > button .tab-ic { background: none; transition: transform var(--lift) var(--settle); }
 #phone[data-platform=ios] > .tabbar > button:is(:active, [data-held]) .tab-ic { background: none; transform: scale(1.06); transition: transform var(--press) var(--settle); }
 
-/* It makes room (12-tabbar.js): only the current tab stays, at the leading side. The box does not change. */
-#phone[data-platform=ios][data-tabs=small] > .tabbar::before { right: calc(100% - var(--l) - 60px); top: 8px; height: calc(var(--tab-h) - 8px); }
+/* It makes room (12-tabbar.js): only the current tab stays, at the leading side: --out is how far the bar stands in from there.
+   The box does not change. */
+#phone[data-platform=ios][data-tabs=small] > .tabbar::before { left: calc(var(--l) - var(--out)); right: calc(100% - var(--l) + var(--out) - 60px); top: 8px; height: calc(var(--tab-h) - 8px); }
 #phone[data-platform=ios][data-tabs=small] > .tabbar::after { opacity: 0; }
 #phone[data-platform=ios][data-tabs=small] > .tabbar > button { opacity: 0; pointer-events: none; transition: transform .32s var(--glide), opacity .06s; }
 #phone[data-platform=ios][data-tabs=small] > .tabbar > button .t-tab { opacity: 0; }
-#phone[data-platform=ios][data-tabs=small] > .tabbar > button[aria-current] { opacity: 1; pointer-events: auto; clip-path: inset(0 calc(50% - 30px)); transform: translate(calc(26px - 50% - var(--i) * 100%), calc(5px + 8px * min(var(--ts), 1.2))); }
+#phone[data-platform=ios][data-tabs=small] > .tabbar > button[aria-current] { opacity: 1; pointer-events: auto; clip-path: inset(0 calc(50% - 30px)); transform: translate(calc(26px - 50% - var(--i) * 100% - var(--out)), calc(5px + 8px * min(var(--ts), 1.2))); }
 
 /* ---- a call that goes on -------------------------------------------------- */
 /* A solid capsule over the tab bar; beside it, on one line, when the bar is small. --cl and --cr are the

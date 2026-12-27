@@ -19,7 +19,7 @@
 /* The number, ringed in the tone it lies on. A wide one (999+) moves left, only as far as it must to stay
    in its own tab: from 30 in the cell to the tab's edge is half a tab (an eighth of the phone) less 2,
    and the ring and a hair take 3 of that. */
-#phone[data-platform=android] .tabbar .tab-ic > .badge { top: -2px; left: 30px; width: max-content; padding-inline: 4px; box-shadow: none; outline: 2px solid var(--bar); translate: min(0px, calc(12.5cqw - 5px - 100%)); }
+#phone[data-platform=android] .tabbar .tab-ic > .badge { top: -2px; left: 30px; width: max-content; padding-inline: 4px; box-shadow: none; outline: 2px solid var(--bar); translate: min(0px, calc(50cqw / var(--tab-n, 4) - 5px - 100%)); }
 #phone[data-platform=android] .tabbar > button:not([aria-current]) .tab-ic > .badge { transition: outline-color var(--a-fade) var(--a-ease); }
 #phone[data-platform=android] .tabbar > button:is([aria-current=page], :active) .tab-ic > .badge { outline-color: var(--pressed); transition: none; }
 

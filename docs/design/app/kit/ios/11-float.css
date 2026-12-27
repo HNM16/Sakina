@@ -2,8 +2,8 @@
    --foot-own (all that stands under it); the first values are for the moment before. --tabs is the room of
    the tab bar (12-tabbar.css), and --foot, the two together, is what the body keeps clear at its end. */
 #phone[data-platform=ios] > .page { --above: calc(var(--bar-h) + var(--inset-top)); --foot-own: 0px; --tabs: 0px; --foot: calc(var(--foot-own) + var(--tabs)); --edge: var(--ground); }
-/* A wide screen: the bars stand on the column of the rows. */
-#phone[data-platform=ios] > :is(.page, .tabbar) { --glass-side: max(16px, var(--gutter)); --tabs-side: max(var(--glass-side), calc((100cqw - 480px) / 2)); }
+/* A wide screen: the bars stand on the column of the rows. A bar with few tabs is only as wide as they need. */
+#phone[data-platform=ios] > :is(.page, .tabbar) { --glass-side: max(16px, var(--gutter)); --row-side: max(var(--glass-side), calc((100cqw - 480px) / 2)); --tabs-side: max(var(--row-side), calc((100cqw - var(--tab-n, 4) * 132px) / 2)); }
 #phone[data-platform=ios] > .page:has(> .body.chat) { --edge: var(--chat); background: var(--chat); }
 #phone[data-platform=ios] > .page.has-tabbar { --tabs: calc(var(--tab-h) + var(--tab-up)); bottom: 0; }
 #phone[data-platform=ios][data-keys=up] > .page { --tabs: 0px; } /* the keys lie over the tabs (30-keyboard.js) */

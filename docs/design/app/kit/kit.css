@@ -76,7 +76,7 @@
 .hd-who .hd-sub { line-height: 1.3; }
 a.hd-who:active { background: var(--raised); }
 
-.tabbar { position: absolute; z-index: 10; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); height: calc(var(--tabbar-h) + var(--inset-bottom)); padding-bottom: var(--inset-bottom); background: var(--bar); }
+.tabbar { position: absolute; z-index: 10; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(var(--tab-n, 4), minmax(0, 1fr)); height: calc(var(--tabbar-h) + var(--inset-bottom)); padding-bottom: var(--inset-bottom); background: var(--bar); }
 .tabbar > button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 0; text-align: center; color: var(--ink-2); }
 .tabbar > button[aria-current=page] { color: var(--ink); }
 .tabbar > button[aria-current=page] .t-tab { font-weight: 600; }

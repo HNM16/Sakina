@@ -243,6 +243,7 @@
     const box = document.createElement('div'); // not a template: what is made in one belongs to no document yet, and cannot be moved
     box.innerHTML = S.kit.tabbar(context(entry ?? state.solo ?? top()), screens.get((entry ?? drawn)?.id)?.tab);
     const bar = box.firstElementChild;
+    root().style.setProperty('--tab-n', bar.children.length); // the bar is as wide as its tabs need
     if (turn?.bar === was) { goOn(was, bar); turn.bar = bar; }
     was.replaceWith(bar);
   };
