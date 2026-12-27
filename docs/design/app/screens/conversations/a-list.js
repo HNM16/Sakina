@@ -53,20 +53,28 @@
 
   const idOf = (row) => new URLSearchParams(row.dataset.go.split('?')[1]).get('id');
 
-  // Closing a sheet or coming back draws the page again, so the place in it is kept with the page.
+  // The page may be drawn again, so the place in it is kept with the page.
   const keepPlace = (el, c) => {
     const body = el.querySelector('.body');
-    body.scrollTop = c.params.top ?? 0;
+    if (c.params.top) body.scrollTop = c.params.top;
+    // Read in the event itself, which comes once a frame, before anybody has written anything for that frame.
     body.addEventListener('scroll', () => { c.params.top = body.scrollTop; }, { passive: true });
   };
 
   // A change made while the list is in front (a swipe, an undo, a tick) shows at once.
-  // Under a sheet or a dialog there is nothing to do: closing it draws the list again.
-  document.addEventListener('conversations:changed', () => {
+  // Under a sheet or a dialog there is nothing to do: closing it draws a list that has changed again.
+  // Under another page the list may be waiting (runtime.js): it is made again when nothing moves.
+  document.addEventListener('conversations:changed', ({ detail }) => {
     const page = document.querySelector('#phone > .page:not(.leaving)');
+    S.whenStill(); // whatever waits is looked through
     if (document.querySelector('#phone > .overlay')) return;
+    if (page?.oneRow?.(detail)) return;
     if (['conversations/list', 'conversations/archive'].includes(page?.dataset.screen)) S.paint('none');
   });
+
+  // What the list was drawn from: its params -> { html, rows: Map(chat -> its row), row(chat) }. A tick changes one row
+  // of it, and then that row is drawn again and not all of them, which would take five frames.
+  const drawn = new WeakMap();
 
   const archive = (c, ids) => {
     for (const id of ids) V.setChat(id, { archived: true });
@@ -77,6 +85,52 @@
   const picking = (c) => c.params.picked ?? (c.state === 'selecting' ? new Set(['mahalla', 'umed']) : null);
   const endPicking = (c) => { delete c.params.picked; delete c.params.state; };
 
+  const drawList = (c) => {
+    if (A.pick) { c.params.picked = new Set([A.pick]); A.pick = null; }
+    const picked = c.state === 'loading' ? null : picking(c);
+    let header = K.header({
+      title: c.t('kit.tab.chats'),
+      large: true,
+      actions: [
+        { icon: 'search', label: c.t('kit.search'), go: 'conversations/search' },
+        { icon: 'edit_square', only: 'ios', label: c.t('conversations.new_chat'), go: 'people/new-chat' },
+      ],
+    });
+    const fab = K.fab({ label: c.t('conversations.new_chat'), go: 'people/new-chat' });
+    if (c.state === 'loading') return K.page({ header, children: K.skeleton({ rows: 8 }), fab });
+
+    if (picked) {
+      // t-row, not t-title: beside three buttons «Интихобшуда:» splits in the middle at large text.
+      header = `<header class="hd conversations-pick">${K.iconButton({ icon: 'close', label: c.t('kit.cancel'), act: 'pick-end' })}<div class="hd-title"><h1 class="t-row">${c.esc(c.t('conversations.picked', { n: picked.size }))}</h1></div><div class="hd-actions">${K.iconButton({ icon: 'mark_chat_read', label: c.t('conversations.mark_read'), act: 'pick-read' })}${K.iconButton({ icon: 'archive', label: c.t('conversations.to_archive'), act: 'pick-archive' })}</div></header>`;
+    }
+    if (c.state === 'offline') header += K.banner();
+
+    const chats = c.state === 'empty' ? [] : W.chats.filter((x) => !x.archived && W.get(x.id));
+    chats.sort((a, b) => !!b.pinned - !!a.pinned);
+    const one = (chat) => {
+      if (picked) {
+        const row = chatRow(c, chat, { picked: picked.has(chat.id) });
+        return row.replace('<a class="', `<a role="checkbox" aria-checked="${picked.has(chat.id)}" data-pick="${c.esc(chat.id)}" class="`);
+      }
+      return chatRow(c, chat, {
+        swipe: { icon: 'archive', label: c.t('conversations.to_archive'), act: 'archive', id: chat.id, open: c.state === 'swiped' && chat.id === 'mahalla' },
+      });
+    };
+    const rows = chats.map(one);
+    // While choosing, the archive line stays but cannot be opened, so no row moves under the finger.
+    const archived = W.chats.some((x) => x.archived);
+    const line = archived
+      ? `<div class="conversations-archive">${K.row({ leadIcon: 'archive', title: c.t('conversations.archive'), ...(picked ? { disabled: true } : { go: 'conversations/archive' }) })}</div>`
+      : '';
+    if (!chats.length) {
+      const words = archived ? 'all_archived' : 'list_empty';
+      // One button for one action: here it is in the middle, so the round one is not drawn.
+      return K.page({ header, children: line + K.empty({ title: c.t(`conversations.${words}_title`), body: c.t(`conversations.${words}_body`), action: { label: c.t('conversations.new_chat'), kind: 'filled', go: 'people/new-chat' } }) });
+    }
+    if (!picked) drawn.set(c.params, { rows: new Map(chats.map((chat, i) => [chat.id, rows[i]])), row: one });
+    return K.page({ header, children: line + rows.join(''), fab: picked ? '' : fab });
+  };
+
   S.screen('conversations/list', {
     dept: 'conversations',
     title: 'Chats',
@@ -84,50 +138,17 @@
     states: ['default', 'loading', 'empty', 'offline', 'swiped', 'selecting'],
     why: 'See who needs you, and answer them first.',
     needs: 'Pin and archive on the server; last message, unread count and read ticks kept current.',
+    keep: true,
     render(c) {
-      if (A.pick) { c.params.picked = new Set([A.pick]); A.pick = null; }
-      const picked = c.state === 'loading' ? null : picking(c);
-      let header = K.header({
-        title: c.t('kit.tab.chats'),
-        large: true,
-        actions: [
-          { icon: 'search', label: c.t('kit.search'), go: 'conversations/search' },
-          { icon: 'edit_square', only: 'ios', label: c.t('conversations.new_chat'), go: 'people/new-chat' },
-        ],
-      });
-      const fab = K.fab({ label: c.t('conversations.new_chat'), go: 'people/new-chat' });
-      if (c.state === 'loading') return K.page({ header, children: K.skeleton({ rows: 8 }), fab });
-
-      if (picked) {
-        // t-row, not t-title: beside three buttons «Интихобшуда:» splits in the middle at large text.
-        header = `<header class="hd conversations-pick">${K.iconButton({ icon: 'close', label: c.t('kit.cancel'), act: 'pick-end' })}<div class="hd-title"><h1 class="t-row">${c.esc(c.t('conversations.picked', { n: picked.size }))}</h1></div><div class="hd-actions">${K.iconButton({ icon: 'mark_chat_read', label: c.t('conversations.mark_read'), act: 'pick-read' })}${K.iconButton({ icon: 'archive', label: c.t('conversations.to_archive'), act: 'pick-archive' })}</div></header>`;
-      }
-      if (c.state === 'offline') header += K.banner();
-
-      const chats = c.state === 'empty' ? [] : W.chats.filter((x) => !x.archived && W.get(x.id));
-      chats.sort((a, b) => !!b.pinned - !!a.pinned);
-      const rows = chats.map((chat) => {
-        if (picked) {
-          const row = chatRow(c, chat, { picked: picked.has(chat.id) });
-          return row.replace('<a class="', `<a role="checkbox" aria-checked="${picked.has(chat.id)}" data-pick="${c.esc(chat.id)}" class="`);
-        }
-        return chatRow(c, chat, {
-          swipe: { icon: 'archive', label: c.t('conversations.to_archive'), act: 'archive', id: chat.id, open: c.state === 'swiped' && chat.id === 'mahalla' },
-        });
-      });
-      // While choosing, the archive line stays but cannot be opened, so no row moves under the finger.
-      const archived = W.chats.some((x) => x.archived);
-      const line = archived
-        ? `<div class="conversations-archive">${K.row({ leadIcon: 'archive', title: c.t('conversations.archive'), ...(picked ? { disabled: true } : { go: 'conversations/archive' }) })}</div>`
-        : '';
-      if (!chats.length) {
-        const words = archived ? 'all_archived' : 'list_empty';
-        // One button for one action: here it is in the middle, so the round one is not drawn.
-        return K.page({ header, children: line + K.empty({ title: c.t(`conversations.${words}_title`), body: c.t(`conversations.${words}_body`), action: { label: c.t('conversations.new_chat'), kind: 'filled', go: 'people/new-chat' } }) });
-      }
-      return K.page({ header, children: line + rows.join(''), fab: picked ? '' : fab });
+      drawn.delete(c.params);
+      const html = drawList(c);
+      drawn.set(c.params, { ...drawn.get(c.params), html });
+      return html;
     },
+    refresh: (el, c) => S.screens.get('conversations/list').render(c) === el.shows(),
     mount(el, c) {
+      const now = drawn.get(c.params);
+      el.shows = () => now.html;
       if (c.state === 'loading') {
         // Nothing has come yet, so nothing can be unread. The bar counts the sample chats.
         const tab = document.querySelector('#phone > .tabbar [data-tab=chats]');
@@ -139,6 +160,25 @@
       // The room the round button had stays, or the end of the list would jump.
       if (picked) el.querySelector('.body').classList.add('has-fab');
       keepPlace(el, c);
+
+      /** A message of mine says something else (its tick): only its row is drawn again. Gives back whether that was enough. */
+      el.oneRow = ({ chat: id, id: n }) => {
+        const chat = W.chats.find((x) => x.id === id);
+        const row = [...el.querySelectorAll('.row.chat')].find((x) => idOf(x) === id);
+        if (!now.rows || n === undefined || W.messages[id]?.[n]?.from !== 'me' || !row || !chat || chat.archived || !row.parentElement.matches('.swipe:not(.open, .moving)')) return false;
+        const first = W.chats.filter((x) => !x.archived && W.get(x.id)).sort((a, b) => !!b.pinned - !!a.pinned);
+        if (first.length !== now.rows.size || [...now.rows.keys()].some((x, i) => x !== first[i].id)) return false; // it has moved up
+        const html = now.row(chat);
+        if (html === now.rows.get(id)) return true;
+        const box = document.createElement('template');
+        box.innerHTML = html;
+        const held = row.parentElement.contains(document.activeElement);
+        row.parentElement.replaceWith(box.content);
+        now.html = now.html.replace(now.rows.get(id), () => html);
+        now.rows.set(id, html);
+        if (held) [...el.querySelectorAll('.row.chat')].find((x) => idOf(x) === id).focus({ preventScroll: true });
+        return true;
+      };
 
       const redraw = (focus) => {
         S.paint('none');
@@ -192,6 +232,7 @@
     states: ['default', 'empty'],
     why: 'Chats put aside, and the way to bring one back.',
     needs: 'Archive on the server.',
+    keep: true,
     render(c) {
       const header = K.header({ back: true, title: c.t('conversations.archive') });
       const chats = c.state === 'empty' ? [] : W.chats.filter((x) => x.archived && W.get(x.id));

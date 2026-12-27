@@ -5,41 +5,55 @@
   const on = () => S.android.on();
 
   /* ---- the pill ---------------------------------------------------------------
-   * The strip says where the pill is: the page that is coming in starts exactly as far from its place
-   * as the strip stands from its section, also when a second tap turned it on the way. So the pill
-   * takes that start, that time and that curve, and nothing has to be remembered from the old bar.
+   * The strip says where it goes: from where (a second tap turns it on the way, so this may be half a tab),
+   * to which tab, how long and on what curve. The pill goes by the same, so it stands with the pages.
    * No strip (a page opening, a repaint, in through sign-in), no travel.
+   * Nothing is measured here, so nothing is laid out before the first frame: the pill lies in the tab it
+   * goes to, in a box as wide as a tab, and one tab of the way is 100% of it (bars.css).
    */
+  let wide = 0; // the phone's width, told by the browser when it changes
+  new ResizeObserver(([e]) => { wide = e.contentRect.width; }).observe(host);
+
   const travel = () => {
-    if (!on() || S.android.slow() || S.android.still() || host.dataset.moving !== 'strip') return;
+    const strip = S.strip; // the kit's: there only while the sections move
+    if (!strip || !on() || S.android.slow() || S.android.still()) return;
     const bar = host.querySelector(':scope > .tabbar');
     const tabs = [...(bar?.querySelectorAll(':scope > button') ?? [])];
-    const to = tabs.findIndex((b) => b.hasAttribute('aria-current'));
-    const page = host.querySelector(':scope > .page:not(.leaving)');
-    const run = page?.getAnimations().find((a) => a.id !== 'turn' && a.effect.getKeyframes()[0]?.transform?.startsWith('translate3d'));
-    if (to < 0 || !run) return;
-    const from = to - parseFloat(run.effect.getKeyframes()[0].transform.slice('translate3d('.length)) / 100;
-    const { duration, easing } = run.effect.getTiming();
+    const home = tabs[strip.to]?.querySelector('.tab-ic');
+    if (!home || bar.hasAttribute('data-a-travel')) return;
+    const { from, to, duration, easing } = strip;
     const timing = { duration, easing, fill: 'both' };
-
-    const whole = bar.getBoundingClientRect(), cell = tabs[to].querySelector('.tab-ic').getBoundingClientRect();
-    const scale = whole.width / bar.offsetWidth; // a phone drawn smaller than it is
-    const width = tabs[to].getBoundingClientRect().width / scale;
     const pill = document.createElement('span');
     pill.className = 'a-pill';
     pill.setAttribute('aria-hidden', 'true');
-    pill.style.left = `${(cell.left - whole.left) / scale}px`;
-    pill.style.top = `${(cell.top - whole.top) / scale}px`;
-    bar.prepend(pill);
+    home.prepend(pill);
     bar.setAttribute('data-a-travel', '');
 
-    // A number's ring is the tone it lies on: it changes as the pill comes under it, or leaves it.
-    const ring = (i, a, b) => tabs[i]?.querySelector('.badge')?.animate([{ outlineColor: `var(${a})` }, { outlineColor: `var(${b})` }], timing);
-    ring(to, '--bar', '--pressed');
-    if (Math.round(from) !== to) ring(Math.round(from), '--pressed', '--bar');
+    // A number's ring is the tone it lies on. On the way every ring is the bar's, and on it lies a second one
+    // in the pill's tone, there only while the pill is under the number. It comes and goes in one step, by
+    // opacity, on the pill's own timing, whose offsets are shares of the way.
+    const tab = wide / tabs.length || 180; // px
+    const rings = [];
+    tabs.forEach((button, i) => {
+      const badge = button.querySelector('.badge');
+      if (!badge) return;
+      // where the pill's middle is, in tabs, while its 56 px lie under the number, 12 px past the tab's middle
+      const low = i + (12 - 28) / tab, high = i + (12 + 28) / tab;
+      const [start, end] = from === to
+        ? (to > low && to < high ? [0, 1] : [1, 1])
+        : [(low - from) / (to - from), (high - from) / (to - from)].sort((a, b) => a - b).map((p) => Math.min(1, Math.max(0, p)));
+      if (start >= end) return; // the pill never comes under it
+      const steps = [[0, start > 0 ? 0 : 1], ...(start > 0 ? [[start, 0], [start, 1]] : []), ...(end < 1 ? [[end, 1], [end, 0]] : []), [1, end < 1 ? 0 : 1]];
+      const ring = document.createElement('i');
+      ring.className = 'a-ring';
+      ring.setAttribute('aria-hidden', 'true');
+      badge.append(ring);
+      rings.push(ring);
+      ring.animate(steps.map(([offset, opacity]) => ({ offset, opacity })), timing);
+    });
 
-    pill.animate([{ transform: `translateX(${(from - to) * width}px)` }, { transform: 'translateX(0px)' }], timing)
-      .finished.then(() => { pill.remove(); bar.removeAttribute('data-a-travel'); }, () => {});
+    pill.animate([{ transform: `translateX(${(from - to) * 100}%)` }, { transform: 'translateX(0%)' }], timing)
+      .finished.then(() => { for (const n of [pill, ...rings]) n.remove(); bar.removeAttribute('data-a-travel'); }, () => {});
   };
 
   /* ---- a scrolled list ------------------------------------------------------- */
@@ -52,15 +66,22 @@
     page.toggleAttribute('data-a-scrolled', under);
   };
 
+  // Every frame of a scroll comes here: a chat is nothing to it, and the rest is one question, whether the
+  // line at 1 px has been crossed.
   document.addEventListener('scroll', (e) => {
-    if (e.target.matches?.('#phone > .page > .body')) tone(e.target.parentElement, !e.target.parentElement.classList.contains('leaving'));
+    const body = e.target;
+    if (!on() || !body.matches?.('#phone > .page > .body:not(.chat)')) return;
+    const page = body.parentElement;
+    if ((body.scrollTop >= 1) !== page.hasAttribute('data-a-scrolled')) tone(page, !page.classList.contains('leaving'));
   }, { capture: true, passive: true });
 
-  document.addEventListener('painted', () => {
+  document.addEventListener('painted', (e) => {
+    if (e.kept) return; // the page in front is the one that was there: its bar and its tone are as they were
     travel();
     // The list is put back where it was just after this, by the runtime or the screen itself.
     queueMicrotask(() => { for (const page of host.querySelectorAll(':scope > .page:not(.leaving)')) tone(page, false); });
   });
-  // A page under a finger, or passing in the strip: it has its place already.
-  document.addEventListener('pictured', (e) => tone(e.detail.el, false));
+  // A page under a finger, passing in the strip, or waiting: the kit has put it where it was left. One left at
+  // the top needs no question, which would lay it out.
+  document.addEventListener('pictured', (e) => { if (e.detail.entry.place?.y >= 1) tone(e.detail.el, false); });
 })();

@@ -71,6 +71,11 @@
     }
   };
 
-  document.addEventListener('painted', () => host.querySelectorAll(':scope > .page').forEach(dress));
+  // Only the page in front (a picture has its own event), and not one that was kept or has waited: what was added
+  // is still on it, and the sizes are watched.
+  document.addEventListener('painted', (e) => {
+    const page = e.kept === true || e.ready === true ? null : host.querySelector(':scope > .page:not(.leaving)');
+    if (page) dress(page);
+  });
   document.addEventListener('pictured', (e) => dress(e.detail.el));
 })();

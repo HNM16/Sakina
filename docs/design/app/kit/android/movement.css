@@ -8,6 +8,7 @@
 #phone[data-platform=android] { --page-time: var(--a-slow); --page-curve: var(--a-spring); }
 
 /* A page that a drag can take is not painted blue by it. A finger never selects by dragging; a mouse did, and
-   the kit then left the page where it was. Fields keep their own selection. The condition is the kit's: a Back
-   button, or a cross, in the header. */
-#phone[data-platform=android] > .page:has(> header [data-back], > header > .ib:first-child) { -webkit-user-select: none; user-select: none; }
+   the kit then left the page where it was. Fields keep their own selection. data-leave is the kit's mark of
+   such a page (a Back button or a cross in the header), there before the page is put in: user-select is
+   inherited, so a mark that came later would style the whole page again. */
+#phone[data-platform=android] > .page[data-leave] { -webkit-user-select: none; user-select: none; }

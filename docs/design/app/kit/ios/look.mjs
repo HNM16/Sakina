@@ -35,7 +35,7 @@ for (const ref of a) for (const theme of o.theme === 'both' ? ['night', 'day'] :
   if (o.scroll) { await page.evaluate((y) => { const b = document.querySelector('#phone > .page:not(.leaving) > .body'); if (b) b.scrollTop = y < 0 ? b.scrollHeight : y; }, o.scroll); await page.waitForTimeout(500); }
   if (o.act) await page.evaluate(o.act);
   if (o.frames) for (const ms of o.frames.split(',')) { // every running animation held at the same moment
-    await page.evaluate((t) => document.getAnimations().forEach((x) => { x.pause(); x.currentTime = Number(t); }), ms);
+    await page.evaluate((t) => document.getAnimations().filter((x) => x.timeline === document.timeline).forEach((x) => { x.pause(); x.currentTime = Number(t); }), ms); // one tied to a scroll has no time
     await page.screenshot({ path: join(out, `${name}.${String(ms).padStart(4, '0')}.png`) });
   } else { if (o.act) await page.waitForTimeout(600); await page.screenshot({ path: join(out, `${name}.png`) }); }
   if (!glass) continue;

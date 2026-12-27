@@ -4,6 +4,8 @@ Two benchmarks, both runnable, both with a pass/fail bar. Numbers below are from
 this repository on a dev container — the shape is what matters, not the absolute
 values on your hardware.
 
+The design prototype has a third one of its own: [120 frames a second](#120-frames-a-second).
+
 ```bash
 pnpm bench             # both
 pnpm bench:fps         # frame rate under message load (needs playwright)
@@ -138,6 +140,66 @@ introduced, worth recording because they are what "unverified" actually means:
 - **`notifyListeners()` after dispose throws.** A frame callback scheduled just
   before sign-out would fire against a disposed `ChangeNotifier`. Every notify
   path is now guarded, including after each `await`.
+
+---
+
+## 120 frames a second
+
+[An iPhone Pro since the 13, an iPhone 17 and an Air][promotion] draw up to 120 pictures a second:
+**8.3 ms** for each. Many cheaper Android phones draw 90: 11.1 ms.
+
+**The limits** for the prototype, with the processor slowed four times: the first picture 50 ms
+after the touch (a chat 55, a long one 65, a sheet or Back under a finger 33), a usual frame
+8.3, the longest 12, or 16.7 where a whole page moves. They stand in `tools/design-lab/frames.mjs`.
+
+**How to run the check:**
+
+```bash
+export NODE_PATH=$(npm root -g)
+node tools/design-lab/frames.mjs --only seen                                 # what nobody should see
+node tools/design-lab/frames.mjs --platform ios --only open-,back- --budget  # times; fails over a limit
+node tools/design-lab/frames.mjs --root <another copy> --only open-,back-    # another version
+```
+
+`seen` fails when a page is dark for a frame, shows something old, or is in sight while it only
+waits. Times depend on the machine: the same code took half as long again a few hours later.
+So a time counts only beside another version measured right after it.
+
+**What a browser can show, and what only a phone can.** The check is Chromium. It finds work that is
+too long for a frame. It knows nothing of Safari, of the glass, which the graphics chip draws, or
+of a hot phone. In Safari a page under a finger [stays near 60][flag] unless this is turned off:
+Settings, Apps, Safari, Advanced, Feature Flags, "Prefer Page Rendering Updates near 60fps".
+The trial app counts the frames of a real phone, on a page behind its small button.
+
+**Rules for the Flutter app**
+
+1. Keep what asks for 120, and its tests: [`CADisableMinimumFrameDurationOnPhone`][promotion] in
+   `Info.plist`, `preferHighestRefreshRate()` in `MainActivity.kt`.
+2. Measure [in profile mode on a real phone][profile]: the UI and the raster thread each under 8.3 ms.
+3. Move a child that is built once (`SlideTransition`, `AnimatedBuilder`). [No `setState` for every frame][practice].
+4. On what moves [no `Opacity` and no `saveLayer`][practice]; corners by `borderRadius`; never animate a blur.
+5. A new page first draws only what is seen, from memory. The rest waits until it has arrived.
+6. Long lists are [built lazily][practice], without `shrinkWrap`. Every message has a key.
+7. Photos are decoded at the size they are shown.
+8. Try the first run on a phone below Android 10, where Flutter [draws in an older way][impeller].
+
+**Not inside the limits yet**, all in the iPhone look. The middle of nine runs on a slow evening, the
+version before this work in brackets:
+
+- While the chat list scrolls and the tab bar gets small and large, the longest frame is 16 ms (27),
+  and 16 frames are over 8.3 (12) where 2 are allowed.
+- The first picture takes 69 ms for Back by button (208), 63 for the message menu (86), 47 for
+  sending (57).
+
+**Not confirmed.** None of this was seen in Safari or on a phone. "Most iPhones have 120 Hz" has no figures
+behind it: Apple's list leaves out every iPhone up to the 16 that is not a Pro. How many people here
+have such a phone, and what 120 costs in battery, is not known either.
+
+[promotion]: https://developer.apple.com/documentation/quartzcore/optimizing-iphone-and-ipad-apps-to-support-promotion-displays
+[flag]: https://github.com/WebKit/WebKit/blob/main/Source/WTF/Scripts/Preferences/UnifiedWebPreferences.yaml
+[profile]: https://docs.flutter.dev/perf/ui-performance
+[practice]: https://docs.flutter.dev/perf/best-practices
+[impeller]: https://docs.flutter.dev/perf/impeller
 
 ---
 

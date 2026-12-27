@@ -20,13 +20,19 @@ body { font-family: 'IBM Plex Sans', system-ui, sans-serif; background: #d9dde3;
 
 /* The browser keeps its own side-swipe to itself: a drag to the right is Sakina's Back (kit.js). */
 html, body, #phone { overscroll-behavior-x: none; }
-#phone, #phone > .page, #phone > .page .body { touch-action: pan-y pinch-zoom; } /* #phone: while taps are held it is what a finger touches */
+#phone, #phone > .page, #phone > .page .body, #phone > .hold { touch-action: pan-y pinch-zoom; }
 /* A sheet is pulled down by its head. */
 #phone > .overlay.kind-sheet .sheet-head { touch-action: none; }
 /* A page that has just arrived takes no taps, and neither does what a sheet has just uncovered: a second
-   tap presses nothing there. While the strip runs only the pages wait, because the tab bar turns it. */
-#phone[data-moving=strip] > .page { pointer-events: none; }
-#phone[data-moving=all] * { pointer-events: none !important; }
+   tap presses nothing there. A veil takes them (runtime.js, hold). While the strip runs it lies over the
+   pages only, because the tab bar turns it. When nothing moves it is hidden: even clear, it would have the
+   browser draw what lies under it in other layers. */
+#phone > .hold { display: block; visibility: hidden; position: absolute; inset: 0; z-index: 60; }
+#phone[data-moving] > .hold { visibility: visible; }
+#phone[data-moving=strip] > .hold { z-index: 9; }
+
+/* A page that waits lies under the page in front, whichever was put in first (runtime.js, «a page that waits»). */
+#phone > .page.leaving.ready { z-index: -1; }
 
 /* On a phone, or when bare: the app and nothing else. */
 @media (max-width: 760px) { #stage { display: block; } #gallery { display: none; } #phone { width: 100vw; height: 100dvh; border-radius: 0; margin: 0; } }

@@ -23,8 +23,12 @@
 #phone[data-platform=android] .tabbar > button:not([aria-current]) .tab-ic > .badge { transition: outline-color var(--a-fade) var(--a-ease); }
 #phone[data-platform=android] .tabbar > button:is([aria-current=page], :active) .tab-ic > .badge { outline-color: var(--pressed); transition: none; }
 
-/* The pill on its way along the strip (bars.js). Under the icons; the resting one waits. */
-#phone[data-platform=android] .tabbar > .a-pill { position: absolute; width: 56px; height: 32px; border-radius: var(--a-on); background: var(--pressed); pointer-events: none; }
+/* The pill on its way along the strip (bars.js): in the tab it goes to, under everything on the bar. Its box is as
+   wide as a tab, so that one tab of the way is 100% of it and nothing has to be measured. The resting one waits. */
+#phone[data-platform=android] .tabbar .a-pill { --a-tab: calc((100cqw - var(--inset-left) - var(--inset-right)) / var(--tab-n, 4)); position: absolute; z-index: -1; top: 0; left: calc(50% - var(--a-tab) / 2); width: var(--a-tab); height: 32px; pointer-events: none; }
+#phone[data-platform=android] .tabbar .a-pill::before { content: ''; position: absolute; top: 0; bottom: 0; left: calc(50% - 28px); width: 56px; border-radius: var(--a-on); background: var(--pressed); }
+/* a number's ring in the pill's tone, over its own, which is the bar's meanwhile */
+#phone[data-platform=android] .tabbar .badge > .a-ring { position: absolute; inset: -2px; border: 2px solid var(--pressed); border-radius: var(--a-on); opacity: 0; pointer-events: none; }
 #phone[data-platform=android] .tabbar[data-a-travel] > button[aria-current]:not(:active) .tab-ic { background: transparent; outline-color: transparent; }
 #phone[data-platform=android] .tabbar[data-a-travel] > button[aria-current]:not(:active) .tab-ic > .badge { outline-color: var(--bar); }
 
@@ -46,5 +50,5 @@
 
 @media (prefers-contrast: more) {
   #phone[data-platform=android] .tabbar > button[aria-current=page] .tab-ic,
-  #phone[data-platform=android] .tabbar > .a-pill { outline: 2px solid var(--ink); outline-offset: -2px; }
+  #phone[data-platform=android] .tabbar .a-pill::before { outline: 2px solid var(--ink); outline-offset: -2px; }
 }

@@ -29,11 +29,12 @@ export function build({ out = "dev.html" } = {}) {
   writeFileSync(join(app, "kit/icons.js"), `window.Sakina.icons=${JSON.stringify(icons)};\n`);
   const js = walk(join(app, "screens"), ".js").map((f) => relative(app, f));
   const css = walk(join(app, "screens"), ".css").map((f) => relative(app, f));
-  // The iPhone team and the Android team each own a folder in the kit.
+  // The iPhone team and the Android team each own a folder in the kit. Their style sheets say whose they are
+  // (data-kit), and runtime.js keeps the other platform's switched off.
   const teams = ["ios", "android"].map((p) => join(app, "kit", p)).filter(existsSync);
   const own = (ext) => teams.flatMap((d) => walk(d, ext)).map((f) => relative(app, f));
   const html = readFileSync(join(app, "index.html"), "utf8")
-    .replace("<!--PLATFORM-CSS-->", own(".css").map((c) => `<link rel="stylesheet" href="${c}">`).join("\n"))
+    .replace("<!--PLATFORM-CSS-->", own(".css").map((c) => `<link rel="stylesheet" href="${c}" data-kit="${c.split("/")[1]}">`).join("\n"))
     .replace("<!--PLATFORM-JS-->", own(".js").map((s) => `<script src="${s}"></script>`).join("\n"))
     .replace("<!--SCREEN-CSS-->", css.map((c) => `<link rel="stylesheet" href="${c}">`).join("\n"))
     .replace("<!--SCREENS-->", js.map((s) => `<script src="${s}"></script>`).join("\n"));
@@ -57,11 +58,11 @@ export function bundle(target) {
     .replace("</title>", `</title>\n<meta name="claude:search" content="${about}">`)
     .replace(/<(script src|link rel="stylesheet" href)="screens\/systems\/[^>]+>(<\/script>)?\n?/g, "")
     .replace("</body>", '<script src="kit/start.js"></script>\n</body>')
-    .replace(/<link rel="stylesheet" href="([^"]+)">/g, (_, h) => {
+    .replace(/<link rel="stylesheet" href="([^"]+)"( data-kit="\w+")?>/g, (_, h, kit = "") => {
       let css = readFileSync(join(app, h), "utf8");
       css = css.replace(/url\('([^']+\.ttf)'\)/g, (_, u) =>
         `url(data:font/ttf;base64,${readFileSync(join(app, dirname(h), u)).toString("base64")})`);
-      return `<style>${css}</style>`;
+      return `<style${kit}>${css}</style>`;
     })
     .replace(/<script src="([^"]+)"><\/script>/g, (_, s) => {
       const body = s === "kit/icons.js" ? `window.Sakina.icons=${JSON.stringify(slim)};` : readFileSync(join(app, s), "utf8");

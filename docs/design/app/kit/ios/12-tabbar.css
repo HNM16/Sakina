@@ -1,47 +1,100 @@
 /* iPhone: the tab bar is one capsule of glass that floats. The box round it keeps the full width and takes
-   no touches: kit.js asks for its height to place the snack. ::before is the glass, ::after the lens under
-   the chosen tab. --tab-up is what lies under the glass. */
-#phone[data-platform=ios] { --tab-h: 60px; --tab-up: max(12px, calc(var(--inset-bottom) - 10px)); }
-@container phone (max-height: 479px) { #phone[data-platform=ios] > :is(.page, .tabbar) { --tab-h: 48px; } } /* a turned phone */
+   no touches: kit.js asks for its height to place the snack. .ios-glass is the wide capsule, ::before the
+   small one, ::after the lens under the chosen tab. --tab-up is what lies under the glass. */
+/* --tab-small is the small capsule's height in the wide one's, --tab-nw its width of 60 before it is made so
+   much smaller: a turned phone has the lower bar. */
+#phone[data-platform=ios] { --tab-h: 60px; --tab-up: max(12px, calc(var(--inset-bottom) - 10px)); --tab-small: .866667; --tab-nw: 69.2308px; }
+@container phone (max-height: 479px) { #phone[data-platform=ios] > :is(.page, .tabbar) { --tab-h: 48px; --tab-small: .833333; --tab-nw: 72px; } } /* a turned phone */
 
 #phone[data-platform=ios] > .tabbar { --l: max(var(--tabs-side), var(--inset-left)); --r: max(var(--tabs-side), var(--inset-right)); --out: calc(var(--l) - max(var(--row-side), var(--inset-left))); --i: 0; height: auto; padding: 0 calc(var(--r) + 4px) var(--tab-up) calc(var(--l) + 4px); background: none; pointer-events: none; }
-#phone[data-platform=ios] > .tabbar::before { content: ''; position: absolute; z-index: -1; left: var(--l); right: var(--r); top: 0; height: var(--tab-h); border-radius: 30px; background: var(--glass-tint); -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter); box-shadow: var(--glass-rim), var(--glass-shadow); transition: left .32s var(--glide), right .32s var(--glide), top .32s var(--glide), height .32s var(--glide); }
+/* It makes room (12-tabbar.js) without a property that is laid out or painted again, so that Safari can give it
+   the screen's own rate. The wide capsule is made smaller all round by --tab-small, from its foot, and at the
+   same time a cut moves in from its end while the pane inside moves back by as much: at every moment one
+   capsule, its ends round. When it has arrived the small one, which lay in its place unseen, is shown and the
+   wide one is not. Opening, the other way round. MOTION.md: the bar makes room. */
+#phone[data-platform=ios] > .tabbar > .ios-glass { position: absolute; z-index: -2; left: var(--l); width: calc(100% - var(--l) - var(--r)); top: 0; height: var(--tab-h); pointer-events: none; transform-origin: 0 100%; }
+/* At rest the glass is one piece, its rim and shadow its own. A cut would take the shadow, so on the way
+   (data-way) .ios-glass-clip cuts and the shadow is drawn beside it, in two parts that travel with the end of
+   the glass: .ios-glass-cap is the round end, and .ios-glass-under all before it, where the whole shadow stands
+   still as the pane does. The two fade into each other over 24px, or a hairline shows where they meet. Both reach
+   only to the phone's own edges: below them the browser draws the whole page again in every frame of the way,
+   and beside them the page is made wider. */
+/* a pixel larger than the glass all round, so that it cuts none of the glass's own soft edge */
+#phone[data-platform=ios] > .tabbar .ios-glass-cut { position: absolute; inset: -1px; }
+#phone[data-platform=ios] > .tabbar .ios-glass-clip { position: absolute; inset: 0; border-radius: 31px; }
+#phone[data-platform=ios] > .tabbar[data-way] .ios-glass-clip { overflow: hidden; }
+#phone[data-platform=ios] > .tabbar :is(.ios-glass-under, .ios-glass-cap) { position: absolute; visibility: hidden; }
+#phone[data-platform=ios] > .tabbar[data-way] :is(.ios-glass-under, .ios-glass-cap) { visibility: visible; }
+#phone[data-platform=ios] > .tabbar .ios-glass-under { top: -39px; bottom: calc(1px - var(--tab-up)); left: calc(1px - var(--l)); right: 37px; overflow: hidden; -webkit-mask-image: linear-gradient(90deg, var(--viewer) calc(100% - 24px), transparent); mask-image: linear-gradient(90deg, var(--viewer) calc(100% - 24px), transparent); }
+#phone[data-platform=ios] > .tabbar .ios-glass-wide { position: absolute; top: 40px; bottom: var(--tab-up); left: var(--l); right: -36px; border-radius: 30px; box-shadow: var(--glass-shadow); }
+#phone[data-platform=ios] > .tabbar .ios-glass-cap { top: -39px; bottom: calc(1px - var(--tab-up)); left: calc(100% - 61px); right: calc(1px - var(--r)); overflow: hidden; -webkit-mask-image: linear-gradient(90deg, transparent, var(--viewer) 24px); mask-image: linear-gradient(90deg, transparent, var(--viewer) 24px); }
+#phone[data-platform=ios] > .tabbar .ios-glass-cap::before { content: ''; position: absolute; top: 40px; bottom: var(--tab-up); right: var(--r); width: 100px; border-radius: 30px; box-shadow: var(--glass-shadow); }
+#phone[data-platform=ios] > .tabbar .ios-glass-pane { position: absolute; inset: 1px; border-radius: 30px; background: var(--glass-tint); -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter); box-shadow: var(--glass-rim), var(--glass-shadow); }
+#phone[data-platform=ios] > .tabbar[data-way] .ios-glass-pane { box-shadow: var(--glass-rim); }
+/* the rim round the end that the cut makes, seen only while it moves */
+#phone[data-platform=ios] > .tabbar .ios-glass-end { position: absolute; top: 1px; bottom: 1px; right: 1px; width: 30px; border-radius: 0 30px 30px 0; box-shadow: var(--glass-rim); -webkit-mask-image: linear-gradient(90deg, transparent, var(--viewer) 70%); mask-image: linear-gradient(90deg, transparent, var(--viewer) 70%); opacity: 0; }
+#phone[data-platform=ios] > .tabbar::before { content: ''; position: absolute; z-index: -1; left: calc(var(--l) - var(--out)); width: 60px; top: 8px; height: calc(var(--tab-h) - 8px); border-radius: 30px; pointer-events: none; opacity: 0; background: var(--glass-tint); -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter); box-shadow: var(--glass-rim), var(--glass-shadow); }
 #phone[data-platform=ios] > .tabbar::after { content: ''; position: absolute; z-index: -1; top: 4px; left: calc(var(--l) + 4px); width: calc((100% - var(--l) - var(--r) - 8px) / var(--tab-n, 4)); height: calc(var(--tab-h) - 8px); border-radius: 26px; background: var(--glass-fill); transform: translateX(calc(var(--i) * 100%)); transition: opacity .14s; }
-#phone[data-platform=ios] > .tabbar[data-home]::after { transition: transform .2s var(--settle), opacity .14s; }
 #phone[data-platform=ios] > .tabbar:has(> :nth-child(2)[aria-current]) { --i: 1; }
 #phone[data-platform=ios] > .tabbar:has(> :nth-child(3)[aria-current]) { --i: 2; }
 #phone[data-platform=ios] > .tabbar:has(> :nth-child(4)[aria-current]) { --i: 3; }
 /* every word is ink: a quieter one cannot be read on glass */
-#phone[data-platform=ios] > .tabbar > button { position: relative; height: var(--tab-h); border-radius: 30px; color: var(--ink); pointer-events: auto; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; transition: transform .32s var(--glide), opacity .14s .1s; } /* a tab is seen only where the glass has come */
+#phone[data-platform=ios] > .tabbar > button { position: relative; height: var(--tab-h); border-radius: 30px; color: var(--ink); pointer-events: auto; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 #phone[data-platform=ios] > .tabbar > button:focus-visible { outline-offset: -4px; } /* round, where the lens lies */
 #phone[data-platform=ios] > .tabbar .t-tab { transition: opacity .14s; }
 #phone[data-platform=ios] > .tabbar .tab-ic > .badge { box-shadow: none; }
 /* held, or under a finger that slides: the icon grows a little */
-#phone[data-platform=ios] > .tabbar > button .tab-ic { background: none; transition: transform var(--lift) var(--settle); }
-#phone[data-platform=ios] > .tabbar > button:is(:active, [data-held]) .tab-ic { background: none; transform: scale(1.06); transition: transform var(--press) var(--settle); }
+#phone[data-platform=ios] > .tabbar > button .tab-ic { background: none; }
+#phone[data-platform=ios] > .tabbar > button:is(:active, [data-held]) .tab-ic { background: none; transform: scale(1.06); }
 
-/* It makes room (12-tabbar.js): only the current tab stays, at the leading side: --out is how far the bar stands in from there.
+/* Small: only the current tab stays, at the leading side: --out is how far the bar stands in from there.
    The box does not change. */
-#phone[data-platform=ios][data-tabs=small] > .tabbar::before { left: calc(var(--l) - var(--out)); right: calc(100% - var(--l) + var(--out) - 60px); top: 8px; height: calc(var(--tab-h) - 8px); }
-#phone[data-platform=ios][data-tabs=small] > .tabbar::after { opacity: 0; }
-#phone[data-platform=ios][data-tabs=small] > .tabbar > button { opacity: 0; pointer-events: none; transition: transform .32s var(--glide), opacity .06s; }
-#phone[data-platform=ios][data-tabs=small] > .tabbar > button .t-tab { opacity: 0; }
-#phone[data-platform=ios][data-tabs=small] > .tabbar > button[aria-current] { opacity: 1; pointer-events: auto; clip-path: inset(0 calc(50% - 30px)); transform: translate(calc(26px - 50% - var(--i) * 100% - var(--out)), calc(5px + 8px * min(var(--ts), 1.2))); }
+#phone[data-platform=ios] > .tabbar[data-mini]::before { opacity: 1; }
+#phone[data-platform=ios] > .tabbar[data-mini] > .ios-glass { transform: translateX(calc(-1 * var(--out))) scale(var(--tab-small)); }
+#phone[data-platform=ios] > .tabbar[data-mini] .ios-glass-cut { transform: translateX(calc(-100% + 1px + var(--tab-nw))); }
+#phone[data-platform=ios] > .tabbar[data-mini] .ios-glass-pane { transform: translateX(calc(100% + 1px - var(--tab-nw))); opacity: 0; }
+#phone[data-platform=ios] > .tabbar[data-mini] .ios-glass-wide { transform: translateX(calc(100% + 1px - var(--tab-nw))); }
+#phone[data-platform=ios] > .tabbar[data-mini]::after { opacity: 0; }
+#phone[data-platform=ios] > .tabbar[data-mini] > button { opacity: 0; pointer-events: none; }
+#phone[data-platform=ios] > .tabbar[data-mini] .t-tab { opacity: 0; }
+#phone[data-platform=ios] > .tabbar[data-mini] > button[aria-current] { opacity: 1; pointer-events: auto; clip-path: inset(0 calc(50% - 30px)); transform: translate(calc(26px - 50% - var(--i) * 100% - var(--out)), calc(5px + 8px * min(var(--ts), 1.2))); }
+
+/* Everything that travels is here, only for a phone that does not ask for less movement: asked once, and not
+   undone further down, where a rule that names less would lose to one of these that names more. */
+@media (prefers-reduced-motion: no-preference) {
+  #phone[data-platform=ios] > .tabbar[data-home]::after { transition: transform .2s var(--settle), opacity .14s; }
+  #phone[data-platform=ios] > .tabbar > button .tab-ic { transition: transform var(--lift) var(--settle); }
+  #phone[data-platform=ios] > .tabbar > button:is(:active, [data-held]) .tab-ic { transition: transform var(--press) var(--settle); }
+  /* The way there, and back (data-changed: only a bar that changes under the eyes). The wide glass, its cut, the
+     pane and the shadow on it have one time and one curve, or they would swim. The swap at the end of the way is at once. */
+  #phone[data-platform=ios] > .tabbar[data-changed] > .ios-glass, #phone[data-platform=ios] > .tabbar[data-changed] :is(.ios-glass-cut, .ios-glass-wide) { transition: transform .32s var(--glide); }
+  #phone[data-platform=ios] > .tabbar[data-changed] .ios-glass-pane { transition: transform .32s var(--glide), opacity 0s; }
+  #phone[data-platform=ios] > .tabbar[data-changed][data-mini] .ios-glass-pane { transition: transform .32s var(--glide), opacity 0s linear .32s; }
+  #phone[data-platform=ios] > .tabbar[data-changed]::before { transition: opacity 0s; }
+  #phone[data-platform=ios] > .tabbar[data-changed][data-mini]::before { transition: opacity 0s linear .32s; }
+  #phone[data-platform=ios] > .tabbar[data-changed=small] .ios-glass-end { animation: ios-end-in .32s linear; }
+  #phone[data-platform=ios] > .tabbar[data-changed=full] .ios-glass-end { animation: ios-end-out .32s linear; }
+  #phone[data-platform=ios] > .tabbar[data-changed] > button { transition: transform .32s var(--glide), opacity .14s .1s; } /* a tab is seen only where the glass has come */
+  #phone[data-platform=ios] > .tabbar[data-changed][data-mini] > button { transition: transform .32s var(--glide), opacity .06s; }
+}
+@keyframes ios-end-in { from, to { opacity: 1; } }
+@keyframes ios-end-out { from, to { opacity: 1; } }
 
 /* ---- a call that goes on -------------------------------------------------- */
 /* A solid capsule over the tab bar; beside it, on one line, when the bar is small. --cl and --cr are the
-   bar's sides, counted inside the page. */
-#phone[data-platform=ios] > .page.has-tabbar > .foot > .people-callbar { --cl: max(0px, calc(var(--tabs-side) - var(--inset-left))); --cr: max(0px, calc(var(--tabs-side) - var(--inset-right))); position: relative; width: calc(100% - var(--cl) - var(--cr)); min-height: 44px; margin: 8px 0 8px var(--cl); padding: 6px 16px; border-radius: 22px; box-shadow: var(--glass-shadow); transition: transform .32s var(--glide), margin .32s var(--glide), width .32s var(--glide); }
+   bar's sides, counted inside the page. Its width changes at once, and it travels by transform. */
+#phone[data-platform=ios] > .page.has-tabbar > .foot > .people-callbar { --cl: max(0px, calc(var(--tabs-side) - var(--inset-left))); --cr: max(0px, calc(var(--tabs-side) - var(--inset-right))); position: relative; width: calc(100% - var(--cl) - var(--cr)); min-height: 44px; margin: 8px 0 8px var(--cl); padding: 6px 16px; border-radius: 22px; box-shadow: var(--glass-shadow); }
+@media (prefers-reduced-motion: no-preference) { #phone[data-platform=ios] > .page.has-tabbar > .foot > .people-callbar { transition: transform .32s var(--glide); } }
 #phone[data-platform=ios] > .page.has-tabbar > .foot.people-callfoot::after { display: none; } /* it is solid: it needs no ground */
-#phone[data-platform=ios][data-tabs=small] > .page.has-tabbar > .foot > .people-callbar { width: calc(100% - var(--cl) - var(--cr) - 68px); margin-left: calc(var(--cl) + 68px); transform: translateY(calc(var(--tab-h) / 2 + 12px + 50%)); }
-#phone[data-platform=ios][data-tabs=small] > .page.has-tabbar > .foot > .people-callbar > .people-callbar-words { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#phone[data-platform=ios] > .page.has-tabbar[data-bar=small] > .foot > .people-callbar { width: calc(100% - var(--cl) - var(--cr) - 68px); margin-left: calc(var(--cl) + 68px); transform: translateY(calc(var(--tab-h) / 2 + 12px + 50%)); }
+#phone[data-platform=ios] > .page.has-tabbar[data-bar=small] > .foot > .people-callbar > .people-callbar-words { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 
 @media (prefers-reduced-motion: reduce) {
   /* nothing slides: the bar changes at once and what is new in it fades in. data-changed is on a bar that has just changed
      and not on one drawn again (12-tabbar.js); two names, or the second fade would not start. */
   #phone[data-platform=ios] > .tabbar[data-changed=small]::before, #phone[data-platform=ios] > .tabbar[data-changed=small] > [aria-current] { animation: ios-bar-small .14s ease-out; }
-  #phone[data-platform=ios] > .tabbar[data-changed=full]::before, #phone[data-platform=ios] > .tabbar[data-changed=full] > button { animation: ios-bar-full .14s ease-out; }
-  #phone[data-platform=ios] > .tabbar::before, #phone[data-platform=ios] > .tabbar::after, #phone[data-platform=ios] > .tabbar > button, #phone[data-platform=ios] > .tabbar > button .tab-ic, #phone[data-platform=ios] > .page.has-tabbar > .foot > .people-callbar { transition: none; }
+  #phone[data-platform=ios] > .tabbar[data-changed=full] .ios-glass-pane, #phone[data-platform=ios] > .tabbar[data-changed=full] > button { animation: ios-bar-full .14s ease-out; }
+  #phone[data-platform=ios] > .tabbar::after { transition: none; } /* the lens is where it belongs, at once */
   #phone[data-platform=ios] > .tabbar > button:is(:active, [data-held]) .tab-ic { transform: none; background: var(--glass-fill); }
 }
 @keyframes ios-bar-small { from { opacity: 0; } }

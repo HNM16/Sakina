@@ -1,9 +1,9 @@
 // What every Android file in this folder shares. Owned by the Android manager: use it, change nothing.
 (() => {
   const S = window.Sakina;
-  const spring = CSS.supports('transition-timing-function', 'linear(0, 1)');
-  const SPRING = spring ? 'linear(0, .063, .2, .357, .505, .634, .737, .817, .877, .92, .95, .97, .983, .991, 1)' : 'cubic-bezier(.25, .7, .2, 1)';
-  const EASE = spring ? 'linear(0, .113, .317, .512, .667, .779, .857, .909, .943, .964, .978, .987, .992, .995, 1)' : 'cubic-bezier(.2, .7, .3, 1)';
+  // --a-spring and --a-ease of 0-base.css, the same numbers
+  const SPRING = 'cubic-bezier(.24, .142, .25, .998)';
+  const EASE = 'cubic-bezier(.3, .48, .15, .995)';
   const phone = () => document.getElementById('phone');
 
   /** A slow phone, about 3 GB. `&slow=1` in the address shows it here. The browser only says 1, 2, 4 or 8,
@@ -20,6 +20,6 @@
   };
 
   const mark = () => phone().toggleAttribute('data-slow', S.android.on() && slow());
-  document.addEventListener('painted', mark);
+  document.addEventListener('painted', (e) => { if (!e.kept) mark(); });
   mark();
 })();

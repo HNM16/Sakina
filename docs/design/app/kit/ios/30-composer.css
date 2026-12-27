@@ -84,7 +84,7 @@
 /* The room for the composer belongs to the thread and not to the list around it: the rise (b-chat.js) is cut
    where the thread ends, and here that is the foot of the screen, so a message comes up from behind the glass. */
 #phone[data-platform=ios] > .page:not([data-still]) > .body.chat { padding-bottom: 0; }
-#phone[data-platform=ios] > .page:not([data-still]) > .body.chat > .thread { padding-bottom: calc(8px + max(var(--foot), var(--inset-bottom))); }
+#phone[data-platform=ios] > .page:not([data-still]) > .body.chat > .thread { padding-bottom: calc(8px + max(var(--foot), var(--keys-inset, var(--inset-bottom)))); }
 /* Glass pieces need no ground between them: only the strip by the home line thickens, so the chat shows through. */
 #phone[data-platform=ios] > .page:not([data-still]) > .foot:has(> .composer, > .conversations-mute)::after { top: auto; height: calc(max(8px, var(--inset-bottom) - 10px) + 22px); -webkit-mask-image: linear-gradient(transparent, var(--viewer)); mask-image: linear-gradient(transparent, var(--viewer)); }
 

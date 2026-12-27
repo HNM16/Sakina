@@ -8,14 +8,30 @@
   const ios = () => S.state.platform === 'ios';
   const px = (n) => `${Math.round(n * 100) / 100}px`;
 
+  // Where the browser can tie an animation to a scroll, 20-top.css does the titles and the ground under the
+  // header by itself and no script runs for a frame of it. Not for a phone that asks for less movement. The
+  // condition here is the one round those rules, word for word.
+  const TIED = CSS.supports('timeline-scope: --a') && CSS.supports('animation-range: 0px 1px');
+  const less = matchMedia('(prefers-reduced-motion: reduce)');
+  S.iosTied = () => TIED && !less.matches;
+
   // The ground under the header comes with the first 16px of scrolling, by the finger and not by a clock: a page
   // that is drawn again, or comes back scrolled, has it at once.
-  const thicken = (page, y) => {
+  // Looked at once for each header, at its first scroll: style sheets can switch animations off (check.mjs does),
+  // and then the ground has to be told after all.
+  const driven = new WeakMap();
+  const thicken = (page, body, scrolled) => {
     const head = page.querySelector(':scope > .hd');
-    const under = String(Math.min(1, Math.max(0, y / 16)));
-    if (head && head.style.getPropertyValue('--under') !== under) head.style.setProperty('--under', under);
+    if (!head) return;
+    if (S.iosTied()) {
+      if (scrolled && !driven.has(head) && !page.matches('[data-ground=chat], [data-screen="conversations/viewer"]')) driven.set(head, head.getAnimations({ subtree: true }).some((a) => a.timeline !== document.timeline));
+      if (driven.get(head) !== false) return; // and the list is not asked where it stands, which would lay the page out again
+    }
+    const under = String(Math.min(1, Math.max(0, body.scrollTop / 16)));
+    if (head.style.getPropertyValue('--under') !== under) head.style.setProperty('--under', under);
   };
 
+  const tell = (el, name, value) => { if (el && el.style.getPropertyValue(name) !== value) el.style.setProperty(name, value); };
   const measure = (page) => {
     const body = page.querySelector(':scope > .body');
     page.toggleAttribute('data-still', !body || STILL.includes(page.dataset.screen));
@@ -28,10 +44,14 @@
       else if (!n.matches('.hd, .banner, .people-find, .people-callbar, .foot')) continue;
       else if (under) foot += n.offsetHeight; else above += n.offsetHeight;
     }
-    page.style.setProperty('--above', px(above));
-    page.style.setProperty('--foot-own', px(foot));
+    // Not drawn at all, or waiting with its insides left alone while the keys are up (30-foot.css): its bars
+    // have no height to tell.
+    if (!page.offsetHeight || (host.dataset.keys && page.classList.contains('ready'))) return;
+    // on the page for what comes into it later, and on those who use it now (11-float.css)
+    for (const el of [page, page.querySelector(':scope > .hd'), body]) tell(el, '--above', px(above));
+    for (const el of [page, body]) tell(el, '--foot-own', px(foot));
     if (end) body.scrollTop = body.scrollHeight; // the newest message stays above the composer
-    thicken(page, body.scrollTop);
+    thicken(page, body);
   };
 
   const sizes = new ResizeObserver((list) => { for (const page of new Set(list.map((e) => e.target.parentElement))) if (page?.isConnected && ios()) measure(page); });
@@ -51,11 +71,16 @@
     if (y >= 0 && y < 12) body.scrollTop -= parseFloat(page.style.getPropertyValue('--above')) || 0; // then 8px under it
   };
 
-  document.addEventListener('painted', () => {
+  // Only the page in front: the one that is leaving was measured when it was in front, and one that is only
+  // pictured has its own event. `kept`: it is the very page that was there. `ready`: it waited, measured when it
+  // was pictured. Either way nothing told to it has gone, and what changes in it is heard by the two observers
+  // above. A page that waited is only now woken, so a chat among them is still looked at for its line.
+  document.addEventListener('painted', (e) => {
     if (!ios()) return;
-    for (const page of host.querySelectorAll(':scope > .page')) take(page);
     const page = host.querySelector(':scope > .page:not(.leaving)');
-    if (page) queueMicrotask(() => { // after the chat has put itself in its place, and once more if it does so again for the fonts
+    if (!page || (e.kept === true && seen.has(page))) return;
+    if (!(e.ready === true && seen.has(page))) take(page);
+    queueMicrotask(() => { // after the chat has put itself in its place, and once more if it does so again for the fonts
       uncover(page);
       if (document.fonts.status !== 'loaded') document.fonts.ready.then(() => uncover(page));
     });
@@ -67,9 +92,13 @@
     take(el);
     const body = el.querySelector(':scope > .body');
     if (body && entry.place) body.scrollTop = entry.place.end ? body.scrollHeight : entry.place.y;
-    if (body) thicken(el, body.scrollTop);
+    if (body) thicken(el, body);
   });
   document.addEventListener('scroll', (e) => {
-    if (ios() && e.target.matches?.('#phone > .page > .body')) thicken(e.target.parentElement, e.target.scrollTop);
+    if (ios() && e.target.matches?.('#phone > .page > .body')) thicken(e.target.parentElement, e.target, true);
   }, { capture: true, passive: true });
+  // The preference can change while the app is open: the ground is then told, or no longer asked for.
+  less.addEventListener('change', () => {
+    if (ios()) for (const page of host.querySelectorAll(':scope > .page')) measure(page);
+  });
 })();

@@ -17,8 +17,16 @@
 @media (max-height: 639px) { #phone[data-platform=ios] > .page[data-screen="people/call"] > .foot > .people-foot { padding-bottom: 8px; } }
 
 /* ---- the keyboard is up (30-keyboard.js) ---------------------------------- */
-/* there is no home line to keep clear of: everything at the foot stands 8 above the keys */
-#phone[data-platform=ios][data-keys=up] { --inset-bottom: 8px; }
+/* there is no home line to keep clear of: everything at the foot stands 8 above the keys. The room is not
+   written on #phone: --inset-bottom is inherited, and every element of a long chat would be styled again just as
+   the keys come. It is said to the pieces that stand at the foot, and the body, which holds all the messages, is
+   told by a word of its own that it does not hand on (--keys-inset, 11-float.css). */
+#phone[data-platform=ios][data-keys=up] > :is(.overlay, .away, .snack-host, .tabbar), #phone[data-platform=ios][data-keys=up] > .page > :is(.foot, .fab) { --inset-bottom: 8px; }
+#phone[data-platform=ios][data-keys=up] > .page > .body { --keys-inset: 8px; }
+#phone[data-platform=ios][data-keys=up] > .tabbar { --tab-up: 12px; }
+/* The phone gets lower just as the keys come, and a page that waits out of sight beneath (runtime.js) would be
+   laid out again with it: a long list, for nobody. It is left as it was until the keys go or it is wanted. */
+#phone[data-platform=ios][data-keys=up] > .page.ready { content-visibility: hidden; }
 #phone[data-platform=ios][data-keys=up] > .page > .foot > :is(.arrival-foot, .you-foot, .people-foot, .conversations-send, .conversations-mute) { padding-bottom: 8px; }
 /* on an iPhone the keys cover the tabs */
 #phone[data-platform=ios][data-keys=up] > .tabbar { visibility: hidden; }

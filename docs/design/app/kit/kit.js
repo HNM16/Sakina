@@ -383,13 +383,17 @@
     // the dots that stand for the rest take about one letter's height in width
     return right - box.left <= box.width - parseFloat(getComputedStyle(sub).fontSize);
   };
-  const fitRows = () => {
+  // The size is read where it is written (you/appearance): asked of the browser, it would style everything first.
+  const textSize = () => parseFloat(phone()?.style.getPropertyValue('--ts')) || 1;
+  const fitRows = (box) => {
     const host = phone();
     if (!host) return;
-    const large = parseFloat(getComputedStyle(host).getPropertyValue('--ts')) >= LARGE;
+    const large = textSize() >= LARGE;
     if (!large && !host.hasAttribute('data-large')) return; // below 1.3 nothing is touched
     host.toggleAttribute('data-large', large);
-    for (const sub of host.querySelectorAll('.row.chat .row-sub')) {
+    // A page that waits (runtime.js) was fitted when it was made, and is made again for another size.
+    const all = box instanceof Element ? box.querySelectorAll('.row.chat .row-sub') : host.querySelectorAll(':scope > :not(.ready) .row.chat .row-sub');
+    for (const sub of all) {
       const row = sub.closest('.row-text');
       row.classList.remove('row-more');
       // a line that a screen already lets wrap is left alone
@@ -402,12 +406,14 @@
   // K.dress calls it before a list is put back where it was scrolled to: rows that grow later would move it.
   // Sheets, search results and the text size itself change without a paint.
   if (phone()) {
+    let size = textSize();
     new MutationObserver((changes) => {
       if (changes.some((c) => c.type === 'childList' || c.target === phone())) fitRows();
+      if (size !== textSize()) { size = textSize(); S.stale?.(); }
     }).observe(phone(), { subtree: true, childList: true, attributes: true, attributeFilter: ['style'] });
-    new ResizeObserver(fitRows).observe(phone()); // a turned phone
+    new ResizeObserver(() => { fitRows(); S.stale?.(); }).observe(phone()); // a turned phone
   }
-  document.fonts.addEventListener('loadingdone', fitRows); // each weight comes when it is first needed
+  document.fonts.addEventListener('loadingdone', () => fitRows()); // each weight comes when it is first needed
 
   K.section = ({ title, foot, children = '' } = {}) =>
     `<div class="group">${has(title) ? `<h2 class="group-title t-label">${esc(title)}</h2>` : ''}${join(children)}${has(foot) ? `<p class="group-foot t-sub">${join(foot)}</p>` : ''}</div>`;
@@ -756,6 +762,7 @@
     clearTimeout(snacking.timer);
     snacking.watch.disconnect();
     snacking.host.remove();
+    delete phone().dataset.snack;
     snacking = null;
   };
   const placeSnack = () => {
@@ -769,6 +776,7 @@
     // Said from inside a sheet or dialog: at the top, on the scrim, away from its buttons.
     const over = !!root.querySelector(':scope > .overlay');
     host.classList.toggle('over', over);
+    root.dataset.snack = over ? 'over' : 'under'; // for kit.css, which gives it room
     const room = over ? 0 : host.offsetHeight + 16;
     root.style.setProperty('--snack-room', `${room}px`);
     const foot = page?.querySelector(':scope > .foot');
@@ -911,7 +919,13 @@
       input.focus();
     },
     undo(e, hit) {
-      if (snacking?.host.contains(hit)) { const { undo } = snacking; dropSnack(); undo?.(); }
+      if (snacking?.host.contains(hit)) {
+        const { undo } = snacking;
+        dropSnack();
+        undo?.();
+        const page = phone().querySelector(':scope > .page:not(.leaving)');
+        if (document.activeElement === document.body) { page.tabIndex = -1; page.focus({ preventScroll: true }); } // the button is gone
+      }
       else hit.closest('.snack')?.remove();
     },
   };
@@ -941,6 +955,7 @@
   // CSS holds the one-line and five-line heights, both following --ts.
   // Measuring makes the field one line for a moment and lets the chat slide, so its place is put back.
   const grow = (area) => {
+    if (!area.value) { area.style.height = ''; return; } // one line, as it was before anybody wrote: nothing to measure
     const body = area.closest('.page')?.querySelector(':scope > .body.chat');
     const place = body?.scrollTop;
     const newest = !!body && body.scrollHeight - place - body.clientHeight < 2;
@@ -975,10 +990,10 @@
     input.dispatchEvent(new Event('input', { bubbles: true }));
   });
 
-  /** What a page needs once it is in place. Also for one that is only a picture under a finger (runtime.js). */
+  /** What a page needs once it is in place. Also for one that only waits, or is a picture under a finger (runtime.js). */
   K.dress = (page) => {
     for (const area of page.querySelectorAll('.composer textarea')) if (area.value) grow(area);
-    fitRows();
+    fitRows(page);
   };
 
   document.addEventListener('painted', (e) => {
@@ -989,11 +1004,17 @@
       if (snacking && snacking.at !== entry) dropSnack(); // another page
       front = entry;
     }
-    K.dress(root);
-    const settle = () => { for (const body of root.querySelectorAll('.page:not(.leaving) > .body.chat')) body.scrollTop = body.scrollHeight; };
-    for (const page of root.querySelectorAll(':scope > .page:not(.leaving)')) page.classList.toggle('has-tabbar', root.dataset.tabbar === 'on');
-    settle();
-    if (document.fonts.status !== 'loaded') document.fonts.ready.then(settle);
+    const page = root.querySelector(':scope > .page:not(.leaving)');
+    page?.classList.toggle('has-tabbar', root.dataset.tabbar === 'on');
+    // `kept`: the page in front is the very one that was there. `ready`: it had been waiting, dressed and in its place.
+    if (page && !e.kept && !e.ready) {
+      K.dress(page);
+      const body = page.querySelector(':scope > .body.chat');
+      const settle = () => { if (body?.isConnected) body.scrollTop = body.scrollHeight; };
+      settle();
+      if (document.fonts.status !== 'loaded') document.fonts.ready.then(settle);
+    }
+    for (const layer of root.querySelectorAll(':scope > .overlay')) K.dress(layer);
     placeSnack();
   });
 
@@ -1092,17 +1113,14 @@
     if (e.button !== 0 || !root?.contains(e.target)) return;
     let { target } = e;
     let node = target.closest('#phone > .page');
-    // A page that is still opening takes no taps, but a finger may take it back.
-    if (!node && target === root && root.dataset.moving === 'all') {
-      delete root.dataset.moving;
-      target = document.elementFromPoint(e.clientX, e.clientY) ?? root;
-      root.dataset.moving = 'all';
+    // A page that is still opening takes no taps (the veil has them, runtime.js), but a finger may take it back.
+    if (target.matches('.hold') && root.dataset.moving === 'all') {
+      target = document.elementsFromPoint(e.clientX, e.clientY).find((n) => n !== e.target) ?? root;
       if (!target.closest('.overlay, .menu-layer, .snack-host')) node = root.querySelector(':scope > .page:not(.leaving)');
     }
     if (!node) return;
-    const back = node.querySelector(':scope > header [data-back]');
-    const own = !back && !!node.querySelector(':scope > header > .ib:first-child'); // a cross: something of its own to close
-    if ((!back && !own) || target.closest('input, textarea, .composer, .swipe.open')) return;
+    const own = node.dataset.leave === 'cross'; // something of its own to close; runtime.js marks the page
+    if (!node.dataset.leave || target.closest('input, textarea, .composer, .swipe.open')) return;
     const wide = target.closest('[data-scroll-x]');
     if (wide && wide.scrollWidth > wide.clientWidth) return; // a zoomed photo is moved, not left
     leaving = { x: e.clientX, y: e.clientY, id: e.pointerId, own, live: false, trail: [[e.clientX, e.timeStamp]] };
@@ -1147,12 +1165,12 @@
     const dark = phone().querySelector(':scope > .scrim');
     for (const n of [sheet, dark]) { n?.classList.remove('enter'); if (n) n.style.transition = ''; } // it would hold them still
     sheet.setPointerCapture?.(e.pointerId);
-    pull = { sheet, dark, id: e.pointerId, y: e.clientY, from: e.timeStamp, by: 0 };
+    pull = { sheet, dark, high: sheet.offsetHeight, id: e.pointerId, y: e.clientY, from: e.timeStamp, by: 0 };
   });
   /** The sheet that far down, and the dark behind it by as much weaker. */
-  const lower = ({ sheet, dark }, by) => {
+  const lower = ({ sheet, dark, high }, by) => {
     sheet.style.transform = by ? `translateY(${by}px)` : '';
-    if (dark) dark.style.opacity = by ? String(Math.max(0, 1 - by / sheet.offsetHeight)) : '';
+    if (dark) dark.style.opacity = by ? String(Math.max(0, 1 - by / high)) : '';
   };
   document.addEventListener('pointermove', (e) => {
     const d = pull;
@@ -1166,8 +1184,7 @@
     pull = null;
     const flick = d.by > 24 && d.by / Math.max(1, e.timeStamp - d.from) > 0.4; // px a millisecond
     const shut = e.type === 'pointerup' && (d.by > 80 || flick);
-    if (shut) S.closeOverlay(); // it goes on down from where the finger left it (runtime.js)
-    if (!d.sheet.isConnected) return;
+    if (shut && S.dropSheet(d.by)) return; // it goes on down from where the finger left it (runtime.js)
     // Let go early, or a gallery picture, which stays open.
     if (!reduced()) { d.sheet.style.transition = 'transform var(--base) var(--settle)'; if (d.dark) d.dark.style.transition = 'opacity var(--base) var(--settle)'; }
     lower(d, 0);

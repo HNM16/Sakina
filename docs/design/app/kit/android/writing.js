@@ -33,19 +33,38 @@
     held = null;
     const next = foot.querySelector('.composer [data-act=record]');
     if (A.still() || mic.isConnected || !next || next.hidden) return;
-    next.animate([{ offset: 0, transform: 'scale(1.3334)', borderRadius: '50%', background: 'var(--accent)', color: 'var(--on-accent)' }], A.fast);
+    // two movements, so that the size goes back off the main thread whatever the colours cost
+    next.animate([{ offset: 0, transform: 'scale(1.3334)' }], A.fast);
+    next.animate([{ offset: 0, borderRadius: '50%', background: 'var(--accent)', color: 'var(--on-accent)' }], A.fast);
   };
   document.addEventListener('pointerup', letGo);
   document.addEventListener('pointercancel', letGo);
 
-  /* ---- playing is on --------------------------------------------------------
+  /* ---- playing is on, and jump to the newest ---------------------------------
    * kit.js puts a new voice message in the old one's place when it starts and stops, by a tap, at its end
-   * or when it has come down. Only that exchange turns the corner: a chat drawn again replaces more. */
+   * or when it has come down. Only that exchange turns the corner: a chat drawn again replaces more.
+   *
+   * The button to the newest rises in when scrolling brings it, and just goes when it goes. The chat says with
+   * `hidden` when it is there. A chat opened or drawn again away from the newest has it already: it has not been
+   * scrolled yet. Nothing is done while it scrolls but to note that it did. */
+  let rolled = null, rolledAt = 0;
+  document.addEventListener('scroll', (e) => { rolled = e.target; rolledAt = e.timeStamp; }, { capture: true, passive: true });
+  const rise = (button) => {
+    if (button.hidden || performance.now() - rolledAt > 100 || rolled.parentElement !== button.closest('.page')) return;
+    button.animate([{ offset: 0, transform: 'translateY(8px)' }], A.fast);
+    button.animate([{ offset: 0, opacity: 0 }], A.fade);
+  };
+
   const playing = (voice) => voice.dataset.o.includes('"state":"playing"');
   const voiceIn = (nodes) => [...nodes].find((n) => n.classList?.contains('voice'));
   new MutationObserver((changes) => {
-    if (!A.on() || A.still() || A.slow()) return;
+    if (!A.on() || A.still()) return;
     for (const change of changes) {
+      if (change.type === 'attributes') {
+        if (rolled && change.target.classList.contains('conversations-down')) rise(change.target);
+        continue;
+      }
+      if (A.slow()) continue; // the corner changes in one step
       const was = voiceIn(change.removedNodes);
       const is = was && voiceIn(change.addedNodes);
       if (!is || playing(was) === playing(is)) continue;
@@ -54,22 +73,7 @@
       const [from, to] = playing(is) ? ['12px', round] : [round, '12px'];
       button.animate([{ borderRadius: from }, { borderRadius: to }], A.fast);
     }
-  }).observe(phone(), { childList: true, subtree: true });
-
-  /* ---- jump to the newest ---------------------------------------------------
-   * It rises in when scrolling brings it, and just goes when it goes. A chat opened or drawn again away from
-   * the newest has it already. */
-  document.addEventListener('scroll', (e) => {
-    if (!A.on() || A.still() || !e.target.matches?.('.body.chat')) return;
-    const button = e.target.parentElement.querySelector(':scope > .foot > .conversations-down');
-    if (!button?.hidden) return;
-    // This listener runs before the chat's own, which shows the button; the next frame is after both.
-    requestAnimationFrame(() => {
-      if (button.hidden) return;
-      button.animate([{ offset: 0, transform: 'translateY(8px)' }], A.fast);
-      button.animate([{ offset: 0, opacity: 0 }], A.fade);
-    });
-  }, true);
+  }).observe(phone(), { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
 
   /* ---- a row dragged left ---------------------------------------------------
    * kit.js moves the row and decides what letting go does. Here only its place is read: past a third of its

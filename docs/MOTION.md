@@ -187,8 +187,11 @@ it. Only these two move.
 - **Under a finger the dark follows.** The lower the sheet is pulled, the lighter
   the page. Let go early it returns; let go past 80 px, or flicked, it goes on
   from where the finger left it.
-- **The page behind is new at once.** What slides away is a lifeless copy of the
-  sheet, so what you chose is already done and already on the page.
+- **The page behind is up to date at once.** What slides away is a lifeless copy
+  of the sheet, so what you chose is already done and already on the page. A page
+  that would look the same is not touched at all. Then a sheet that a finger let
+  go of slides away itself, and is closed when it is gone: making the copy would
+  hold it still in the hand for a moment.
 - **No tap reaches the page until the sheet is gone.** Without this a double tap
   on the cross pressed what lay behind it: a chat, a call button.
 - **A sheet after a sheet keeps the dark.** Only the new one rises.
@@ -199,9 +202,31 @@ it. Only these two move.
 
 On iPhone and Android it is the same movement. In the app this is one sheet route
 with two times and one gate, not a copy; the copy exists because the prototype
-draws the page anew. How the sheet looks, and its handle, belong to each platform.
+takes the sheet away at once. How the sheet looks, and its handle, belong to each platform.
 
-**For both:** the times, the distance and the dark are variables with names
+### How pages are made ready and moved
+
+*In the prototype (`docs/design/app/kit/runtime.js`).*
+
+At 120 pictures a second there are 8.3 ms for each, and no page can be built in that. So no
+page is built while another one moves.
+
+- **Where Back leads is already there.** The page you left stays out of sight under the new
+  one. If what it shows has changed, it is drawn again before you see it.
+- **A page is built under the finger that opens it**, in pieces of about 4 ms. When the
+  finger lifts, the rest is built at once. When it scrolls away, no more is made, and the
+  list has waited for one piece at the most.
+- **A long chat begins with its end.** Older messages are added while nothing moves.
+- **What comes by itself waits:** a tick is drawn when no finger is down and nothing runs.
+- **A clear layer takes the taps** while a page moves. The focus stays, and pages behind are
+  hidden from screen readers and from Tab.
+
+For whoever adds a screen: `keep: true` lets a page with a `mount` wait out of sight. A long
+page gives `parts` beside `render`. Call `S.whenStill()` after changing what a page shows.
+Work that can wait goes through `S.whenStill(job)`, and what came by itself through
+`S.whenCalm(job)`. The limits are in [PERFORMANCE.md](PERFORMANCE.md#120-frames-a-second).
+
+**For all of these:** the times, the distance and the dark are variables with names
 (`--page-…`, `--sheet-…` in `kit.css`), so a platform tunes them and does not
 build the movement a second time. None of it has been tried on a phone.
 
@@ -278,6 +303,7 @@ checks that the gate returns exactly `Duration.zero`.
 | Back under a finger | Nothing follows. Letting go past a third, or a flick, changes the page at once |
 | A sheet | It is there, and it is gone. Taps are still held for 330 ms, because a double tap is not a movement |
 | Your message rising | It is there, the field is empty and the chat is at the newest |
+| The iPhone tab bar making room | It is small or wide at once; nothing slides, and what is new in it fades in |
 
 **Reduced motion is not reduced information.** Each fallback still says the same
 thing; it just stops saying it with movement. A fallback that drops the meaning

@@ -3,3 +3,25 @@
    edge: a soft shadow to its left, so two pages of one tone are still two. */
 #phone[data-platform=ios] > .page[data-turn=over] { box-shadow: -8px 0 24px color-mix(in srgb, var(--viewer) 30%, transparent); }
 @media (prefers-contrast: more) { #phone[data-platform=ios] > .page[data-turn=over] { box-shadow: -1px 0 0 var(--ink); } }
+
+/* While pages move, glass is the dearest thing to draw: each piece is blurred anew in every frame. So none lies
+   on the page beneath, which is under the dark anyway, and the soft edges of both pages are plain for that
+   third of a second; the pieces of glass of the page above stay glass, and so does the tab bar: without its
+   blur the words of the list can be read through it, and it shows when the page lands. It all hangs on
+   data-turn, which is there from the first frame to the landing, and every piece is named, so that no other
+   element is styled again. */
+#phone[data-platform=ios] > .page[data-turn] > .hd::before,
+#phone[data-platform=ios] > .page[data-turn] > .foot::after,
+#phone[data-platform=ios] > .page[data-turn]::after,
+#phone[data-platform=ios] > .page[data-turn=under] > .banner,
+#phone[data-platform=ios] > .page[data-turn=under] > .banner::before,
+#phone[data-platform=ios] > .page[data-turn=under] > .hd > :is(.ib, .hd-actions, .hd-side, .hd-who),
+#phone[data-platform=ios] > .page[data-turn=under] > .hd > :is(.hd-side, .hd-actions) > .ib,
+#phone[data-platform=ios] > .page[data-turn=under] :is(.field-box, .composer-note, .conversations-down, .composer .ib, .people-key, .btn, .conversations-player),
+#phone[data-platform=ios] > .page[data-turn=under] .composer::before,
+#phone[data-platform=ios] > .page[data-turn=under] .composer-row::before,
+#phone[data-platform=ios] > .page[data-turn=under] .people-scan-top .ib::before { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+
+/* What was just pressed stops changing its tone by degrees: a background is painted again for every frame of it
+   (30-keyboard.js marks what was pressed). */
+#phone[data-platform=ios] > .page[data-turn] .ios-pressed, #phone[data-platform=ios] > .page[data-turn] .ios-pressed::before { transition: none !important; }

@@ -47,8 +47,9 @@
 }
 
 /* ---- the big title -------------------------------------------------------- */
-/* 20-top.js writes --gone on the header, 0 to 60: how far the page has scrolled. The title goes up with it
-   and a small one comes in the middle. The header's height and its buttons do not change. */
+/* The title goes up with the page and a small one comes in the middle. The header's height and its buttons do
+   not change. Where the browser can, the scroll itself drives it (below); otherwise 20-top.js writes --gone on
+   the header, 0 to 60: how far the page has scrolled. */
 #phone[data-platform=ios] .hd.large { padding-left: var(--gutter); }
 /* cut at the top of the header, softly: the title does not run on into the phone's clock */
 #phone[data-platform=ios] .hd.large > .hd-title { align-self: stretch; display: flex; flex-direction: column; justify-content: center; padding: 0; -webkit-mask-image: linear-gradient(transparent, var(--viewer) 10px); mask-image: linear-gradient(transparent, var(--viewer) 10px); }
@@ -68,6 +69,26 @@
   #phone[data-platform=ios] .hd.large[data-fade] > :is(.hd-title > h1, .ios-small) { transition: opacity .12s; }
   #phone[data-platform=ios] .hd > .ib, #phone[data-platform=ios] .hd > .hd-who, #phone[data-platform=ios] .hd > :is(.hd-side, .hd-actions) > .ib, #phone[data-platform=ios] .hd > :is(.hd-side, .hd-actions) > .ib > .icon { transform: none !important; transition: none !important; }
 }
+
+/* The scroll itself drives both titles and the ground under the header (11-float.css): no script runs for a
+   frame of it, and Safari gives it the screen's own rate. The numbers are those of the rules above and of
+   11-float.js: the title rises with the page for 44px, fades from 12 to 36 as a square, the small one comes from
+   28 to 52, the ground over the first 16. A page that does not scroll has no timeline and stands at rest.
+   Nothing here moves unless a finger moves the list. */
+@supports (timeline-scope: --a) and (animation-range: 0px 1px) {
+  @media (prefers-reduced-motion: no-preference) {
+    #phone[data-platform=ios] > .page:not([data-still]) { timeline-scope: --ios-page; }
+    #phone[data-platform=ios] > .page:not([data-still]) > .body { scroll-timeline: --ios-page y; }
+    #phone[data-platform=ios] > .page:not([data-still]) > .hd.large > .hd-title > h1 { transform: none; opacity: 1; animation: ios-title-up linear both, ios-title-out linear both; animation-timeline: --ios-page, --ios-page; animation-range: 0px 44px, 12px 36px; }
+    #phone[data-platform=ios] > .page:not([data-still]) > .hd.large > .ios-small { opacity: 0; animation: ios-title-in linear both; animation-timeline: --ios-page; animation-range: 28px 52px; }
+    #phone[data-platform=ios] > .page:not([data-still]) > .hd::before { animation: ios-title-in linear both; animation-timeline: --ios-page; animation-range: 0px 16px; }
+    /* a chat's ground is always there, and the viewer's is its own (50-pictures.css) */
+    #phone[data-platform=ios] > .page:is([data-ground=chat], [data-screen="conversations/viewer"]):not([data-still]) > .hd::before { animation: none; }
+  }
+}
+@keyframes ios-title-up { to { transform: translateY(-44px); } }
+@keyframes ios-title-out { 0% { opacity: 1; } 25% { opacity: .5625; } 50% { opacity: .25; } 75% { opacity: .0625; } to { opacity: 0; } }
+@keyframes ios-title-in { from { opacity: 0; } to { opacity: 1; } }
 
 /* ---- search --------------------------------------------------------------- */
 #phone[data-platform=ios] > .page > .people-find { padding: 4px max(var(--glass-side), var(--gutter)) 8px; }

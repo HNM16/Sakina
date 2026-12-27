@@ -18,6 +18,9 @@
 #phone[data-platform=android] .arrival-find > button { transition: border-radius var(--a-shape) var(--a-spring), background-color var(--a-fade) var(--a-ease); }
 #phone[data-platform=android] .arrival-find > button:is(:active, .is-pressed):not(:disabled) { --ink-2: var(--a-ink-2-held); background: var(--pressed); border-radius: var(--a-held); transition: border-radius var(--a-shape) var(--a-spring); }
 
+/* ---- what opened a page or a sheet (controls.js) --------------------------- */
+#phone[data-platform=android] .a-at-once, #phone[data-platform=android] .a-at-once::before { transition: none !important; }
+
 /* ---- pairs: the held one takes 12 px from its neighbour -------------------- */
 /* controls.js writes data-a-held on the pair, only when no word would move. */
 #phone[data-platform=android] :is(.people-pair, .conversations-two) > .btn { transition: border-radius var(--a-shape) var(--a-spring), background-color var(--a-fade) var(--a-ease), margin var(--a-fast) var(--a-spring), flex-basis var(--a-fast) var(--a-spring); }
@@ -62,15 +65,19 @@
 #phone[data-platform=android] .swipe:is(.moving, .open) > .row:is(:active, .is-pressed) { background: var(--raised); }
 
 /* ---- switch: 52 x 32; the thumb is 16 off, 24 on, 28 under the finger ------ */
+/* The thumb is drawn once, 28 and in the off place, and is made smaller and moved by transform alone. */
 #phone[data-platform=android] input.switch { transition: background-color var(--a-fade) var(--a-ease), box-shadow var(--a-fade) var(--a-ease); }
-#phone[data-platform=android] input.switch::before { transition: left var(--a-fast) var(--a-spring), top var(--a-fast) var(--a-spring), width var(--a-fast) var(--a-spring), height var(--a-fast) var(--a-spring), background-color var(--a-fade) var(--a-ease); }
+#phone[data-platform=android] input.switch::before,
+#phone[data-platform=android] input.switch:checked::before { top: 2px; left: 2px; width: 28px; height: 28px; }
+#phone[data-platform=android] input.switch::before { transform: translateX(0px) scale(calc(16 / 28)); transition: transform var(--a-fast) var(--a-spring), background-color var(--a-fade) var(--a-ease); }
+#phone[data-platform=android] input.switch:checked::before { transform: translateX(20px) scale(calc(24 / 28)); }
 #phone[data-platform=android] input.switch:is(:active, .is-pressed):not(:disabled)::before,
-#phone[data-platform=android] .row:is(:active, .is-pressed):not([aria-disabled=true]) input.switch:not(:disabled)::before { top: 2px; left: 2px; width: 28px; height: 28px; }
+#phone[data-platform=android] .row:is(:active, .is-pressed):not([aria-disabled=true]) input.switch:not(:disabled)::before { transform: translateX(0px) scale(1); }
 #phone[data-platform=android] input.switch:checked:is(:active, .is-pressed):not(:disabled)::before,
-#phone[data-platform=android] .row:is(:active, .is-pressed):not([aria-disabled=true]) input.switch:checked:not(:disabled)::before { left: 22px; }
+#phone[data-platform=android] .row:is(:active, .is-pressed):not([aria-disabled=true]) input.switch:checked:not(:disabled)::before { transform: translateX(20px) scale(1); }
 /* On has a tick, so it is not told by brightness alone. */
-#phone[data-platform=android] input.switch::after { content: ''; position: absolute; box-sizing: content-box; top: 8.5px; left: 12.5px; width: 5px; height: 10px; border: solid var(--accent); border-width: 0 2px 2px 0; opacity: 0; transform: rotate(45deg) scale(.6); pointer-events: none; transition: left var(--a-fast) var(--a-spring), opacity var(--a-fade) var(--a-ease), transform var(--a-fade) var(--a-ease); }
-#phone[data-platform=android] input.switch:checked::after { left: 32.5px; opacity: 1; transform: rotate(45deg); }
+#phone[data-platform=android] input.switch::after { content: ''; position: absolute; box-sizing: content-box; top: 8.5px; left: 12.5px; width: 5px; height: 10px; border: solid var(--accent); border-width: 0 2px 2px 0; opacity: 0; transform: translateX(0px) rotate(45deg) scale(.6); pointer-events: none; transition: transform var(--a-fast) var(--a-spring), opacity var(--a-fade) var(--a-ease); }
+#phone[data-platform=android] input.switch:checked::after { opacity: 1; transform: translateX(20px) rotate(45deg) scale(1); }
 #phone[data-platform=android] input.switch:disabled:checked::after { border-color: var(--raised); }
 
 /* ---- radio: a ring on every row, a dot in the chosen one ------------------- */

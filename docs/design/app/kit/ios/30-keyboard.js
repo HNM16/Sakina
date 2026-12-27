@@ -24,11 +24,17 @@
     asked = 0;
     const at = S.state.platform === 'ios' ? field() : null;
     if (window.innerWidth !== wide || !field()) { wide = window.innerWidth; tall = window.innerHeight; }
+    // Nobody writes and nothing is to be undone: the viewport is not even asked, or the phone would be laid out for
+    // the answer in the middle of a movement.
+    if (!at && !host.dataset.keys && !host.style.height) return;
     const view = window.visualViewport;
     // Zoomed with two fingers the visual viewport is small too, and that is no keyboard.
     const plain = !!view && Math.abs((view.scale ?? 1) - 1) < 0.01;
     const covered = !!at && plain && (window.innerHeight - view.height > KEYS || view.offsetTop > 0);
     const resized = !!at && tall - window.innerHeight > RESIZED;
+    // Whether anything is to be done at all, before the chat is asked where it stands: that lays the page out,
+    // and most of the times this runs (every page that is painted) there is no keyboard and nothing to undo.
+    if (!covered && !resized && !host.dataset.keys && !host.style.height) return;
     const body = chat();
     const end = !!body && body.scrollHeight - body.scrollTop - body.clientHeight < 8;
     let changed = false;
@@ -75,9 +81,22 @@
   // Once a frame, however many times the phone speaks.
   const ask = () => { if (!asked) asked = requestAnimationFrame(follow); };
 
-  // 30-composer.css: what comes in over a chat grows in only where a finger or a wheel has been.
-  const touched = (e) => { if (S.state.platform === 'ios') e.target.closest?.('#phone > .page')?.setAttribute('data-touched', ''); };
+  // 30-composer.css: what comes in over a chat grows in only where a finger or a wheel has been. Written once:
+  // the same attribute written again at every touch would still have the phone styled again.
+  const touched = (e) => {
+    const page = S.state.platform === 'ios' ? e.target.closest?.('#phone > .page') : null;
+    if (page && !page.hasAttribute('data-touched')) page.setAttribute('data-touched', '');
+  };
   for (const type of ['pointerdown', 'wheel']) document.addEventListener(type, touched, { capture: true, passive: true });
+
+  // 60-back.css: what a finger is on stops changing its tone by degrees once its page moves. A class and not a
+  // data- word: the runtime knows a control again after a repaint by those.
+  let under = null;
+  document.addEventListener('pointerdown', (e) => {
+    under?.classList.remove('ios-pressed');
+    under = S.state.platform === 'ios' ? e.target.closest?.('#phone > .page :is(button, a, label.row)') : null;
+    under?.classList.add('ios-pressed');
+  }, { capture: true, passive: true });
 
   window.visualViewport?.addEventListener('resize', ask);
   window.visualViewport?.addEventListener('scroll', ask);

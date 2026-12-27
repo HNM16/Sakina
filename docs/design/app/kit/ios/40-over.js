@@ -49,29 +49,38 @@
     const r = el.getBoundingClientRect();
     return { x: (r.left - p.left) / k - host.clientLeft, y: (r.top - p.top) / k - host.clientTop, w: r.width / k, h: r.height / k };
   };
-  const insetTop = () => {
+  // The phone's size and the room under its clock are asked once, until it turns or changes size: the probe
+  // that answers the second would have the page styled again each time a menu opens.
+  let room = null;
+  new ResizeObserver(() => { room = null; }).observe(host);
+  addEventListener('resize', () => { room = null; });
+  const phone = () => {
+    if (room) return room;
     const probe = document.createElement('div');
     probe.style.cssText = 'position:absolute;visibility:hidden;height:var(--inset-top)';
     host.append(probe);
-    const h = probe.offsetHeight;
+    room = { W: host.clientWidth, H: host.clientHeight, top: probe.offsetHeight };
     probe.remove();
-    return h;
+    return room;
+  };
+  /** A message's own corners. A row has none of its own. */
+  const cornersOf = (el) => {
+    if (el.matches('.row')) return '';
+    const c = getComputedStyle(el);
+    return `${c.borderTopLeftRadius} ${c.borderTopRightRadius} ${c.borderBottomRightRadius} ${c.borderBottomLeftRadius}`;
   };
   /** How the lifted copy is shaped: a message keeps its corners; a row is a card a little in from the sides. */
-  const shape = (el, at, card) => {
-    if (el.matches('.row')) {
-      const inset = card ? 8 : 0;
-      return { left: px(at.x + inset), top: px(at.y), width: px(at.w - 2 * inset), height: px(at.h), borderRadius: card ? '22px' : '0px', inset };
-    }
-    const c = getComputedStyle(el);
-    return { left: px(at.x), top: px(at.y), width: px(at.w), height: px(at.h), borderRadius: `${c.borderTopLeftRadius} ${c.borderTopRightRadius} ${c.borderBottomRightRadius} ${c.borderBottomLeftRadius}`, inset: 0 };
+  const shape = (el, at, card, corners) => {
+    const inset = el.matches('.row') && card ? 8 : 0;
+    const borderRadius = el.matches('.row') ? (card ? '22px' : '0px') : corners;
+    return { left: px(at.x + inset), top: px(at.y), width: px(at.w - 2 * inset), height: px(at.h), borderRadius, inset };
   };
 
   /* ---- the lifted copy ----------------------------------------------------- */
   let held = null; // { id, params, said, wrap }
   const show = () => host.querySelectorAll('[data-lifted-from]').forEach((n) => n.removeAttribute('data-lifted-from'));
   const clear = () => {
-    host.querySelectorAll('.lifted').forEach((n) => n.remove());
+    host.querySelectorAll('.lifted, .lifted-shade').forEach((n) => n.remove());
     show();
     held = null;
   };
@@ -106,6 +115,76 @@
     if (wrap.classList.contains('is-row')) wrap.firstElementChild.style.left = px(-inset); // the words stay where they were
   };
 
+  /* ---- the way of the copy --------------------------------------------------
+   * Only transform and opacity, so that Safari can give it the screen's own rate. The copy is laid out once, at
+   * the size and the place it ends with, and moved. Where less of it is seen at one end than at the other (a long
+   * message cut, a row drawn in from the sides), two boxes that cut move against each other and the words in
+   * them move back by as much. The shadow is a second piece that comes with it.
+   * A state is what is seen: x and w of the words, inset at each side, y, and the height h.
+   */
+  const shift = (x, y) => `translate(${x}px, ${y}px)`;
+  let curve = '';
+  const settle = () => (curve ||= getComputedStyle(host).getPropertyValue('--settle').trim() || 'ease-out');
+  /** The plain copy again, standing as `end` says: what is there while nothing moves. */
+  const rest = (wrap, end) => {
+    for (const a of wrap.getAnimations({ subtree: true })) a.cancel();
+    const cut = wrap.querySelector(':scope > .lifted-cut');
+    wrap.moving?.shade.remove();
+    wrap.moving = null;
+    if (cut) { wrap.append(cut.firstElementChild); cut.remove(); }
+    wrap.classList.remove('morphing');
+    if (end) stand(wrap, end);
+  };
+  const morph = (wrap, from, to, { radius, duration, shadow, fade = false, fill = 'both' }) => {
+    const words = wrap.firstElementChild;
+    const wide = Math.max(from.w, to.w);
+    const high = Math.max(from.h, to.h);
+    const cut = document.createElement('div');
+    cut.className = 'lifted-cut';
+    cut.append(words);
+    wrap.append(cut);
+    wrap.classList.add('morphing');
+    Object.assign(wrap.style, { left: px(to.x), top: px(to.y), width: px(wide), height: px(high), borderRadius: radius });
+    Object.assign(cut.style, { width: px(wide), height: px(high), borderRadius: radius });
+    words.style.left = '';
+    const seen = (s) => ({ x: s.x + s.inset, y: s.y, w: s.w - 2 * s.inset, h: s.h });
+    const last = seen(to);
+    const shade = document.createElement('div');
+    shade.className = wrap.classList.contains('is-row') ? 'lifted-shade is-row' : 'lifted-shade';
+    Object.assign(shade.style, { left: px(last.x), top: px(last.y), width: px(last.w), height: px(last.h), borderRadius: radius });
+    wrap.after(shade);
+    wrap.moving = { shade };
+    const of = (s) => {
+      const v = seen(s);
+      const [x, y] = [v.x - to.x, v.y - to.y];
+      return {
+        wrap: { transform: shift(x, y) },
+        cut: { transform: shift(v.w - wide, v.h - high) },
+        words: { transform: shift(wide - v.w - s.inset, high - v.h) },
+        shade: { transform: `${shift(v.x - last.x, v.y - last.y)} scale(${v.w / last.w}, ${v.h / last.h})` },
+      };
+    };
+    const [a, b] = [of(from), of(to)];
+    const time = { duration, easing: settle(), fill };
+    const run = wrap.animate([{ ...a.wrap, opacity: 1 }, { ...b.wrap, opacity: fade ? 0 : 1 }], time);
+    cut.animate([a.cut, b.cut], time);
+    words.animate([a.words, b.words], time);
+    shade.animate([{ ...a.shade, opacity: shadow[0] }, { ...b.shade, opacity: shadow[1] }], time);
+    return run;
+  };
+  /** What is seen of the copy now, wherever on its way it is. */
+  const where = (wrap) => {
+    const cut = wrap.querySelector(':scope > .lifted-cut');
+    const words = box((cut ?? wrap).firstElementChild);
+    const a = box(wrap);
+    const b = cut ? box(cut) : a;
+    const x = Math.max(a.x, b.x);
+    const y = Math.max(a.y, b.y);
+    return {
+      x: words.x, y, w: words.w, h: Math.min(a.y + a.h, b.y + b.h) - y, inset: x - words.x,
+    };
+  };
+
   /* ---- a menu ---------------------------------------------------------------- */
   const crowded = (title) => {
     if (title.offsetHeight > parseFloat(getComputedStyle(title).lineHeight) * 2.5) return true;
@@ -123,12 +202,15 @@
     const about = { id: el.dataset.screen, params, said };
     const anchor = find(about);
     const lifts = !!anchor?.matches('.bubble, .row');
+    // Everything that can be asked before anything is written is asked first, so that the phone is laid out once
+    // and not once for each question.
+    const { W, H, top: clock } = phone();
+    const corners = lifts ? cornersOf(anchor) : '';
+    settle();
     el.setAttribute('data-menu', '');
     el.toggleAttribute('data-lifts', lifts);
 
-    const W = host.clientWidth;
-    const H = host.clientHeight;
-    const top = Math.max(12, insetTop() + 4);
+    const top = Math.max(12, clock + 4);
     const bottom = H - 20;
     el.style.setProperty('--max', 'none');
     // 250 wide; wider when a row would run to three lines or a word would be broken (large text).
@@ -146,7 +228,7 @@
       y = Math.max(top, bottom - h);
       up = true;
     } else if (lifts) {
-      from = box(anchor);
+      from = box(anchor); // the menu's own size is known by now, and nothing has been written since
       const low = anchor.matches('.row') ? from.h : Math.min(from.h, 96); // a row is never cut
       const tall = Math.max(low, Math.min(from.h, H * 0.4, bottom - top - 8 - h));
       let at = Math.max(top, from.y);
@@ -173,8 +255,8 @@
     for (const [name, value] of Object.entries({ '--x': px(x), '--y': px(y), '--max': max === undefined ? 'none' : px(max), '--ox': right ? '100%' : '0%', '--oy': up ? '100%' : '0%' })) el.style.setProperty(name, value);
 
     if (!lifts) return;
-    const start = shape(anchor, from, false);
-    const end = shape(anchor, to, true);
+    const start = shape(anchor, from, false, corners);
+    const end = shape(anchor, to, true, corners);
     const wrap = copyOf(anchor, from);
     anchor.setAttribute('data-lifted-from', '');
     stand(wrap, end);
@@ -182,40 +264,38 @@
     held = { ...about, wrap };
     if (!entering) return;
     if (reduced()) { wrap.classList.add('enter'); return; }
-    const time = { duration: 260, easing: getComputedStyle(host).getPropertyValue('--settle').trim() || 'ease-out' };
-    const { inset: a, ...first } = start;
-    const { inset: b, ...last } = end;
-    wrap.animate([{ ...first, boxShadow: 'none' }, { ...last, boxShadow: getComputedStyle(wrap).boxShadow }], time);
-    if (b) wrap.firstElementChild.animate([{ left: px(-a) }, { left: px(-b) }], time);
+    const state = (at, inset) => ({ x: from.x, y: at.y, w: from.w, h: at.h, inset });
+    const run = morph(wrap, state(from, start.inset), state(to, end.inset), { radius: end.borderRadius, duration: 260, shadow: [0, 1] });
+    run.finished.then(() => { if (wrap.isConnected && wrap.moving) rest(wrap, end); }, () => {});
   };
 
   /** The menu's copy is going back into its corner: the lifted copy goes home beside it. */
   const home = (away) => {
     const { wrap, ...about } = held;
     held = null;
+    // The page under a menu stays as it was, so what was hidden for the copy is hidden still.
+    show();
     const anchor = find(about);
-    const now = box(wrap);
-    const look = getComputedStyle(wrap);
-    const first = { left: px(now.x), top: px(now.y), width: px(now.w), height: px(now.h), borderRadius: look.borderRadius, boxShadow: look.boxShadow, opacity: 1 };
-    const inner = wrap.classList.contains('is-row') ? wrap.firstElementChild : null;
-    const offset = inner ? inner.style.left : null;
-    for (const a of wrap.getAnimations({ subtree: false })) a.cancel();
-    // Inside the leaving layer: over its dark, under its menu, and gone with it at the latest.
-    away.insertBefore(wrap, away.querySelector(':scope > .overlay'));
+    const now = where(wrap);
+    const radius = getComputedStyle(wrap).borderRadius;
+    const shadow = wrap.moving ? Number(getComputedStyle(wrap.moving.shade).opacity) : 1;
+    rest(wrap, null);
     const at = anchor ? box(anchor) : null;
     const seen = at && at.y + at.h > 0 && at.y < host.clientHeight;
-    let last;
+    let to = now; // archived, deleted or out of sight: it only goes
     if (seen) {
-      const { inset, ...end } = shape(anchor, at, false);
-      last = { ...end, boxShadow: 'none', opacity: 1 };
+      to = { x: at.x, y: at.y, w: at.w, h: at.h, inset: 0 };
       anchor.setAttribute('data-lifted-from', '');
-      if (inner) inner.animate([{ left: offset }, { left: '0px' }], { duration: 180, fill: 'forwards', easing: 'ease-out' });
-      wrap.firstElementChild.style.height = px(at.h);
-      wrap.querySelector('.bubble, .row').style.height = px(at.h);
-      wrap.querySelector('.bubble, .row').style.width = px(at.w);
-    } else last = { ...first, boxShadow: 'none', opacity: 0 }; // archived, deleted or out of sight
-    const run = wrap.animate([first, last], { duration: 180, easing: getComputedStyle(host).getPropertyValue('--settle').trim() || 'ease-out', fill: 'forwards' });
-    run.finished.then(() => { wrap.remove(); if (!held) show(); }, () => {});
+      const words = wrap.firstElementChild;
+      words.style.height = px(at.h);
+      const piece = wrap.querySelector('.bubble, .row');
+      piece.style.height = px(at.h);
+      piece.style.width = px(at.w);
+    }
+    // Inside the leaving layer: over its dark, under its menu, and gone with it at the latest.
+    away.insertBefore(wrap, away.querySelector(':scope > .overlay'));
+    const run = morph(wrap, now, to, { radius, duration: 180, shadow: [shadow, 0], fade: !seen, fill: 'forwards' });
+    run.finished.then(() => { wrap.moving?.shade.remove(); wrap.remove(); if (!held) show(); }, () => {});
   };
 
   /* ---- sheets and dialogs that are too tall ---------------------------------- */

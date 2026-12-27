@@ -54,12 +54,19 @@
 /* ---- what was pressed, lifted over the dark -------------------------------- */
 #phone[data-platform=ios] .lifted { position: absolute; z-index: 26; overflow: hidden; pointer-events: none; box-shadow: var(--glass-shadow); }
 #phone[data-platform=ios] .lifted.is-row { background: var(--ground); box-shadow: var(--glass-rim), var(--glass-shadow); } /* at night its ground is as dark as the dark around it: the rim says where it ends */
-#phone[data-platform=ios] .lifted > .msg { display: block; margin: 0; }
+#phone[data-platform=ios] .lifted > .msg, #phone[data-platform=ios] .lifted-cut > .msg { display: block; margin: 0; }
 #phone[data-platform=ios] .lifted .msg-col { display: block; max-width: none; }
 #phone[data-platform=ios] .lifted .bubble { max-width: none; margin: 0; transition: none; }
-#phone[data-platform=ios] .lifted > .row { position: absolute; top: 0; margin: 0; background: none; transition: none; }
-/* its place stays, empty */
-#phone[data-platform=ios] [data-lifted-from]:not(.row), #phone[data-platform=ios] [data-lifted-from].row > * { visibility: hidden; }
+#phone[data-platform=ios] .lifted > .row, #phone[data-platform=ios] .lifted-cut > .row { position: absolute; top: 0; margin: 0; background: none; transition: none; }
+/* While it is on its way (40-over.js): a second box that cuts, and the shadow as a piece of its own, or neither
+   could move by transform alone. */
+#phone[data-platform=ios] .lifted.morphing { box-shadow: none; background: none; }
+#phone[data-platform=ios] .lifted-cut { position: relative; overflow: hidden; }
+#phone[data-platform=ios] .lifted.is-row > .lifted-cut { background: var(--ground); }
+#phone[data-platform=ios] .lifted-shade { position: absolute; z-index: 26; pointer-events: none; transform-origin: 0 0; box-shadow: var(--glass-shadow); }
+#phone[data-platform=ios] .lifted-shade.is-row { box-shadow: var(--glass-rim), var(--glass-shadow); }
+/* its place stays, empty. Clear and not `hidden`, which could not take the focus back when the menu closes */
+#phone[data-platform=ios] [data-lifted-from]:not(.row), #phone[data-platform=ios] [data-lifted-from].row > * { opacity: 0; }
 
 /* ---- the kit's own menu (only in the specimen) ----------------------------- */
 /* Nothing is darkened behind it, so it is thicker: its red word has to be read over a white page too. */

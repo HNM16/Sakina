@@ -10,8 +10,9 @@
  *
  * Fails on: script errors, words missing a language, text cut off, sideways
  * overflow, text under 4.5:1 (3:1 when large), tap targets under 44px,
- * dead controls, and any colour written outside kit/tokens.css. The rules for the
- * source hold for the screens and for kit/ios and kit/android; blur is for kit/ios only.
+ * dead controls, an easing that Safari cannot give the screen's own rate, and any colour
+ * written outside kit/tokens.css. The rules for the source hold for the screens and for
+ * kit/ios and kit/android; blur is for kit/ios only.
  *
  * Glass: words and icons that something can pass under are measured on a picture, with
  * what passes painted white and then black. What passes is the page's .body, scrolled a
@@ -63,6 +64,7 @@ for (const f of folders.flatMap((d) => [".js", ".css"].flatMap((ext) => walk(joi
   const hits = [...src.matchAll(RAW)].map((m) => m[0]).filter((h) => !/^#[\w-]*$/.test(h) || /^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(h));
   if (hits.length) add(rel, "raw colour", [...new Set(hits)].slice(0, 5).join(" "));
   if (EFFECT.test(src) && !rel.startsWith("kit/ios/")) add(rel, "effect", "blur or gradient; see DIRECTION.md");
+  if (/\blinear\(\s*[\d.]/.test(src)) add(rel, "easing", "linear(…) with points: Safari runs it at 60 a second, on the main thread; use a cubic-bezier");
   const px = [...src.matchAll(/font-size:\s*([\d.]+)px/g)].map((m) => m[1]);
   if (px.length) add(rel, "raw type size", `${[...new Set(px)].join(", ")}px; use the type classes`);
 }

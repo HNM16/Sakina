@@ -1,5 +1,5 @@
 // conversations/chat. Employee B of Conversations; see docs/design/reports/conversations-brief.md.
-// Everything a person has half done is kept in `views`, because closing a sheet draws the page again.
+// Everything a person has half done is kept in `views`, because the page may be drawn again.
 // b-over.js and b-photo.js reach it through Sakina.conversationsB.
 (() => {
   const S = window.Sakina;
@@ -158,9 +158,9 @@
       const stop = () => { clearInterval(timer); inflight.delete(key); };
       if (!m || m.gone || m.state !== 'sending' || m.later) { stop(); return; }
       step += 1;
-      if (step < 4) { V.set(chat, n, { done: share((m.photo ?? m.file).size, step / 4) }); return; }
-      stop();
-      V.set(chat, n, { state: 'sent', done: undefined, offline: undefined });
+      if (step < 4) { S.whenCalm(() => { if (m.state === 'sending' && !m.gone) V.set(chat, n, { done: share((m.photo ?? m.file).size, step / 4) }); }); return; }
+      clearInterval(timer); // and until it is said the upload counts as under way, or it would be begun again
+      S.whenCalm(() => { stop(); if (m.state === 'sending' && !m.gone) V.set(chat, n, { state: 'sent', done: undefined, offline: undefined }); });
     }, 700);
   };
   // Stand-in for the server: one tick after 900 ms.
@@ -170,11 +170,11 @@
     inflight.add(key);
     const first = listOf(chat)[n];
     if (first && (first.photo || first.file) && !first.later) { upload(chat, n, key); return; }
-    setTimeout(() => {
+    setTimeout(() => S.whenCalm(() => { // not into a movement: it is drawn when the finger and the list are still
       inflight.delete(key);
       const m = listOf(chat)[n];
       if (m && !m.gone && m.state === 'sending' && !m.later) V.set(chat, n, { state: 'sent', offline: undefined });
-    }, 900);
+    }), 900);
   };
   // A sample is only drawn until a person touches something; then it is a real message.
   const materialise = ({ id, state }) => {
@@ -186,6 +186,7 @@
       if (!sample.offline) deliver(id, n);
     }
   };
+  let rises = false; // the message that is being put in is one of those that rise
   const send = (ctx, message) => {
     const { id, e, state } = ctx;
     const was = standing(id);
@@ -197,7 +198,9 @@
     v.reply = null;
     v.line ??= V.chat(id)?.unread ?? 0;
     v.top = null;
+    rises = true; // it is put in its place in the next frame, with everything else that changed by then
     const n = V.say(id, { ...message, reply, time: now, later: later || undefined, offline: state === 'offline' || undefined, typed: true });
+    rises = false;
     if (!later && state !== 'offline') deliver(id, n);
     requestAnimationFrame(() => rise(id, n, was));
     return n;
@@ -276,32 +279,65 @@
   };
 
   /* ---- the thread -------------------------------------------------------- */
+  // An item says at once what it is. What it says is worked out when it is asked for, and what it looks like only
+  // when it is drawn: of a long chat no more is made than is shown, and what has not changed is not made again.
+  const once = (work) => { let made; let done = false; return () => { if (!done) { made = work(); done = true; } return made; }; };
   const piece = (key, html) => ({ key, sig: html, html });
 
+  /** px a message is high at the least, by what it holds and without drawing it. */
+  const atLeast = (m, chain, named) => {
+    const size = parseFloat(document.getElementById('phone').style.getPropertyValue('--ts')) || 1;
+    const lines = m.text ? Math.ceil((m.text.length * 8.4 * size) / Math.min(innerWidth * 0.78, 480)) : 0;
+    return 2 + (m.photo ? 150 : m.voice ? 54 : m.file ? 56 : 14) + 22 * size * lines + (named && (chain === 'first' || chain === 'only') ? 20 * size : 0) + (m.reply != null || m.fwd ? 44 * size : 0);
+  };
   const message = (ctx, m, n, chain) => {
     const { id, e, state } = ctx;
     const own = m.from === 'me';
-    const a = { id: `${id}-${n}`, mine: own, chain, time: m.time, text: m.text ?? undefined, edited: m.edited };
-    if (e.kind === 'saved') a.state = undefined;
-    else if (own) a.state = m.state;
-    if (waits(m, state)) a.offline = true;
-    if (e.kind === 'group' && !own) { a.author = V.name(C, m.from); a.picture = W.get(m.from); }
-    // My own photo or file on its way: how much has gone, and a cross that stops it.
-    const going = own && m.state === 'sending' && !m.later && (m.photo || m.file)
-      ? { state: 'uploading', done: m.done ?? '0', offline: !!a.offline }
-      : {};
-    let to;
-    if (m.fwd) a.reply = { author: t('conversations.forwarded'), text: V.name(C, m.fwd) };
-    else if (m.reply !== undefined && m.reply !== null) {
-      const o = listOf(id)[m.reply];
-      if (alive(id, m.reply)) { a.reply = { author: V.name(C, o.from), ...V.preview(C, o) }; to = m.reply; }
-      else a.reply = { author: o?.from ? V.name(C, o.from) : '', text: t('conversations.original_gone') };
-    }
-    if (m.photo) a.photo = { ...m.photo, ...going, go: `conversations/viewer?chat=${id}&m=${n}` };
-    if (m.voice) a.voice = { ...m.voice };
-    if (m.file) a.file = { ...m.file, ...going, act: 'open-file' };
-    if (e.kind === 'channel' || !writable(ctx)) a.swipe = false;
-    return { key: `m${n}`, sig: JSON.stringify({ ...a, picture: a.picture?.id }), html: K.bubble(a), to, state: m.state, label: spokenMessage(ctx, m, a) };
+    const about = once(() => {
+      const a = { id: `${id}-${n}`, mine: own, chain, time: m.time, text: m.text ?? undefined, edited: m.edited };
+      if (e.kind === 'saved') a.state = undefined;
+      else if (own) a.state = m.state;
+      if (waits(m, state)) a.offline = true;
+      if (e.kind === 'group' && !own) { a.author = V.name(C, m.from); a.picture = W.get(m.from); }
+      // My own photo or file on its way: how much has gone, and a cross that stops it.
+      const going = own && m.state === 'sending' && !m.later && (m.photo || m.file)
+        ? { state: 'uploading', done: m.done ?? '0', offline: !!a.offline }
+        : {};
+      let to;
+      if (m.fwd) a.reply = { author: t('conversations.forwarded'), text: V.name(C, m.fwd) };
+      else if (m.reply !== undefined && m.reply !== null) {
+        const o = listOf(id)[m.reply];
+        if (alive(id, m.reply)) { a.reply = { author: V.name(C, o.from), ...V.preview(C, o) }; to = m.reply; }
+        else a.reply = { author: o?.from ? V.name(C, o.from) : '', text: t('conversations.original_gone') };
+      }
+      if (m.photo) a.photo = { ...m.photo, ...going, go: `conversations/viewer?chat=${id}&m=${n}` };
+      if (m.voice) a.voice = { ...m.voice };
+      if (m.file) a.file = { ...m.file, ...going, act: 'open-file' };
+      if (e.kind === 'channel' || !writable(ctx)) a.swipe = false;
+      return { a, to };
+    });
+    const label = once(() => spokenMessage(ctx, m, about().a));
+    const html = once(() => reachable(K.bubble(about().a), label(), about().to));
+    return {
+      key: `m${n}`,
+      state: m.state,
+      get least() { return atLeast(m, chain, e.kind === 'group' && !own); },
+      get sig() { const { a } = about(); return JSON.stringify({ ...a, picture: a.picture?.id }); },
+      get label() { return label(); },
+      get html() { return html(); },
+    };
+  };
+  /** The kit's message, with its bubble as something to press, and to hear. */
+  const reachable = (html, label, to) => {
+    // The quote goes to the original; its preview may be cut short.
+    if (to !== undefined) html = html.replace('<div class="quote', `<div role="link" tabindex="0" data-act="original" data-to="${to}" class="quote`);
+    const from = html.indexOf('<div class="bubble');
+    const end = html.indexOf('<button type="button" class="retry');
+    // With something of its own to press inside, it is a group, so that stays within reach.
+    const holds = /<(button|a)\b|role="link"/.test(html.slice(from, end < 0 ? undefined : end));
+    // data-inline: a line of text is as tall as its words, as in every messenger
+    const what = `tabindex="0" role="${holds ? 'group' : 'button'}" aria-label="${esc(label)}" aria-haspopup="dialog"${holds ? '' : ' data-act="menu" data-inline=""'}`;
+    return `${html.slice(0, from)}<div ${what} ${html.slice(from + 5)}`;
   };
   const lower = (s) => s.charAt(0).toLocaleLowerCase() + s.slice(1);
   /** A message in one breath, for someone who cannot see whose side it is on. */
@@ -449,31 +485,34 @@
     return out;
   };
 
+  /* A long chat: what a person sees first is drawn first, its end. The rest is put above it a piece at a time,
+   * while nothing moves (S.whenStill), or at once for a finger that is nearly there. Not all of it: a few screens
+   * above the place that is read are enough, and every message on the page has its price in every movement of the
+   * page. Always the last of the list, never with a gap: from wherever it starts it goes to the newest. */
+  const MORE = 2; // messages in a piece while nothing moves: a finger that comes down in the middle waits for that much,
+  const FEW = 4; // and under a finger, where a piece has to fit a frame
+  const NEAR = 2; // screens above that a finger must not run out of,
+  const FAR = 8; // and that are put there while nothing moves: further than one throw goes
+  const lists = new WeakMap(); // the context a page was drawn with -> { all, from, ends }: worked out once for render and mount
+  const draw = (ctx) => {
+    const all = items(ctx);
+    const v = view(ctx.id);
+    let from = all.length;
+    for (let high = innerHeight; high > 0 && from > 0;) high -= all[--from].least ?? 16; // as much as fills the phone, or more
+    let ends = true; // it opens at its end
+    const reach = (key, room) => { const i = all.findIndex((x) => x.key === key); if (i >= 0) { from = Math.min(from, Math.max(0, i - room)); ends = false; } return i >= 0; };
+    reach('line', 4); // from the first unread, and what is seen of the rest behind the header
+    const { at } = ctx.params;
+    if (at !== undefined && (S.state.solo || v.atDone !== at)) reach(`m${at}`, 3 * FEW); // the message that was looked for
+    // Left further up: its place is so many px under the message it was drawn from.
+    if (!S.state.solo && v.top !== null && v.top !== undefined && !reach(v.first, 0)) { from = 0; ends = false; }
+    return { all, from, ends };
+  };
+
   const tag = (node, item) => {
     node._key = item.key;
-    node._sig = item.sig;
+    node._item = item; // what it says was worked out when it was drawn: `sig` tells it only when somebody compares
     node._state = item.state;
-    const bubble = node.querySelector(':scope .bubble');
-    if (bubble && node.classList.contains('msg')) {
-      bubble.tabIndex = 0;
-      const quote = bubble.querySelector('.quote');
-      if (quote && item.to !== undefined) {
-        quote.setAttribute('role', 'link'); // it goes to the original; its preview may be cut short
-        quote.tabIndex = 0;
-        quote.dataset.act = 'original';
-        quote.dataset.to = item.to;
-      }
-      if (!item.label) return;
-      // With something of its own to press inside, it is a group, so that stays within reach.
-      const holds = !!bubble.querySelector('button, a, [role=link]');
-      bubble.setAttribute('role', holds ? 'group' : 'button');
-      bubble.setAttribute('aria-label', item.label);
-      bubble.setAttribute('aria-haspopup', 'dialog');
-      if (!holds) {
-        bubble.dataset.act = 'menu';
-        bubble.dataset.inline = ''; // a line of text is as tall as its words, as in every messenger
-      }
-    }
   };
   // Only what changed is drawn again, so a voice message that is playing plays on.
   const patch = (thread, list) => {
@@ -482,7 +521,7 @@
     for (const item of list) {
       let node = old.get(item.key);
       old.delete(item.key);
-      if (!node || node._sig !== item.sig) {
+      if (!node || node._item.sig !== item.sig) {
         const made = document.createElement('template');
         made.innerHTML = item.html.trim();
         const next = made.content.firstElementChild;
@@ -547,7 +586,7 @@
   };
   const muteButton = (id) => K.button({ label: t(V.chat(id)?.muted ? 'conversations.unmute' : 'conversations.mute'), act: 'mute' });
   const foot = (ctx) => {
-    const down = `<button type="button" class="conversations-down" data-act="down" aria-label="${esc(t('conversations.to_newest'))}" hidden></button>`;
+    const down = `<button type="button" class="conversations-down" data-act="down" data-n="0" aria-label="${esc(t('conversations.to_newest'))}" hidden>${K.icon('keyboard_arrow_down')}</button>`;
     if (barred(ctx)) return `${down}<div class="conversations-mute">${K.button({ label: t('conversations.unblock'), act: 'unblock' })}</div>`;
     if (gone(ctx)) return down + K.composer({ state: 'closed', note: t('conversations.removed_foot') });
     if (writable(ctx)) return down + composer(ctx);
@@ -584,39 +623,68 @@
     const body = el.querySelector(':scope > .body');
     const thread = body.firstElementChild;
     const bottomBar = el.querySelector(':scope > .foot');
+    const head = header(ctx);
+    const writes = writable(ctx);
     el.dataset.chat = id;
     v.state = state;
 
-    const drawn = items(ctx);
-    [...thread.children].forEach((node, i) => drawn[i] && tag(node, drawn[i]));
+    // All of the chat, and what of it stands in the thread: always its end.
+    let { all, from } = lists.get(c);
+    [...thread.children].forEach((node, i) => all[from + i] && tag(node, all[from + i]));
 
     // A person opening a chat has read it. A photograph has not.
-    if (!solo) {
+    const read = () => {
       const row = V.chat(id);
       v.line ??= row?.unread ?? 0;
       if (row?.unread) V.setChat(id, { unread: 0 });
-    }
+    };
+    if (!solo) read();
 
+    const inFront = () => el.isConnected && !el.classList.contains('leaving');
     const distance = () => body.scrollHeight - body.scrollTop - body.clientHeight;
     const offset = (node) => node.getBoundingClientRect().top - body.getBoundingClientRect().top + body.scrollTop;
-    const toNewest = (smooth) => body.scrollTo({ top: body.scrollHeight, behavior: smooth && !reduced() ? 'smooth' : 'auto' });
+    // On its own way to a message. What is put in above moves the thread, and that would stop it half-way, so it waits
+    // until the thread has arrived or a finger has taken it.
+    let way = 0;
+    const onWay = () => { clearTimeout(way); way = setTimeout(() => { way = 0; scrolled(); }, 150); };
+    body.addEventListener('pointerdown', () => { clearTimeout(way); way = 0; }, { passive: true });
+    const scrollTo = (top, smooth) => {
+      const soft = smooth && !reduced();
+      if (soft) onWay();
+      body.scrollTo({ top, behavior: soft ? 'smooth' : 'auto' });
+    };
+    const toNewest = (smooth) => scrollTo(body.scrollHeight, smooth);
     let stick = true;
     let below = solo ? undefined : v.below;
+    const place = () => { if (!S.state.solo && inFront()) Object.assign(v, { top: stick ? null : body.scrollTop, first: thread.firstElementChild?._key }); };
 
-    const update = () => {
+    // What other people wrote after the unread line, in order. Asked of the thread once for every change in it.
+    let line = null;
+    let after = [];
+    const count = () => {
+      line = thread.querySelector('.unread-line');
+      after = line ? [...thread.querySelectorAll('.unread-line ~ .msg.theirs')] : [];
+    };
+    /** The button to the newest, and how many are still below. All is read before anything is written. `apart`: while the
+     *  list runs it comes and goes in a task of its own, after the frame, which has enough to do. */
+    let coming = 0;
+    const update = (apart) => {
+      if (!inFront()) return;
       const button = bottomBar.querySelector('.conversations-down');
-      const line = thread.querySelector('.unread-line');
+      const hidden = distance() <= 160;
       let n = 0;
       if (line) {
-        // On an iPhone the page runs on behind the place you write, so what is below begins at its top.
-        const edge = Math.min(body.getBoundingClientRect().bottom, bottomBar.getBoundingClientRect().top);
-        const after = [...thread.querySelectorAll('.msg.theirs')].filter((m) => line.compareDocumentPosition(m) & Node.DOCUMENT_POSITION_FOLLOWING);
-        n = after.filter((m) => m.getBoundingClientRect().top >= edge - 4).length;
-        below = Math.min(below ?? n, n); // only ever goes down
-        n = below;
+        n = Math.min(below ?? after.length, after.length); // only ever goes down, so what is above is not asked again
+        if (n) {
+          // On an iPhone the page runs on behind the place you write, so what is below begins at its top.
+          const edge = Math.min(body.getBoundingClientRect().bottom, bottomBar.getBoundingClientRect().top);
+          while (n && after[after.length - n].getBoundingClientRect().top < edge - 4) n -= 1;
+        }
+        below = n;
         if (!S.state.solo) v.below = below;
       }
-      button.hidden = distance() <= 160;
+      if (button.hidden !== hidden && apart) coming ||= setTimeout(() => { coming = 0; update(); button.offsetHeight; });
+      else if (button.hidden !== hidden) button.hidden = hidden;
       if (button.dataset.n !== String(n)) {
         button.dataset.n = n;
         button.innerHTML = `${K.icon('keyboard_arrow_down')}${K.badge(n)}`;
@@ -624,12 +692,34 @@
       }
     };
 
+    /** Puts so many more above what is there, and what is seen stays where it is. Gives back whether there are more. */
+    const older = (n = MORE) => {
+      if (from <= 0) return false;
+      const add = all.slice(Math.max(0, from - n), from);
+      const made = document.createElement('template');
+      made.innerHTML = add.map((x) => x.html).join('');
+      [...made.content.children].forEach((node, i) => tag(node, add[i]));
+      const high = body.scrollHeight;
+      const top = body.scrollTop;
+      thread.prepend(made.content);
+      from -= add.length;
+      body.scrollTop = top + body.scrollHeight - high;
+      if (add.some((x) => x.key === 'line')) count();
+      place();
+      return from > 0;
+    };
+    const above = (screens) => from > 0 && body.scrollTop < screens * body.clientHeight; // is there less than that above, and more to come
+    const lengthen = () => inFront() && above(FAR) && older() && above(FAR); // one job, however often it is asked for
+    const fillUp = () => { if (above(FAR)) S.whenStill(lengthen); };
+
     const goTo = (n, smooth) => {
-      const node = [...thread.querySelectorAll('.msg')].find((m) => m.dataset.msg === `${id}-${n}`);
+      const i = all.findIndex((x) => x.key === `m${n}`);
+      if (i >= 0 && i < from) older(from - i + 3 * FEW);
+      const node = [...thread.children].find((x) => x._key === `m${n}`);
       if (!node) return;
       const a = node.getBoundingClientRect();
       const b = body.getBoundingClientRect();
-      body.scrollTo({ top: body.scrollTop + (a.top + a.height / 2) - (b.top + b.height / 2), behavior: smooth && !reduced() ? 'smooth' : 'auto' });
+      scrollTo(body.scrollTop + (a.top + a.height / 2) - (b.top + b.height / 2), smooth);
       const bubble = node.querySelector('.bubble');
       bubble.classList.add('conversations-found');
       setTimeout(() => bubble.classList.remove('conversations-found'), 900);
@@ -637,28 +727,40 @@
 
     const first = solo || !v.placed;
     const was = solo ? null : v.top;
-    const place = () => {
-      const line = thread.querySelector('.unread-line');
+    const settle = () => {
       if (was !== null && was !== undefined) body.scrollTop = was;
       else if (line && first) body.scrollTop = offset(line) - 8;
       else body.scrollTop = body.scrollHeight;
       stick = distance() < 2;
       update();
     };
-    place();
-    if (document.fonts.status !== 'loaded') document.fonts.ready.then(place);
+    count();
+    while (from > 0 && thread.offsetHeight < body.clientHeight) older(FEW); // the heights were a guess (atLeast), and here it was too high
+    settle();
+    if (document.fonts.status !== 'loaded') { const drawn = from; document.fonts.ready.then(() => { if (from === drawn) settle(); }); }
     if (!solo) v.placed = true;
     const at = c.params.at;
     if (at !== undefined && (solo || v.atDone !== at)) {
       goTo(Number(at));
       if (!solo) v.atDone = at;
     }
+    fillUp();
 
-    body.addEventListener('scroll', () => {
+    // Once a frame, however many events come in it.
+    let seen = 0;
+    let stood = body.scrollTop; // where it was the last time: being put in its place at the start is not going up
+    const scrolled = () => {
+      seen = 0;
+      if (!inFront()) return;
       stick = distance() < 2;
-      if (!S.state.solo && el.isConnected && !el.classList.contains('leaving')) v.top = stick ? null : body.scrollTop;
-      update();
-    });
+      if (way) onWay();
+      else if (body.scrollTop < stood && above(NEAR)) older(FEW); // on the way up, and nearly at what is not there yet
+      stood = body.scrollTop;
+      fillUp();
+      place();
+      update(true);
+    };
+    body.addEventListener('scroll', () => { seen ||= requestAnimationFrame(scrolled); }, { passive: true });
     // The composer grows, the keyboard opens: at the newest, stay at the newest.
     new ResizeObserver(() => { if (stick) body.scrollTop = body.scrollHeight; update(); }).observe(body);
 
@@ -666,6 +768,7 @@
     const focusField = () => {
       const field = textarea();
       if (!field) return;
+      if (field === document.activeElement && !field.value) return; // it is there already, and asking once more would have everything styled
       field.focus({ preventScroll: true });
       field.setSelectionRange(field.value.length, field.value.length);
     };
@@ -677,34 +780,64 @@
       if (!field.value && letters(value) >= WARN && !barred(ctx)) field.value = value;
       if (field.value) { field.style.height = ''; field.style.height = `${field.scrollHeight}px`; }
     };
+    let footNow = foot(ctx); // the foot as it is on the page, with what has been typed
     const redrawComposer = () => {
       const old = bottomBar.querySelector('.composer');
       if (!old) return;
       old.outerHTML = composer(ctx);
+      footNow = foot(ctx);
       fill();
     };
-    fill();
+    if (textarea() && !textarea().value) fill(); // a draft is fitted by the kit (K.dress)
+
+    /** The thread as the messages are now. It goes on from the message it was drawn from. */
+    const bring = () => {
+      const keys = new Set([...thread.children].map((x) => x._key));
+      all = items(ctx);
+      from = Math.max(0, all.findIndex((x) => keys.has(x.key)));
+      patch(thread, all.slice(from));
+      count();
+    };
 
     el.conversations = {
       stick: () => stick,
+      /** The page is asked for again, after a sheet or another page: is it, or can it be made, what would be drawn now? */
+      refresh(params, asked) {
+        if (params !== c.params || resolve(params, asked).state !== state || head !== header(ctx)) return false;
+        const now = foot(ctx);
+        if (now !== footNow && !(writes && writable(ctx))) return false; // another foot altogether
+        const atEnd = stick;
+        bring();
+        if (now !== footNow) redrawComposer();
+        if (atEnd) body.scrollTop = body.scrollHeight;
+        return true;
+      },
+      /** It is in front again without having been drawn anew. */
+      back() {
+        if (solo) return;
+        read();
+        update();
+        fillUp();
+        arrive();
+      },
       changed(n) {
         if (n === undefined) {
           const button = bottomBar.querySelector('.conversations-mute');
           if (button && !barred(ctx)) button.innerHTML = muteButton(id);
           return;
         }
-        const old = [...thread.children].find((x) => x._key === `m${n}` || x._key === `s${n}`);
+        const find = () => [...thread.children].find((x) => x._key === `m${n}` || x._key === `s${n}`);
+        const old = find();
         const before = old?._state;
         // What arrives during a rise appears under it: what was there stands in its place first.
         if (!old && listOf(id)[n]?.from !== 'me') for (const node of thread.children) rising(node)?.finish();
         const atEnd = distance() < 2;
-        const list = items(ctx);
-        patch(thread, list);
-        const after = [...thread.children].find((x) => x._key === `m${n}` || x._key === `s${n}`);
+        bring();
+        const now = find();
         // Once, when it became true.
-        if (before && before !== 'sent' && after?._state === 'sent') K.light(after.querySelector('.bubble'));
+        if (before && before !== 'sent' && now?._state === 'sent') K.light(now.querySelector('.bubble'));
         // What a person would have seen happen is said.
-        const item = list.find((x) => x.key === after?._key);
+        const item = all.find((x) => x.key === now?._key);
         const m = listOf(id)[n];
         if (item?.said && !old) announce(item.said);
         else if (m?.from && item) {
@@ -713,6 +846,7 @@
           else if (!old && m.later) announce(t('conversations.waits_morning', { there: V.morning(e).there }));
           else if (!old && m.offline) announce(t('conversations.waits_network'));
         }
+        if (rises) return; // rise() comes, and measuring twice would lay the chat out twice in one frame
         if (atEnd) body.scrollTop = body.scrollHeight;
         update();
       },
@@ -847,7 +981,6 @@
       bottomBar.querySelector('.composer-reply')?.remove();
       field.value = '';
       field.dispatchEvent(new Event('input', { bubbles: true }));
-      toNewest();
       focusField();
     };
     // Pressing send must not take the keyboard away.
@@ -859,6 +992,7 @@
       if (v.editing !== undefined) { v.edit = value; return; }
       v.draft = value;
       V.setChat(id, { draft: value.trim() ? value : undefined });
+      footNow = foot(ctx);
     });
 
     // The letters left show near the end, and past it sending is off.
@@ -937,6 +1071,7 @@
         if (v.editing !== undefined) dropEdit();
         else v.reply = null;
         redrawComposer();
+        focusField(); // the cross is gone
       },
       reply(event, target) {
         materialise(ctx);
@@ -965,12 +1100,13 @@
       'open-file'() { V.snack({ text: t('conversations.file_opens') }); },
     });
 
-    if (!solo) {
+    const arrive = () => {
       // With a connection, nothing of mine keeps its clock: it goes now.
       if (state !== 'offline') listOf(id).forEach((m, n) => { if (m.from === 'me' && m.state === 'sending' && !m.later && !m.gone) deliver(id, n); });
       if (v.focus || (thread.querySelector('.conversations-new') && writable(ctx))) focusField();
       v.focus = false;
-    }
+    };
+    if (!solo) arrive();
   };
 
   document.addEventListener('conversations:changed', (event) => {
@@ -993,6 +1129,8 @@
   // Leaving the chat stops the recording; going back to the list forgets the unread line.
   document.addEventListener('painted', (event) => {
     const to = event.detail?.id;
+    // After closeOverlay has put the focus back, as mount() is.
+    if (event.kept || event.ready) { const page = current(); queueMicrotask(() => { if (page?.isConnected && !document.querySelector('#phone > .overlay')) page.conversations?.back(); }); }
     if (['sheet', 'dialog'].includes(S.screens.get(to)?.kind)) return;
     if (rec && !(to === ID && keyOf(resolve(event.detail.params)) === rec.key)) keepRec();
     if (to === 'conversations/list' || to === 'conversations/search' || Object.values(S.TAB_ROOTS).includes(to)) {
@@ -1044,21 +1182,31 @@
     },
   });
 
+  /** The page, and its messages apart: under a finger it is made a few of them at a time (runtime.js). */
+  const parts = (c) => {
+    const ctx = resolve(c.params, c.state);
+    const list = draw(ctx);
+    const { all, from, ends } = list;
+    lists.set(c, list);
+    const [before, after] = K.page({
+      ground: 'chat',
+      header: header(ctx) + (ctx.state === 'offline' ? K.banner() : ''),
+      children: '<!--rows-->',
+      foot: foot(ctx),
+    }).split('<!--rows-->');
+    return { before, rows: all.slice(from).map((x) => () => x.html), after, left: ends && ((n) => { list.from += n; }) };
+  };
+
   S.screen(ID, {
     dept: 'conversations',
     title: 'Chat',
     states: ['default', 'group', 'channel', 'saved', 'new', 'loading', 'offline', 'failed', 'recording', 'replying', 'evening', 'blocked', 'readonly', 'removed', 'uploading', 'video', 'recorded', 'no-mic', 'too-long'],
     why: 'Talk.',
     needs: 'Read ticks, last seen, the clock where they are, voice messages with their size, edit, delete, forward and send-later on the server. Text, photos, files and replies exist; retry is work in the app. Measure loudness while recording and send it with the message. A call written into the chat, with its length. A line the server writes when a group is renamed or someone is added, leaves or is removed. A way to stop an upload part way, and to take up again one that failed.',
-    render(c) {
-      const ctx = resolve(c.params, c.state);
-      return K.page({
-        ground: 'chat',
-        header: header(ctx) + (ctx.state === 'offline' ? K.banner() : ''),
-        children: items(ctx).map((x) => x.html),
-        foot: foot(ctx),
-      });
-    },
+    keep: true,
+    refresh: (el, c) => el.conversations?.refresh(c.params, c.state) ?? false,
+    parts,
+    render(c) { const { before, rows, after } = parts(c); return before + rows.map((row) => row()).join('') + after; },
     mount,
   });
 })();

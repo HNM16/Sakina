@@ -12,6 +12,7 @@
 :where(#phone) :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 /* A page, sheet or dialog takes focus so the keyboard starts inside it. It is not a control: no ring round it. */
 #phone > .page:focus, #phone .overlay:focus { outline: none; }
+#phone > .hold { display: none; } /* the veil over a movement (runtime.js, stage.css): only where the phone's pages move */
 #phone ::placeholder { color: var(--ink-2); opacity: 1; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
@@ -52,10 +53,10 @@
 #phone > .page > .body.has-fab { padding-bottom: 88px; }
 .page > .body.chat { display: flex; flex-direction: column; background: var(--chat); }
 .body.chat > .thread { flex: none; margin-top: auto; padding: 8px; }
-.page:has(> .body.chat) { background: var(--chat); }
-.page:has(> .body.chat) > .hd { background: var(--bar); }
+.page[data-ground=chat] { background: var(--chat); }
+.page[data-ground=chat] > .hd { background: var(--bar); }
 .page > .foot { flex: none; }
-.page:has(> .body.chat) > .foot { background: var(--bar); }
+.page[data-ground=chat] > .foot { background: var(--bar); }
 #phone > .page:not(.has-tabbar) > .foot:not(:has(.composer)) { padding-bottom: var(--inset-bottom); }
 
 .hd { flex: none; display: flex; align-items: center; gap: 4px; min-height: calc(var(--bar-h) + var(--inset-top)); padding: var(--inset-top) 4px 0; }
@@ -94,7 +95,7 @@ a.hd-who:active { background: var(--raised); }
 /* A turned phone: nothing lies under the notch or the rounded side. */
 #phone > .page, #phone .overlay.kind-sheet, #phone > .tabbar { padding-left: var(--inset-left); padding-right: var(--inset-right); }
 #phone > .page > .fab { right: calc(16px + var(--inset-right)); }
-#phone > .page:has(> .body.chat) { background: var(--bar); } /* the side strips are the bars' tone */
+#phone > .page[data-ground=chat] { background: var(--bar); } /* the side strips are the bars' tone */
 
 /* ---- icon button --------------------------------------------------------- */
 .ib { position: relative; isolation: isolate; flex: none; width: 48px; height: 48px; display: grid; place-items: center; border-radius: 50%; }
@@ -314,8 +315,9 @@ label.row:has(input.radio:focus-visible) { outline: 2px solid var(--ink); outlin
 .bubble.mine { --ink: var(--mine-ink); --ink-2: var(--mine-ink-2); color: var(--mine-ink); background: var(--mine); border-bottom-right-radius: var(--r-tail); }
 .bubble.theirs:active { background: var(--theirs-in); transition: none; }
 .bubble.mine:active { background: var(--mine-in); transition: none; }
-.bubble:has(button:active, a:active).theirs { background: var(--theirs); }
-.bubble:has(button:active, a:active).mine { background: var(--mine); }
+/* Asked only of a bubble that is held: asked of every one, it is asked again whenever anything in it changes. */
+.bubble.theirs:active:has(button:active, a:active) { background: var(--theirs); }
+.bubble.mine:active:has(button:active, a:active) { background: var(--mine); }
 .bubble.media { width: 268px; padding: 4px; }
 .bubble.audio { width: calc(232px + 36px * var(--ts)); padding: 6px; } /* wider as text grows, so a file name is not split */
 .author { display: block; }
@@ -500,12 +502,12 @@ a.quote:active { background: var(--pressed); }
 .snack-host { position: absolute; z-index: 45; left: calc(12px + var(--inset-left)); right: calc(12px + var(--inset-right)); bottom: 12px; }
 /* The room a live snack takes, so that it lies on no button. Above a foot it is part of the foot, so
    what hangs over the foot rises with it; with no foot the body ends sooner. Gone with the host. */
-#phone:has(> .snack-host:not(.over)) > .page:not(.leaving) > .foot::before { content: ''; display: block; height: var(--snack-room, 0px); }
-#phone:has(> .snack-host:not(.over)) > .page:not(.leaving):has(> .body.chat) > .foot::before { background: var(--chat); }
-#phone:has(> .snack-host:not(.over)) > .page:not(.leaving) > .body:not(:has(~ .foot)) { margin-bottom: var(--snack-room, 0px); }
-#phone:has(> .snack-host:not(.over)) > .page:not(.leaving):not(.has-tabbar) > .body:not(:has(~ .foot)) { margin-bottom: calc(var(--snack-room, 0px) + var(--inset-bottom)); }
-#phone:has(> .snack-host:not(.over)) > .page:not(.leaving) > .fab { bottom: calc(16px + var(--snack-room, 0px)); }
-#phone:has(> .snack-host:not(.over)) > .page:not(.leaving):not(.has-tabbar) > .fab { bottom: calc(16px + var(--snack-room, 0px) + var(--inset-bottom)); }
+#phone[data-snack=under] > .page:not(.leaving) > .foot::before { content: ''; display: block; height: var(--snack-room, 0px); }
+#phone[data-snack=under] > .page[data-ground=chat]:not(.leaving) > .foot::before { background: var(--chat); }
+#phone[data-snack=under] > .page:not(.leaving) > .body:not(:has(~ .foot)) { margin-bottom: var(--snack-room, 0px); }
+#phone[data-snack=under] > .page:not(.leaving):not(.has-tabbar) > .body:not(:has(~ .foot)) { margin-bottom: calc(var(--snack-room, 0px) + var(--inset-bottom)); }
+#phone[data-snack=under] > .page:not(.leaving) > .fab { bottom: calc(16px + var(--snack-room, 0px)); }
+#phone[data-snack=under] > .page:not(.leaving):not(.has-tabbar) > .fab { bottom: calc(16px + var(--snack-room, 0px) + var(--inset-bottom)); }
 .snack { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; min-height: 48px; padding: 0 4px 0 16px; border-radius: var(--r-control); background: var(--snack); color: var(--on-snack); }
 .snack > .snack-text { flex: 1 1 9em; min-width: 0; padding: 12px 0; } /* short of room, the button goes under */
 .snack:not(:has(button)) { padding-right: 16px; }
@@ -539,8 +541,8 @@ a.quote:active { background: var(--pressed); }
 
 /* ToB: one flat band, once, when something became true */
 .tob { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; pointer-events: none; z-index: 2; }
-.tob > i { position: absolute; top: 0; bottom: 0; left: -30%; width: 22%; background: var(--accent); opacity: .4; transform: skewX(-45deg); animation: tob var(--light) linear both; }
-@keyframes tob { from { left: -60%; } to { left: 140%; } }
+.tob > i { position: absolute; top: 0; bottom: 0; left: 0; width: 22%; background: var(--accent); opacity: .4; animation: tob var(--light) linear both; }
+@keyframes tob { from { transform: translateX(-272.73%) skewX(-45deg); } to { transform: translateX(636.36%) skewX(-45deg); } } /* from -60% to 140% of the bubble, in widths of the band */
 
 /* ---- reduced motion ------------------------------------------------------ */
 @media (prefers-reduced-motion: reduce) {

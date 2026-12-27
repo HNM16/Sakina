@@ -190,7 +190,6 @@
     let timer = 0, at = null, fired = false;
     const find = (e) => { const n = e.target.closest?.(selector); return n && el.contains(n) ? n : null; };
     const give = () => { clearTimeout(timer); timer = 0; };
-    el.classList.add('conversations-holds');
     el.addEventListener('pointerdown', (e) => {
       give(); fired = false;
       const node = e.isPrimary && e.button === 0 && !e.target.closest('textarea, input') && find(e);

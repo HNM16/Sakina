@@ -54,8 +54,11 @@
 
   /* ---- counting ---------------------------------------------------------- */
   // P.count(7, 'members') -> "7 участников" / "7 аъзо" / "7 members"
+  const rules = {}; // one for each language, and made before a group is opened: making one takes most of a frame
+  const rule = (lang) => (rules[lang] ??= new Intl.PluralRules(lang));
+  S.whenStill(() => { rule('ru').select(2); });
   P.count = (n, what) => {
-    const form = S.state.lang === 'tg' ? 'many' : new Intl.PluralRules(S.state.lang).select(n);
+    const form = S.state.lang === 'tg' ? 'many' : rule(S.state.lang).select(n);
     return S.t(`people.n.${what}.${form === 'one' || form === 'few' ? form : 'many'}`, { n });
   };
   /** "Группа, 7 участников" · "Канал, 184 подписчика" · "Канал" when we were not told. */

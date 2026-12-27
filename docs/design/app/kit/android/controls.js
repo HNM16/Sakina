@@ -86,9 +86,35 @@
     requestAnimationFrame(() => requestAnimationFrame(() => box.removeAttribute('data-a-still')));
   };
 
-  document.addEventListener('painted', () => {
+  /* ---- what opened something is back in its shape at once ------------------
+   * A held control goes back to its shape and tone when it is let go. Where letting go opened a page or a sheet,
+   * that would be drawn anew in every frame of the larger movement, so there it goes back in one step. Only the
+   * one control, with the pair it leans in or the bubble around it, and only until something is pressed again. */
+  let pressed = null;
+  let quiet = [];
+  const loud = () => { for (const el of quiet) el.classList.remove('a-at-once'); quiet = []; };
+  document.addEventListener('pointerdown', loud, true);
+  document.addEventListener('keydown', loud, true);
+  document.addEventListener('click', (e) => { pressed = e.target.closest?.('button, a, .row, .bubble') ?? null; }, true);
+  const atOnce = () => {
+    const from = pressed;
+    pressed = null;
+    if (!A.on() || !from?.isConnected) return;
+    loud();
+    quiet = from.parentElement.matches(PAIR) ? [...from.parentElement.children] : [from];
+    const bubble = from.closest('.bubble'); // a held photo darkens its bubble too
+    if (bubble && bubble !== from) quiet.push(bubble);
+    for (const el of quiet) el.classList.add('a-at-once');
+  };
+  document.addEventListener('covered', atOnce); // a sheet has just come
+
+  document.addEventListener('painted', (e) => {
     release();
-    dress(phone());
+    if (S.strip || phone().querySelector(':scope > .page[data-turn]') || phone().dataset.moving === 'strip') atOnce();
+    // What is in sight. A page that leaves or waits is not looked through, and a kept one is dressed already;
+    // a sheet over a kept page is new all the same.
+    const sight = e.kept ? ':scope > .overlay' : ':scope > .page:not(.leaving), :scope > .overlay';
+    for (const root of phone().querySelectorAll(sight)) dress(root);
     stand();
     queueMicrotask(stand); // a screen that focuses its field in mount()
   });
