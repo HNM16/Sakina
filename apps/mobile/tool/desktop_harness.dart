@@ -10,15 +10,24 @@
 // that is already on the machine, which is the documented way to run a mobile
 // app on a desktop.
 //
-// Everything else is the real thing: the real main(), the real theme, the real
-// widgets. Firebase is the only other plugin missing here and main() already
-// treats push as optional, so it degrades to "no notifications" on its own.
+// Two more things are different here. The sign-in tokens are kept in memory,
+// because a desktop has no phone key store, so every start begins at the
+// sign-in page. And nothing asks for notifications: Firebase has no desktop
+// half. Everything else is the real thing: the real theme, the real widgets.
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:sakina/main.dart' as app;
+import 'package:sakina/src/app_config.dart';
+import 'package:sakina/src/token_vault.dart';
 
 Future<void> main() async {
   sqfliteFfiInit();
   databaseFactory = databaseFactoryFfi;
-  await app.main();
+  final addresses = AppConfig.fromEnvironment();
+  await app.runSakina(AppConfig(
+    apiUrl: addresses.apiUrl,
+    wsUrl: addresses.wsUrl,
+    vault: MemoryTokenVault(),
+    push: false,
+  ));
 }

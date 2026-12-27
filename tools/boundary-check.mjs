@@ -35,6 +35,11 @@
  *   ui/sections/section.dart, ui/sections/sections.dart
  *                         the contract and the registry: the one seam the shell
  *                         and main.dart are allowed to know about.
+ *   src/demo/             the version without a server. Only main_demo.dart may
+ *                         import it, so nothing of it is built into the real
+ *                         app; it imports no section and nothing of ui/auth/,
+ *                         and it starts the app only through main_demo.dart,
+ *                         the one file that may import main.dart.
  *
  * When a section genuinely needs something another one has, the answer is to
  * move that thing into `ui/` and make it shared vocabulary — deliberately,
@@ -185,6 +190,49 @@ check(
   "nothing but main.dart reaches into the sign-in flow",
   authInward.length === 0,
   authInward.length ? authInward.join("; ") : "sealed inward",
+);
+
+// --- the version without a server ------------------------------------------
+// It stands where the network is and nowhere else. The real app never names it,
+// so the compiler leaves all of it out.
+const demoIntoApp = [];
+const demoIntoScreens = [];
+const mainImports = [];
+
+for (const file of dartFiles(lib)) {
+  const from = relative(lib, file);
+  const inDemo = from.startsWith("src/demo/");
+  const source = readFileSync(file, "utf8");
+
+  for (const target of importsOf(source)) {
+    const resolvedPath = asLibPath(target, file);
+    if (resolvedPath === null) continue;
+    const to = relative(lib, resolvedPath);
+
+    if (!inDemo && to.startsWith("src/demo/") && from !== "main_demo.dart") {
+      demoIntoApp.push(`${from} -> ${to}`);
+    }
+    if (inDemo && (to.startsWith("src/ui/sections/") || to.startsWith("src/ui/auth/"))) {
+      demoIntoScreens.push(`${from} -> ${to}`);
+    }
+    if (to === "main.dart" && from !== "main_demo.dart") mainImports.push(`${from} -> ${to}`);
+  }
+}
+
+check(
+  "nothing but main_demo.dart imports the demo",
+  demoIntoApp.length === 0,
+  demoIntoApp.length ? demoIntoApp.join("; ") : "the real app is built without it",
+);
+check(
+  "the demo does not reach into a section or the sign-in flow",
+  demoIntoScreens.length === 0,
+  demoIntoScreens.length ? demoIntoScreens.join("; ") : "it answers for the server only",
+);
+check(
+  "nothing but main_demo.dart imports main.dart",
+  mainImports.length === 0,
+  mainImports.length ? mainImports.join("; ") : "one app, two ways to start it",
 );
 
 // A section that is not in the registry is a section nobody can reach.

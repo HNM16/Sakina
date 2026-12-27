@@ -8,14 +8,12 @@ import 'profile/profile_section.dart';
 ///
 /// This list is the only place the app knows how many sections there are.
 /// Adding one is a file under `ui/sections/` and a line here; reordering is
-/// reordering this list. Nothing else — not the shell, not the bar, not the
-/// navigators — counts or names them.
+/// reordering this list. Neither the shell nor the bar counts or names them.
 ///
-/// Chats is first because it is what the app is for, and because the hardware
-/// back button falls back to it (see `shell.dart`).
-const sakinaSections = <SakinaSection>[
-  ChatsSection(),
-  CallsSection(),
-  ExploreSection(),
-  ProfileSection(),
-];
+/// Chats is first because it is what the app is for, and because Back from
+/// anywhere else in the strip goes to it (see `shell.dart`).
+const sakinaSections = <SakinaSection>[ChatsSection(), ProfileSection()];
+
+/// In the code, on no bar, opened by nothing. A section opens by moving from
+/// here to [sakinaSections].
+const closedSections = <SakinaSection>[CallsSection(), ExploreSection()];

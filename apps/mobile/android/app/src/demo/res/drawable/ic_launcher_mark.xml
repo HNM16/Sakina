@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Written by tools/android/make-icons.mjs. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:pathData="M33,31.2 L75,31.2 A1.8,1.8 0 0 1 76.8,33 L76.8,75 A1.8,1.8 0 0 1 75,76.8 L33,76.8 A1.8,1.8 0 0 1 31.2,75 L31.2,33 A1.8,1.8 0 0 1 33,31.2 Z"
+        android:strokeColor="#151515"
+        android:strokeWidth="3"
+        android:strokeLineJoin="round"/>
+    <path
+        android:pathData="M55.273,33.211 L74.789,52.727 A1.8,1.8 0 0 1 74.789,55.273 L55.273,74.789 A1.8,1.8 0 0 1 52.727,74.789 L33.211,55.273 A1.8,1.8 0 0 1 33.211,52.727 L52.727,33.211 A1.8,1.8 0 0 1 55.273,33.211 Z"
+        android:strokeColor="#151515"
+        android:strokeWidth="3"
+        android:strokeLineJoin="round"/>
+    <path
+        android:pathData="M45.6,43.8 L62.4,43.8 A1.8,1.8 0 0 1 64.2,45.6 L64.2,62.4 A1.8,1.8 0 0 1 62.4,64.2 L45.6,64.2 A1.8,1.8 0 0 1 43.8,62.4 L43.8,45.6 A1.8,1.8 0 0 1 45.6,43.8 Z"
+        android:strokeColor="#151515"
+        android:strokeWidth="3"
+        android:strokeLineJoin="round"/>
+</vector>

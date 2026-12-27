@@ -51,6 +51,9 @@ class Message {
     this.id,
     this.seq,
     this.state = MessageState.sent,
+    this.editedAt,
+    this.deleted = false,
+    this.changeSeq = 0,
   });
 
   /// Generated on this device before the message is sent. Survives retries
@@ -66,6 +69,27 @@ class Message {
   final int? seq;
 
   final MessageState state;
+
+  /// When its words were last changed, or null.
+  final DateTime? editedAt;
+
+  /// True once it was deleted, for everybody or for this person. It keeps its
+  /// number and its place, and nothing is drawn there.
+  final bool deleted;
+
+  /// The number of its last change among the changes of its chat, 0 for none.
+  final int changeSeq;
+
+  /// Whether [incoming] takes the place of [held], two copies of one message.
+  ///
+  /// They can arrive in either order. A deleted copy always stays, of two others
+  /// the one changed later does, and only a copy from the same sender counts.
+  static bool replaces(Message held, Message incoming) {
+    if (held.senderId != incoming.senderId) return false;
+    if (incoming.deleted) return true;
+    if (held.deleted) return false;
+    return incoming.changeSeq >= held.changeSeq;
+  }
 
   String get type => payload['type'] as String? ?? 'text';
   String get text => payload['text'] as String? ?? '';
@@ -101,9 +125,9 @@ class Message {
     final caption = this.caption;
     if (caption != null && caption.isNotEmpty) return caption;
     return switch (mediaKind) {
-      'image' => t('a_photo'),
-      'video' => t('a_video'),
-      _ => mediaName ?? t('a_file'),
+      'image' => t('kit.photo'),
+      'video' => t('kit.video'),
+      _ => mediaName ?? t('kit.file'),
     };
   }
 
@@ -115,7 +139,13 @@ class Message {
         createdAt: DateTime.fromMillisecondsSinceEpoch(json['created_at'] as int),
         id: json['id'] as String?,
         seq: json['seq'] as int?,
+        editedAt: _time(json['edited_at']),
+        deleted: json['deleted_at'] != null,
+        changeSeq: (json['change_seq'] as num?)?.toInt() ?? 0,
       );
+
+  static DateTime? _time(Object? ms) =>
+      ms is num ? DateTime.fromMillisecondsSinceEpoch(ms.toInt()) : null;
 
   Map<String, dynamic> toRow() => {
         'client_id': clientId,
@@ -126,6 +156,9 @@ class Message {
         'id': id,
         'seq': seq,
         'state': state.name,
+        'edited_at': editedAt?.millisecondsSinceEpoch,
+        'deleted': deleted ? 1 : 0,
+        'change_seq': changeSeq,
       };
 
   factory Message.fromRow(Map<String, dynamic> row) => Message(
@@ -142,17 +175,31 @@ class Message {
           (s) => s.name == row['state'],
           orElse: () => MessageState.sent,
         ),
+        editedAt: _time(row['edited_at']),
+        deleted: row['deleted'] == 1,
+        changeSeq: (row['change_seq'] as int?) ?? 0,
       );
 
-  Message copyWith({String? id, int? seq, MessageState? state}) => Message(
+  Message copyWith({
+    String? id,
+    int? seq,
+    MessageState? state,
+    DateTime? createdAt,
+    Map<String, dynamic>? payload,
+    bool? deleted,
+  }) =>
+      Message(
         clientId: clientId,
         chatId: chatId,
         senderId: senderId,
-        payload: payload,
-        createdAt: createdAt,
+        payload: payload ?? this.payload,
+        createdAt: createdAt ?? this.createdAt,
         id: id ?? this.id,
         seq: seq ?? this.seq,
         state: state ?? this.state,
+        editedAt: editedAt,
+        deleted: deleted ?? this.deleted,
+        changeSeq: changeSeq,
       );
 }
 
@@ -170,12 +217,46 @@ class ChatSummary {
     this.description,
     this.title,
     this.lastMessage,
-  });
+    int? unread,
+    this.othersReadUpToSeq = 0,
+    this.changeSeq = 0,
+    this.hideSeq = 0,
+    this.muted = false,
+    this.pinned = false,
+    this.archived = false,
+    this.blocked = false,
+    this.avatarKey,
+  }) : unread = unread ?? (lastSeq > readUpToSeq ? lastSeq - readUpToSeq : 0);
 
   final String id;
   final String kind;
   final int lastSeq;
   final int readUpToSeq;
+
+  /// Messages waiting to be read, as the server counts them: written by others
+  /// and still there. A server that does not count them leaves it to the two
+  /// numbers above.
+  final int unread;
+
+  /// How far the other side has read. In a direct chat the other person, in a
+  /// group whoever of the others has read furthest, 0 in a channel.
+  final int othersReadUpToSeq;
+
+  /// Changes of messages in this chat, and messages this person deleted for
+  /// themselves here, so far.
+  final int changeSeq;
+  final int hideSeq;
+
+  /// This person's own settings for the chat.
+  final bool muted;
+  final bool pinned;
+  final bool archived;
+
+  /// True in a direct chat with somebody this person has blocked.
+  final bool blocked;
+
+  /// Names the picture of a group or a channel, null for none.
+  final String? avatarKey;
 
   /// A sample, not the whole list — a channel's subscribers are not shipped in
   /// the chat list. [memberCount] is the real number.
@@ -219,20 +300,18 @@ class ChatSummary {
         lastMessage: json['last_message'] == null
             ? null
             : Message.fromJson(Map<String, dynamic>.from(json['last_message'] as Map)),
+        unread: (json['unread'] as num?)?.toInt(),
+        othersReadUpToSeq: (json['others_read_up_to_seq'] as num?)?.toInt() ?? 0,
+        changeSeq: (json['change_seq'] as num?)?.toInt() ?? 0,
+        hideSeq: (json['hide_seq'] as num?)?.toInt() ?? 0,
+        muted: json['muted'] as bool? ?? false,
+        pinned: json['pinned'] as bool? ?? false,
+        archived: json['archived'] as bool? ?? false,
+        blocked: json['blocked'] as bool? ?? false,
+        avatarKey: json['avatar_key'] as String?,
       );
 
-  /// Direct chats have no stored title — they are named after the other person.
-  ///
-  /// [savedLabel] is passed in rather than hardcoded because this is
-  /// user-visible text and every string in this app comes from L10n.
-  String displayTitle(String selfId, {String savedLabel = ''}) {
-    if (title != null && title!.isNotEmpty) return title!;
-    final others = members.where((m) => m.id != selfId).toList();
-    if (others.isEmpty) return savedLabel;
-    return others.map((m) => m.displayName).join(', ');
-  }
-
-  int get unreadCount => lastSeq > readUpToSeq ? lastSeq - readUpToSeq : 0;
+  int get unreadCount => unread;
 
   Map<String, dynamic> toRow() => {
         'id': id,
@@ -247,16 +326,29 @@ class ChatSummary {
         'can_post': canPost ? 1 : 0,
         'username': username,
         'description': description,
+        'unread': unread,
+        'others_read_up_to_seq': othersReadUpToSeq,
+        'change_seq': changeSeq,
+        'hide_seq': hideSeq,
+        'muted': muted ? 1 : 0,
+        'pinned': pinned ? 1 : 0,
+        'archived': archived ? 1 : 0,
+        'blocked': blocked ? 1 : 0,
+        'avatar_key': avatarKey,
       };
 
-  factory ChatSummary.fromRow(Map<String, dynamic> row, {Message? lastMessage}) => ChatSummary(
+  /// [members] when they were decoded already.
+  factory ChatSummary.fromRow(
+    Map<String, dynamic> row, {
+    Message? lastMessage,
+    List<PublicUser>? members,
+  }) =>
+      ChatSummary(
         id: row['id'] as String,
         kind: row['kind'] as String,
         lastSeq: row['last_seq'] as int,
         readUpToSeq: row['read_up_to_seq'] as int,
-        members: (jsonDecode(row['members_json'] as String) as List<dynamic>)
-            .map((m) => PublicUser.fromJson(Map<String, dynamic>.from(m as Map)))
-            .toList(),
+        members: members ?? membersFrom(row['members_json'] as String),
         memberCount: (row['member_count'] as int?) ?? 0,
         role: row['role'] as String? ?? 'member',
         canPost: (row['can_post'] as int?) != 0,
@@ -264,5 +356,18 @@ class ChatSummary {
         description: row['description'] as String?,
         title: row['title'] as String?,
         lastMessage: lastMessage,
+        unread: row['unread'] as int?,
+        othersReadUpToSeq: (row['others_read_up_to_seq'] as int?) ?? 0,
+        changeSeq: (row['change_seq'] as int?) ?? 0,
+        hideSeq: (row['hide_seq'] as int?) ?? 0,
+        muted: row['muted'] == 1,
+        pinned: row['pinned'] == 1,
+        archived: row['archived'] == 1,
+        blocked: row['blocked'] == 1,
+        avatarKey: row['avatar_key'] as String?,
       );
+
+  static List<PublicUser> membersFrom(String json) => (jsonDecode(json) as List<dynamic>)
+      .map((m) => PublicUser.fromJson(Map<String, dynamic>.from(m as Map)))
+      .toList();
 }

@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 
 import '../../../l10n.dart';
 import '../../../layout.dart';
+import '../../sheet.dart';
 
 /// The language picker.
 ///
@@ -18,9 +19,8 @@ Future<void> showLanguageSheet(
   required String? current,
   required Future<void> Function(String? code) onChanged,
 }) {
-  return showModalBottomSheet<void>(
-    context: context,
-    showDragHandle: true,
+  return showSakinaSheet<void>(
+    context,
     builder: (sheetContext) {
       final l10n = L10n.of(sheetContext);
       final layout = SakinaLayout.of(sheetContext);
@@ -30,48 +30,41 @@ Future<void> showLanguageSheet(
         if (sheetContext.mounted) Navigator.of(sheetContext).pop();
       }
 
-      return SafeArea(
-        // The selection lives on the group rather than on each tile: a Radio
-        // that carries its own groupValue is deprecated, and one source of
-        // truth for "which is chosen" was always the right shape anyway.
-        child: RadioGroup<String?>(
-          groupValue: current,
-          onChanged: choose,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Padding(
-                padding: EdgeInsets.symmetric(horizontal: layout.gutter),
-                child: Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: Text(
-                    l10n.t('language'),
-                    style: Theme.of(sheetContext).textTheme.titleMedium,
-                  ),
+      // The selection lives on the group rather than on each tile: a Radio
+      // that carries its own groupValue is deprecated, and one source of
+      // truth for "which is chosen" was always the right shape anyway.
+      return RadioGroup<String?>(
+        groupValue: current,
+        onChanged: choose,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: EdgeInsets.symmetric(horizontal: layout.gutter),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Text(
+                  l10n.t('you.language'),
+                  style: Theme.of(sheetContext).textTheme.titleMedium,
                 ),
               ),
-              SizedBox(height: layout.gap),
-              for (final code in L10n.supportedLocales.map((l) => l.languageCode))
-                RadioListTile<String?>(
-                  value: code,
-                  title: Text(L10n.languageNames[code] ?? code),
-                ),
-              // Null is "follow the phone", which is a real choice and not the
-              // absence of one — so it gets a row like any other.
+            ),
+            SizedBox(height: layout.gap),
+            for (final code in L10n.supportedLocales.map((l) => l.languageCode))
               RadioListTile<String?>(
-                value: null,
-                title: Text(l10n.t('language_system')),
+                value: code,
+                title: Text(L10n.languageNames[code] ?? code),
               ),
-              SizedBox(height: layout.gap),
-            ],
-          ),
+            // Null is "follow the phone", which is a real choice and not the
+            // absence of one — so it gets a row like any other.
+            RadioListTile<String?>(
+              value: null,
+              title: Text(l10n.t('you.theme.phone')),
+            ),
+            SizedBox(height: layout.gap),
+          ],
         ),
       );
     },
   );
 }
-
-/// Choosing what kind of attachment to send.
-///
-/// Camera before gallery for photos and video, because the common case in a
-/// family chat is something happening right now.

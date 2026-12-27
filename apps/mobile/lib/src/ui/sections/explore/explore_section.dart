@@ -12,7 +12,7 @@ class ExploreSection extends SakinaSection {
   String get id => 'explore';
 
   @override
-  String get labelKey => 'explore';
+  String get labelKey => 'kit.tab.explore';
 
   @override
   IconData get icon => Icons.explore_outlined;

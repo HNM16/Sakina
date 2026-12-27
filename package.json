@@ -37,6 +37,9 @@
     "test:browser": "node tools/dev-client/verify.mjs",
     "test:devices": "node tools/device-matrix/verify.mjs",
     "test:push": "node services/worker/scripts/push-smoke.mjs",
+    "build:android": "node apps/mobile/scripts/build-android.mjs",
+    "build:demo": "node apps/mobile/scripts/build-android.mjs --demo",
+    "words:take": "node apps/mobile/scripts/words-from-prototype.mjs",
     "bench": "pnpm bench:throughput && pnpm bench:fps",
     "bench:throughput": "node services/gateway/scripts/bench-throughput.mjs",
     "bench:fps": "node tools/dev-client/bench-fps.mjs"

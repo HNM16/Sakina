@@ -1,26 +1,33 @@
 // MOTION: ЧАРХ — the mark turns while this screen waits on the network.
 // Replaces a stock spinner, which never reached the reduce-motion gate.
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../../api_client.dart';
 import '../../../chat_repository.dart';
 import '../../../l10n.dart';
+import '../../../l10n_problems.dart';
 import '../../../layout.dart';
 import '../../../models.dart';
 import '../../../motion.dart';
 import '../../../theme.dart';
 
+import '../../dialog.dart';
 import '../../motion_primitives.dart';
+import '../../person.dart';
+import 'chat_words.dart';
+
 /// Who is in this chat, and what you are allowed to do about it.
 ///
 /// One screen for groups and channels; a direct chat never opens it, because
 /// "the two of you" is not a list that needs managing.
 ///
 /// The heuristic that shaped this screen is #3, user control and freedom.
-/// Leaving is the destructive action here, and it uses **undo rather than
-/// confirm** — `docs/UX.md` argues the case: a confirmation dialog is trained
-/// away within a week of daily use, and an undo is not. So Leave happens
-/// immediately and offers a few seconds to take it back.
+/// Leaving is the destructive action here. It asks first, because a group
+/// cannot be rejoined without an invitation, and says "you left" only once the
+/// server has agreed. A channel with a public handle also offers to take it
+/// back.
 class ChatInfoScreen extends StatefulWidget {
   const ChatInfoScreen({
     super.key,
@@ -63,98 +70,152 @@ class _ChatInfoScreenState extends State<ChatInfoScreen> {
         _members = page.members;
         _total = page.total;
       });
-    } on ApiException catch (err) {
+    } catch (err) {
       if (!mounted) return;
-      setState(() => _error = err.message);
+      setState(() => _error = L10n.of(context).problem(err));
     }
   }
 
-  Future<void> _guard(Future<void> Function() action) async {
+  /// Does [action] on the server, then reads the members again. False when the
+  /// server did not agree, and the reason is then said at the foot of the
+  /// screen, where it is seen however far the list is scrolled.
+  Future<bool> _guard(
+    Future<void> Function() action, {
+    bool reload = true,
+  }) async {
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
       await action();
-      await _load();
-    } on ApiException catch (err) {
-      if (mounted) setState(() => _error = err.message);
+      if (reload && mounted) await _load();
+      return true;
+    } catch (err) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(L10n.of(context).problem(err))));
+      }
+      return false;
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
   Future<void> _addMember() async {
-    final l10n = L10n.of(context);
-    final controller = TextEditingController();
+    final id = await showSakinaDialog<String>(
+      context,
+      builder: (dialogContext) => const _AddMemberDialog(),
+    );
 
-    final id = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(l10n.t('add_people')),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          autocorrect: false,
-          decoration: InputDecoration(hintText: l10n.t('add_by_id')),
+    if (id == null || id.isEmpty || !mounted) return;
+    var refused = const <String>[];
+    await _guard(() async {
+      refused = await widget.repository.api.addMembers(widget.chatId, [id]);
+    });
+    if (refused.isEmpty || !mounted) return;
+    final l10n = L10n.of(context);
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(l10n.t('people.add.refused', {
+        'name': personName(l10n, known: widget.repository.nameOf(refused.first)),
+      })),
+    ));
+  }
+
+  String _title(L10n l10n, ChatSummary chat) => chatTitle(
+        l10n,
+        chat,
+        selfId: widget.repository.selfId,
+        nameOf: widget.repository.nameOf,
+      );
+
+  /// The question before leaving.
+  Future<bool> _confirmLeave(ChatSummary chat) async {
+    final l10n = L10n.of(context);
+    final name = _title(l10n, chat);
+    final username = chat.username;
+
+    final leave = await showSakinaDialog<bool>(
+      context,
+      builder: (dialogContext) => SakinaDialog(
+        title: l10n.t(
+          chat.isChannel
+              ? 'people.leave.channel_title'
+              : 'people.leave.group_title',
+          {'name': name},
         ),
+        content: Text(!chat.isChannel
+            ? l10n.t('people.leave.group_body')
+            : username == null
+                ? l10n.t('people.leave.closed_body')
+                : l10n.t(
+                    'people.leave.channel_body', {'link': '@$username'})),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: Text(l10n.t('cancel')),
+          OutlinedButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            style: SakinaDialog.loss(dialogContext),
+            child: Text(l10n.t('people.leave.do')),
           ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(controller.text.trim()),
-            child: Text(l10n.t('add_people')),
+          OutlinedButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(l10n.t('kit.cancel')),
           ),
         ],
       ),
     );
-    controller.dispose();
-
-    if (id == null || id.isEmpty) return;
-    await _guard(() => widget.repository.api.addMembers(widget.chatId, [id]));
+    return leave ?? false;
   }
 
-  /// Leave, with a window to take it back.
+  /// Leave, once the question is answered.
   ///
   /// The rejoin on undo is a real request, not a local rollback — the server
-  /// already removed us. It only works for a channel with a public handle or a
-  /// chat we can be re-added to, so if it fails the message says so rather than
-  /// pretending the undo worked.
+  /// already removed us. It only works for a channel with a public handle, and
+  /// if it fails the message says so rather than pretending the undo worked.
   Future<void> _leave() async {
     final l10n = L10n.of(context);
     final messenger = ScaffoldMessenger.of(context);
     final navigator = Navigator.of(context);
+    final repository = widget.repository;
     final chat = _chat;
+    if (chat == null || !await _confirmLeave(chat) || !mounted) return;
 
-    await _guard(() => widget.repository.api.removeMember(
-          widget.chatId,
-          widget.repository.selfId,
-        ));
-    if (!mounted) return;
+    final left = await _guard(
+      () => repository.api.removeMember(widget.chatId, repository.selfId),
+      reload: false,
+    );
+    if (!left) return;
 
-    final username = chat?.username;
+    final username = chat.username;
     messenger.showSnackBar(
       SnackBar(
-        content: Text(l10n.t('left_chat')),
+        content: Text(l10n.t(
+          chat.isChannel
+              ? 'people.leave.unsubscribed'
+              : 'people.leave.left',
+          {'name': _title(l10n, chat)},
+        )),
         duration: SakinaMotion.notice,
         action: username == null
             ? null
             : SnackBarAction(
-                label: l10n.t('undo'),
+                label: l10n.t('kit.undo'),
                 onPressed: () async {
                   try {
-                    await widget.repository.api.joinChannel(username);
-                    await widget.repository.resync();
-                  } on ApiException catch (err) {
-                    messenger.showSnackBar(SnackBar(content: Text(err.message)));
+                    await repository.api.joinChannel(username);
+                    await repository.resync();
+                  } catch (err) {
+                    messenger.showSnackBar(
+                        SnackBar(content: Text(l10n.problem(err))));
                   }
                 },
               ),
       ),
     );
-    navigator.pop();
+    // Past the conversation too: it is no longer the reader's.
+    navigator.popUntil((route) => route.isFirst);
+    unawaited(repository.resync().catchError((Object err) {
+      debugPrint('the list was not read again: $err');
+    }));
   }
 
   @override
@@ -167,11 +228,11 @@ class _ChatInfoScreenState extends State<ChatInfoScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        // Same reason as chat_screen.dart: the automatic back button's tooltip
-        // comes from MaterialLocalizations, which has no Tajik to give it.
+        // Same reason as chat_screen.dart: the automatic back button's words are
+        // Flutter's own, which have no Tajik.
         leading: IconButton(
           icon: const BackButtonIcon(),
-          tooltip: l10n.t('back'),
+          tooltip: l10n.t('kit.back'),
           onPressed: () => Navigator.maybePop(context),
         ),
         title: Text(l10n.t(chat?.isChannel ?? false ? 'subscribers' : 'members')),
@@ -179,7 +240,7 @@ class _ChatInfoScreenState extends State<ChatInfoScreen> {
       floatingActionButton: (chat?.isAdmin ?? false)
           ? FloatingActionButton(
               onPressed: _busy ? null : _addMember,
-              tooltip: l10n.t('add_people'),
+              tooltip: l10n.t('people.room.add'),
               child: const Icon(Icons.person_add_outlined),
             )
           : null,
@@ -192,25 +253,31 @@ class _ChatInfoScreenState extends State<ChatInfoScreen> {
               const Center(child: ChorkhonaMark(size: 56)),
               SizedBox(height: layout.gap),
               Text(
-                chat.displayTitle(
-                  widget.repository.selfId,
-                  savedLabel: l10n.t('saved_messages'),
-                ),
+                _title(l10n, chat),
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.titleLarge,
               ),
               if (chat.username != null)
                 Text(
                   '@${chat.username}',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.center,
                   style: Theme.of(context)
                       .textTheme
                       .bodyMedium
-                      ?.copyWith(color: palette.saffron),
+                      ?.copyWith(color: palette.ink2),
                 ),
               if (chat.description != null && chat.description!.isNotEmpty) ...[
                 SizedBox(height: layout.gap),
-                Text(chat.description!, textAlign: TextAlign.center),
+                Text(
+                  chat.description!,
+                  maxLines: 12,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                ),
               ],
               SizedBox(height: layout.gap * 2),
             ],
@@ -221,7 +288,7 @@ class _ChatInfoScreenState extends State<ChatInfoScreen> {
                 padding: EdgeInsets.only(bottom: layout.gap),
                 child: Row(
                   children: [
-                    Icon(Icons.error_outline, size: 18, color: palette.anor),
+                    Icon(Icons.error_outline, size: 18, color: palette.lossInk),
                     SizedBox(width: layout.gap / 2),
                     Expanded(
                       child: Text(
@@ -229,20 +296,29 @@ class _ChatInfoScreenState extends State<ChatInfoScreen> {
                         style: Theme.of(context)
                             .textTheme
                             .bodySmall
-                            ?.copyWith(color: palette.anor),
+                            ?.copyWith(color: palette.lossInk),
                       ),
                     ),
-                    TextButton(onPressed: _load, child: Text(l10n.t('retry'))),
+                    TextButton(
+                        onPressed: _load, child: Text(l10n.t('kit.retry'))),
                   ],
                 ),
               ),
 
-            if (members == null)
+            if (members == null && _error != null)
+              const SizedBox.shrink()
+            else if (members == null)
               // Loading, sized roughly like the list it replaces so the screen
               // does not jump when the rows arrive.
               Padding(
                 padding: EdgeInsets.symmetric(vertical: layout.gap * 3),
-                child: const Center(child: TurningMark()),
+                child: Center(
+                  child: Semantics(
+                    label: l10n.t('kit.loading'),
+                    excludeSemantics: true,
+                    child: TurningMark(label: l10n.t('kit.loading')),
+                  ),
+                ),
               )
             else if (members.isEmpty)
               Padding(
@@ -253,12 +329,17 @@ class _ChatInfoScreenState extends State<ChatInfoScreen> {
                   style: Theme.of(context)
                       .textTheme
                       .bodyMedium
-                      ?.copyWith(color: palette.muted),
+                      ?.copyWith(color: palette.ink2),
                 ),
               )
             else ...[
               Text(
-                '$_total ${l10n.t(chat?.isChannel ?? false ? 'subscribers' : 'members').toLowerCase()}',
+                l10n.n(
+                  chat?.isChannel ?? false
+                      ? 'people.n.subscribers'
+                      : 'people.n.members',
+                  _total,
+                ),
                 style: Theme.of(context).textTheme.titleSmall,
               ),
               SizedBox(height: layout.gap / 2),
@@ -266,6 +347,7 @@ class _ChatInfoScreenState extends State<ChatInfoScreen> {
                 _MemberTile(
                   key: ValueKey(member.user.id),
                   member: member,
+                  channel: chat?.isChannel ?? false,
                   isSelf: member.user.id == widget.repository.selfId,
                   // Only the owner may change roles; an admin who can mint
                   // admins can lock the owner out of their own channel.
@@ -284,10 +366,10 @@ class _ChatInfoScreenState extends State<ChatInfoScreen> {
               OutlinedButton(
                 onPressed: _busy ? null : _leave,
                 style: OutlinedButton.styleFrom(
-                  foregroundColor: palette.anor,
+                  foregroundColor: palette.lossInk,
                   minimumSize: const Size.fromHeight(SakinaLayout.tapTarget),
                 ),
-                child: Text(l10n.t('leave_chat')),
+                child: Text(l10n.t('people.leave.do')),
               ),
             SizedBox(height: layout.gap),
           ],
@@ -297,10 +379,53 @@ class _ChatInfoScreenState extends State<ChatInfoScreen> {
   }
 }
 
+/// Adding somebody by id.
+class _AddMemberDialog extends StatefulWidget {
+  const _AddMemberDialog();
+
+  @override
+  State<_AddMemberDialog> createState() => _AddMemberDialogState();
+}
+
+class _AddMemberDialogState extends State<_AddMemberDialog> {
+  final _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = L10n.of(context);
+    return SakinaDialog(
+      title: l10n.t('people.room.add'),
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        autocorrect: false,
+        decoration: InputDecoration(hintText: l10n.t('add_by_id')),
+      ),
+      actions: [
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(_controller.text.trim()),
+          child: Text(l10n.t('people.room.add')),
+        ),
+        OutlinedButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(l10n.t('kit.cancel')),
+        ),
+      ],
+    );
+  }
+}
+
 class _MemberTile extends StatelessWidget {
   const _MemberTile({
     super.key,
     required this.member,
+    required this.channel,
     required this.isSelf,
     required this.canManage,
     required this.onPromote,
@@ -309,6 +434,7 @@ class _MemberTile extends StatelessWidget {
   });
 
   final ChatMember member;
+  final bool channel;
   final bool isSelf;
   final bool canManage;
   final VoidCallback onPromote;
@@ -321,38 +447,30 @@ class _MemberTile extends StatelessWidget {
     final layout = SakinaLayout.of(context);
     final palette = SakinaPalette.of(context);
 
-    final name = member.user.displayName;
+    final name = personName(l10n, user: member.user);
     final isOwner = member.role == 'owner';
 
     return ListTile(
       contentPadding: EdgeInsets.zero,
       minTileHeight: SakinaLayout.tapTarget + 8,
-      leading: SizedBox(
-        width: layout.avatarSize,
-        height: layout.avatarSize,
-        child: CircleAvatar(
-          backgroundColor: palette.line,
-          child: Text(name.isEmpty ? '?' : name.substring(0, 1).toUpperCase()),
-        ),
-      ),
+      leading: PersonCircle(name: name, size: layout.avatarSize),
       title: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
       subtitle: member.role == 'member'
           ? null
           : Text(
-              l10n.t(isOwner ? 'owner_role' : 'admin_role'),
-              // Saffron is the rare-warmth colour and this is one of the rare
-              // places that earns it: it marks the person who can act.
+              l10n.t(isOwner ? 'people.role.owner' : 'people.role.admin'),
               style: Theme.of(context)
                   .textTheme
                   .labelSmall
-                  ?.copyWith(color: palette.saffron),
+                  ?.copyWith(color: palette.ink2),
             ),
       // The owner cannot be demoted or removed here, and there is nothing to do
       // to yourself from this row — Leave is its own button at the bottom.
       trailing: !canManage || isOwner || isSelf
           ? null
           : PopupMenuButton<String>(
-              tooltip: l10n.t('members'),
+              tooltip: l10n.t('people.more'),
+              constraints: const BoxConstraints(minWidth: 220, maxWidth: 280),
               onSelected: (value) => switch (value) {
                 'promote' => onPromote(),
                 'demote' => onDemote(),
@@ -360,10 +478,21 @@ class _MemberTile extends StatelessWidget {
               },
               itemBuilder: (context) => [
                 if (member.role == 'member')
-                  PopupMenuItem(value: 'promote', child: Text(l10n.t('admin_role')))
+                  PopupMenuItem(
+                    value: 'promote',
+                    child: Text(l10n.t('people.person.make_admin')),
+                  )
                 else
-                  PopupMenuItem(value: 'demote', child: Text(l10n.t('members'))),
-                PopupMenuItem(value: 'remove', child: Text(l10n.t('leave_chat'))),
+                  PopupMenuItem(
+                    value: 'demote',
+                    child: Text(l10n.t('people.person.drop_admin')),
+                  ),
+                PopupMenuItem(
+                  value: 'remove',
+                  child: Text(channel
+                      ? l10n.t('people.group.drop', {'name': name})
+                      : l10n.t('people.person.remove')),
+                ),
               ],
             ),
     );

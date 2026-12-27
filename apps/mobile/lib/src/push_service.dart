@@ -1,198 +1,227 @@
 import 'dart:async';
 import 'dart:io' show Platform;
 
+import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
-import 'package:flutter/foundation.dart';
-import 'package:flutter/widgets.dart' show Locale;
+import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api_client.dart';
 import 'l10n.dart';
 
+const _channelId = 'sakina_messages';
+
+/// The white mark, android/app/src/main/res/drawable/ic_notification.xml.
+const _androidIcon = 'ic_notification';
+
+/// The channel as Android's settings list it, named in [language].
+AndroidNotificationChannel _channel(String language) {
+  final words = L10n(Locale(language));
+  return AndroidNotificationChannel(
+    _channelId,
+    words.t('app.push_channel'),
+    description: words.t('app.push_channel_about'),
+    importance: Importance.high,
+  );
+}
+
+const _initialization = InitializationSettings(
+  android: AndroidInitializationSettings(_androidIcon),
+  // Asked for through FirebaseMessaging in [PushService.start], not here.
+  iOS: DarwinInitializationSettings(
+    requestAlertPermission: false,
+    requestBadgePermission: false,
+    requestSoundPermission: false,
+  ),
+);
+
 /// Notifications for when the app is closed.
 ///
 /// The socket only exists while the app is alive. Once Android or iOS suspends
-/// it, the connection is gone and nothing Sakina does can keep it — so delivery
-/// to a closed app has to go through FCM and APNs. There is no alternative.
+/// it, delivery goes through FCM, which on iOS forwards to APNs: one
+/// integration for both.
 ///
-/// Two things about how this is wired, both deliberate:
-///
-/// **The payload carries no message text.** It carries a chat id and a seq. The
-/// app wakes, opens its socket, syncs, and reads the real text out of its own
-/// SQLite. Putting content in the payload would mean handing message text to
-/// Google and Apple, and it would have to be undone the moment end-to-end
-/// encryption arrives.
-///
-/// **The notification shown on the lock screen is composed locally**, from data
-/// the device already has. That is what makes "Салом, чӣ хел?" appear on the
-/// lock screen without it ever having travelled through a push service.
-///
-/// FCM is used for both platforms — on iOS it forwards to APNs — because one
-/// integration is less to keep working than two.
-class PushService {
-  PushService({required this.api, required this.onMessageForChat});
+/// **What is inside a message is never in a notification.** The push carries a
+/// chat id and a seq; the words on the lock screen are a general line in the
+/// person's language, written by the server for the language sent with the
+/// token. The app wakes, syncs and reads the message itself.
+class PushService with WidgetsBindingObserver {
+  PushService({
+    required this.api,
+    required this.onMessageForChat,
+    required this.language,
+  });
 
   final ApiClient api;
 
   /// Called when a push arrives for a chat, so the repository can sync it.
   final void Function(String chatId) onMessageForChat;
 
-  static const _androidChannel = AndroidNotificationChannel(
-    'sakina_messages',
-    'Паёмҳо',
-    description: 'Огоҳиномаҳо дар бораи паёмҳои нав',
-    importance: Importance.high,
-  );
+  /// The language the app speaks now: 'ru', 'tg' or 'en'.
+  final String Function() language;
 
   final _local = FlutterLocalNotificationsPlugin();
-  StreamSubscription<RemoteMessage>? _foregroundSub;
-  StreamSubscription<String>? _tokenSub;
+  final _subscriptions = <StreamSubscription<Object?>>[];
 
-  /// Returns false when the user declined notifications — not an error, just a
-  /// choice. Everything else keeps working; they simply see messages when they
-  /// open the app.
+  /// The language the channel was last named in.
+  String? _spoken;
+  String? _deviceId;
+  String? _token;
+
+  /// Call once before [start]. False, never a throw, when the build carries no
+  /// Firebase file: the app runs as before and is not notified.
+  static Future<bool> prepare() async {
+    try {
+      WidgetsFlutterBinding.ensureInitialized();
+      await Firebase.initializeApp();
+      // Kept by the plugin, so it also serves when the app is not running.
+      FirebaseMessaging.onBackgroundMessage(firebaseBackgroundHandler);
+      return true;
+    } catch (err) {
+      debugPrint('push: not in this build (${err.runtimeType})');
+      return false;
+    }
+  }
+
+  /// Returns false when the person declined notifications: a choice, not an
+  /// error. They see messages when they open the app.
   Future<bool> start(String deviceId) async {
-    final messaging = FirebaseMessaging.instance;
+    _deviceId = deviceId;
+    await _local.initialize(_initialization);
+    await languageChanged();
+    WidgetsBinding.instance.addObserver(this);
 
+    final messaging = FirebaseMessaging.instance;
     final settings = await messaging.requestPermission(
       alert: true,
       badge: true,
       sound: true,
     );
-
     final granted =
         settings.authorizationStatus == AuthorizationStatus.authorized ||
             settings.authorizationStatus == AuthorizationStatus.provisional;
+    if (!granted) return false;
 
-    if (!granted) {
-      debugPrint('push: permission not granted');
-      return false;
-    }
+    // On iOS the APNs token can lag behind just after launch; asking for it
+    // first gives it the chance to arrive.
+    if (Platform.isIOS) await messaging.getAPNSToken();
+    final token = await messaging.getToken();
+    if (token != null) await _sendToken(token);
 
-    await _local.initialize(
-      const InitializationSettings(
-        android: AndroidInitializationSettings('@mipmap/ic_launcher'),
-        iOS: DarwinInitializationSettings(
-          // The system alert is suppressed in the foreground so the app can
-          // decide: if the chat is already open, a banner is noise.
-          requestAlertPermission: false,
-          requestBadgePermission: false,
-          requestSoundPermission: false,
-        ),
-      ),
-    );
-
-    await _local
-        .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
-        ?.createNotificationChannel(_androidChannel);
-
-    await _registerToken(messaging, deviceId);
-
-    // Tokens rotate more often than people expect — reinstalls, restores from
-    // backup, some OS updates. A stale token is a silently undelivered message.
-    _tokenSub = messaging.onTokenRefresh.listen((token) {
-      unawaited(_sendToken(token, deviceId));
-    });
-
-    _foregroundSub = FirebaseMessaging.onMessage.listen(_onForegroundMessage);
-    FirebaseMessaging.onMessageOpenedApp.listen(_onOpenedFromNotification);
-
+    // Tokens change: after a reinstall, a restore, some system updates.
+    _subscriptions.addAll([
+      messaging.onTokenRefresh.listen((token) => unawaited(_sendToken(token))),
+      // With the app open the socket delivers it; this only nudges the sync.
+      FirebaseMessaging.onMessage.listen(_nudge),
+      FirebaseMessaging.onMessageOpenedApp.listen(_nudge),
+    ]);
     return true;
   }
 
-  Future<void> _registerToken(FirebaseMessaging messaging, String deviceId) async {
-    // On iOS the APNs token can lag behind the FCM one just after launch;
-    // asking for it first avoids registering a token that cannot yet deliver.
-    if (Platform.isIOS) {
-      final apns = await messaging.getAPNSToken();
-      if (apns == null) {
-        debugPrint('push: APNs token not ready yet');
-      }
-    }
-
-    final token = await messaging.getToken();
-    if (token != null) await _sendToken(token, deviceId);
-  }
-
-  Future<void> _sendToken(String token, String deviceId) async {
+  /// Brings the channel's name and the server's copy of the language up to
+  /// date. Does nothing when the language is the one already told.
+  ///
+  /// Runs by itself when the app goes to the back or comes to the front, which
+  /// is before any notification can be shown.
+  Future<void> languageChanged() async {
+    final now = language();
+    if (now == _spoken) return;
+    _spoken = now;
     try {
-      // `fcm` for both platforms: on iOS, FCM forwards to APNs, so the server
-      // only ever talks to one provider.
-      await api.registerPushToken(deviceId: deviceId, token: token, provider: 'fcm');
+      await _local
+          .resolvePlatformSpecificImplementation<
+              AndroidFlutterLocalNotificationsPlugin>()
+          ?.createNotificationChannel(_channel(now));
     } catch (err) {
-      debugPrint('push: could not register token: $err');
+      _spoken = null;
+      debugPrint('push: channel not named (${err.runtimeType})');
+    }
+    final token = _token;
+    if (token != null) await _sendToken(token);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.resumed) {
+      unawaited(languageChanged());
     }
   }
 
-  void _onForegroundMessage(RemoteMessage message) {
-    final chatId = message.data['chat_id'];
-    if (chatId is! String) return;
-
-    // The app is open, so the socket will deliver it. Just nudge the sync and
-    // show nothing — a banner for a message already on screen is why people
-    // mute apps.
-    onMessageForChat(chatId);
+  Future<void> _sendToken(String token) async {
+    final deviceId = _deviceId;
+    if (deviceId == null) return;
+    _token = token;
+    try {
+      // `fcm` for both platforms. The client adds the language.
+      await api.registerPushToken(
+        deviceId: deviceId,
+        token: token,
+        provider: 'fcm',
+      );
+    } catch (err) {
+      debugPrint('push: token not registered (${err.runtimeType})');
+    }
   }
 
-  void _onOpenedFromNotification(RemoteMessage message) {
+  void _nudge(RemoteMessage message) {
     final chatId = message.data['chat_id'];
     if (chatId is String) onMessageForChat(chatId);
   }
 
-  /// Composes the lock-screen notification from local data, after the payload
-  /// has told us *which* chat changed. Called from the background handler.
-  static Future<void> showLocal({
-    required String chatId,
-    required String title,
-    required String body,
-  }) async {
-    final plugin = FlutterLocalNotificationsPlugin();
-    await plugin.show(
-      chatId.hashCode,
-      title,
-      body,
-      NotificationDetails(
-        android: AndroidNotificationDetails(
-          _androidChannel.id,
-          _androidChannel.name,
-          channelDescription: _androidChannel.description,
-          importance: Importance.high,
-          priority: Priority.high,
-          // One notification per chat, replaced rather than stacked — ten
-          // unread messages should not be ten rows in the shade.
-          tag: chatId,
-        ),
-        iOS: const DarwinNotificationDetails(threadIdentifier: 'sakina'),
-      ),
-      payload: chatId,
-    );
-  }
-
   Future<void> dispose() async {
-    await _foregroundSub?.cancel();
-    await _tokenSub?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    _token = null;
+    _deviceId = null;
+    for (final subscription in _subscriptions) {
+      await subscription.cancel();
+    }
+    _subscriptions.clear();
   }
 }
 
-/// Runs in a separate isolate when a push arrives with the app terminated.
+/// Runs in its own isolate when a push arrives and the app is not in front.
+/// It must be a top-level function: the plugin finds it by name.
 ///
-/// Must be a top-level function — Flutter looks it up by name across the
-/// isolate boundary, so it cannot be a method or a closure.
-///
-/// Deliberately minimal: no database, no socket. Just the generic notification
-/// the payload already carries. Enriching it with the real message text needs
-/// the local database, which belongs in an iOS Notification Service Extension
-/// and an Android enrichment step — worth doing, and not before the basic path
-/// is proven on real hardware.
+/// A push that carries its own notification has already been shown by the
+/// system, so only one without it is shown here: a general line in the saved
+/// language, never anything from the message.
 @pragma('vm:entry-point')
 Future<void> firebaseBackgroundHandler(RemoteMessage message) async {
   final chatId = message.data['chat_id'];
-  if (chatId is! String) return;
+  if (message.notification != null || chatId is! String) return;
 
-  final copy = const L10n(Locale('tg'));
-  await PushService.showLocal(
-    chatId: chatId,
-    title: copy.t('app_name'),
-    body: copy.t('push_new_message'),
+  WidgetsFlutterBinding.ensureInitialized();
+  final preferences = await SharedPreferences.getInstance();
+  final language = preferences.getString('language') ?? L10n.fallbackLanguage;
+  final words = L10n(Locale(language));
+  final channel = _channel(language);
+
+  final local = FlutterLocalNotificationsPlugin();
+  await local.initialize(_initialization);
+  await local.show(
+    _stableId(chatId),
+    words.t('arrival.app_name'),
+    words.t('push_new_message'),
+    NotificationDetails(
+      android: AndroidNotificationDetails(
+        channel.id,
+        channel.name,
+        channelDescription: channel.description,
+        icon: _androidIcon,
+        importance: Importance.high,
+        priority: Priority.high,
+        // One notification to a chat, replaced rather than stacked.
+        tag: chatId,
+      ),
+      iOS: const DarwinNotificationDetails(threadIdentifier: 'sakina'),
+    ),
+    payload: chatId,
   );
 }
+
+/// The same number for the same chat in every run of the app, which a string's
+/// hashCode does not promise.
+int _stableId(String chatId) => chatId.codeUnits
+    .fold(0, (hash, unit) => (hash * 31 + unit) & 0x3fffffff);

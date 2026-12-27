@@ -9,6 +9,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import 'api_client.dart';
+import 'phone.dart';
 
 /// Choosing, uploading and caching attachments.
 ///
@@ -17,21 +18,47 @@ import 'api_client.dart';
 /// the key. The bytes never pass through the API, so a 40MB video on a slow
 /// uplink does not occupy a request for two minutes.
 ///
-/// Downloads are cached on disk by key, forever. Object keys are immutable —
-/// the same key always names the same bytes — so there is no invalidation
-/// problem, and on Tajik mobile data re-downloading a photo because someone
-/// scrolled past it twice is real money.
+/// Both directions go through the disk a piece at a time: a file is never held
+/// in memory whole.
+///
+/// Downloads are cached on disk by key. Object keys are immutable — the same
+/// key always names the same bytes — so there is no invalidation problem, and
+/// on Tajik mobile data re-downloading a photo because someone scrolled past it
+/// twice is real money.
+///
+/// Every failure that leaves this class on the way to or from storage is an
+/// [ApiException]: 'network', 'upload_failed', 'download_failed' or
+/// 'file_too_large'.
 class MediaService {
-  MediaService(this._api);
+  /// [cacheFolder] stands in for the phone's cache folder in tests.
+  MediaService(this._api, {Future<Directory> Function()? cacheFolder})
+      : _root = cacheFolder ?? getApplicationCacheDirectory;
 
   final ApiClient _api;
+  final Future<Directory> Function() _root;
   final _picker = ImagePicker();
   Directory? _cacheDir;
 
-  /// Anything larger than this gets a "you are on mobile data" confirmation
-  /// before it is sent. Deliberately low: `docs/UX.md` notes that data costs
-  /// real money in this market, and a silent 30MB upload is a bill.
+  /// Downloads in flight, so that two who ask for one key share one request.
+  final _loading = <String, Future<File>>{};
+
+  /// Files already handed out, so that one seen before is drawn at once.
+  final _known = <String, File>{};
+
+  /// Raised by [clearCache]. A download that started before it keeps nothing.
+  int _cleared = 0;
+
+  /// Anything larger than this gets a confirmation before it is sent.
+  /// Deliberately low: `docs/UX.md` notes that data costs real money in this
+  /// market, and a silent 30MB upload is a bill.
   static const int confirmAboveBytes = 5 * 1024 * 1024;
+
+  /// The most a download takes when its message names no size.
+  static const int unnamedDownloadLimit = 100 * 1024 * 1024;
+
+  /// How long a transfer may stand still before it counts as lost. Not a limit
+  /// on the whole of it: a large file on a slow line takes as long as it takes.
+  static const stall = Duration(seconds: 60);
 
   /// Mirrors the server's allowlist in `packages/core/src/media.ts`. Kept in
   /// step by hand, like the rest of the protocol mirror — the server is the
@@ -114,11 +141,11 @@ class MediaService {
   // Uploading
   // -------------------------------------------------------------------------
 
-  /// Uploads the bytes and returns the message payload to send.
+  /// Uploads the file and returns the message payload to send.
   ///
-  /// Throws [ApiException] if the server refuses the type or the size — which
-  /// it does before any bytes move, so a refusal costs one small request rather
-  /// than an upload.
+  /// The server refuses a type or a size before any bytes move, so a refusal
+  /// costs one small request rather than an upload. [onProgress] goes from 0 to
+  /// 1 as the file is read on its way out.
   Future<Map<String, dynamic>> upload({
     required String chatId,
     required PickedMedia media,
@@ -131,17 +158,46 @@ class MediaService {
       mime: media.mime,
       size: media.size,
     );
+    if (ticket.maxSize > 0 && media.size > ticket.maxSize) {
+      throw const ApiException('file_too_large', 'larger than the server takes');
+    }
 
     onProgress?.call(0);
-    final bytes = await media.file.readAsBytes();
 
-    final response = await http.put(
+    final watch = _Stall(stall);
+    var sent = 0;
+    final request = _FileUpload(
       Uri.parse(ticket.url),
-      headers: ticket.headers,
-      body: bytes,
-    );
-    if (response.statusCode >= 400) {
-      throw ApiException('upload_failed', 'storage rejected the upload (${response.statusCode})');
+      file: media.file,
+      length: media.size,
+      abortTrigger: watch.expired,
+      onBytes: (count) {
+        sent += count;
+        watch.moved();
+        if (media.size > 0) {
+          onProgress?.call((sent / media.size).clamp(0.0, 1.0));
+        }
+      },
+    )..headers.addAll(ticket.headers);
+
+    try {
+      final response = await watch.guard(_api.client.send(request));
+      await watch.guard(response.stream.drain<void>());
+      if (response.statusCode >= 300) {
+        throw ApiException(
+          'upload_failed',
+          'storage rejected the upload',
+          status: response.statusCode,
+        );
+      }
+    } on ApiException {
+      rethrow;
+    } on FileSystemException catch (err) {
+      throw ApiException('upload_failed', 'could not read the file (${err.runtimeType})');
+    } catch (err) {
+      throw ApiException('network', 'upload did not finish (${err.runtimeType})');
+    } finally {
+      watch.stop();
     }
     onProgress?.call(1);
 
@@ -165,48 +221,236 @@ class MediaService {
 
   Future<Directory> _cache() async {
     final existing = _cacheDir;
-    if (existing != null) return existing;
-    final base = await getApplicationCacheDirectory();
+    if (existing != null && await existing.exists()) return existing;
+    final base = await _root();
     final dir = Directory(p.join(base.path, 'media'));
     await dir.create(recursive: true);
+    await Phone.keepOutOfBackups(dir.path);
     _cacheDir = dir;
     return dir;
   }
 
+  /// The cache filename for a key: the key with everything but letters, digits,
+  /// dots, dashes and underscores flattened, so it is always a plain name
+  /// inside the folder.
+  static String _nameFor(String key) {
+    final safe = key.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
+    return safe.startsWith('.') ? '_$safe' : safe;
+  }
+
   /// The local file for a key, downloading it once if it is not already there.
   ///
-  /// The cache filename is derived from the key with the slashes flattened, so
-  /// two chats cannot collide and nothing escapes the cache directory.
-  Future<File> localFile({required String chatId, required String key}) async {
-    final dir = await _cache();
-    final safe = key.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
-    final file = File(p.join(dir.path, safe));
+  /// [size] is what the message says the file weighs; a download that grows past
+  /// it (or past [unnamedDownloadLimit] when nothing is named) stops and leaves
+  /// nothing behind.
+  Future<File> localFile({
+    required String chatId,
+    required String key,
+    int? size,
+  }) {
+    final name = _nameFor(key);
+    return _loading[name] ??=
+        _download(chatId: chatId, key: key, name: name, size: size)
+            // A block, so that nothing is returned for `whenComplete` to wait
+            // on: what `remove` gives back is this very future.
+            .whenComplete(() {
+      _loading.remove(name);
+    });
+  }
 
-    if (await file.exists() && await file.length() > 0) return file;
-
-    final url = await _api.mediaUrl(chatId: chatId, key: key);
-    final response = await http.get(Uri.parse(url));
-    if (response.statusCode >= 400) {
-      throw ApiException('download_failed', 'could not fetch attachment (${response.statusCode})');
+  Future<File> _download({
+    required String chatId,
+    required String key,
+    required String name,
+    int? size,
+  }) async {
+    final cleared = _cleared;
+    final File file;
+    try {
+      file = File(p.join((await _cache()).path, name));
+      if (await file.exists() && await file.length() > 0) {
+        return _known[name] = file;
+      }
+    } on FileSystemException catch (err) {
+      throw ApiException('download_failed', 'no place to keep it (${err.runtimeType})');
     }
+
+    final limit = size != null && size > 0 ? size : unnamedDownloadLimit;
 
     // Written to a temporary name and renamed, so a download interrupted
     // half-way cannot leave a truncated file that looks complete on the next
     // open. Rename is atomic within a directory.
     final temp = File('${file.path}.part');
-    await temp.writeAsBytes(response.bodyBytes);
-    await temp.rename(file.path);
-    return file;
+    final watch = _Stall(stall);
+    IOSink? sink;
+    var done = false;
+    try {
+      final url = await _api.mediaUrl(chatId: chatId, key: key);
+      final request = http.AbortableRequest('GET', Uri.parse(url),
+          abortTrigger: watch.expired);
+      final response = await watch.guard(_api.client.send(request));
+      if (response.statusCode >= 300) {
+        throw ApiException(
+          'download_failed',
+          'could not fetch the attachment',
+          status: response.statusCode,
+        );
+      }
+      if ((response.contentLength ?? 0) > limit) {
+        throw const ApiException('file_too_large', 'larger than it should be');
+      }
+
+      sink = temp.openWrite();
+      var received = 0;
+      // `addStream` pauses the network while the disk catches up, so the bytes
+      // never pile up in memory.
+      await watch.guard(sink.addStream(response.stream.map((chunk) {
+        watch.moved();
+        received += chunk.length;
+        if (received > limit) {
+          throw const ApiException('file_too_large', 'larger than it should be');
+        }
+        return chunk;
+      })));
+      await sink.close();
+      sink = null;
+
+      if (cleared != _cleared) {
+        throw const ApiException('download_failed', 'the folder was emptied');
+      }
+      await temp.rename(file.path);
+      done = true;
+      return _known[name] = file;
+    } on ApiException {
+      rethrow;
+    } on FileSystemException catch (err) {
+      throw ApiException('download_failed', 'could not keep the file (${err.runtimeType})');
+    } on FormatException catch (err) {
+      throw ApiException('download_failed', 'no address to fetch (${err.runtimeType})');
+    } on TypeError catch (err) {
+      throw ApiException('download_failed', 'no address to fetch (${err.runtimeType})');
+    } catch (err) {
+      throw ApiException('network', 'download did not finish (${err.runtimeType})');
+    } finally {
+      watch.stop();
+      if (!done) {
+        try {
+          await sink?.close();
+        } catch (_) {
+          // The reason is already on its way to the caller.
+        }
+        try {
+          if (await temp.exists()) await temp.delete();
+        } on FileSystemException catch (err) {
+          debugPrint('a part of a download stayed (${err.runtimeType})');
+        }
+      }
+    }
+  }
+
+  /// Empties the folder of downloaded files.
+  Future<void> clearCache() async {
+    _cleared += 1;
+    _known.clear();
+    final dir = await _cache();
+    await for (final entry in dir.list(followLinks: false)) {
+      try {
+        await entry.delete(recursive: true);
+      } on FileSystemException catch (err) {
+        debugPrint('a downloaded file stayed (${err.runtimeType})');
+      }
+    }
+  }
+
+  /// What the downloaded files weigh together, in bytes.
+  Future<int> cacheBytes() async {
+    var total = 0;
+    try {
+      final dir = await _cache();
+      await for (final entry in dir.list(followLinks: false)) {
+        if (entry is File) total += await entry.length();
+      }
+    } catch (err) {
+      debugPrint('could not weigh the downloads (${err.runtimeType})');
+    }
+    return total;
+  }
+
+  /// The file for [key] when it was already handed out in this run, without
+  /// waiting for the disk.
+  File? known(String key) {
+    final file = _known[_nameFor(key)];
+    return file != null && file.existsSync() ? file : null;
   }
 
   /// Whether a key is already on disk. Used to decide between showing an image
   /// straight away and showing a placeholder while it downloads.
   Future<bool> isCached(String key) async {
-    final dir = await _cache();
-    final safe = key.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
-    final file = File(p.join(dir.path, safe));
-    return await file.exists() && await file.length() > 0;
+    try {
+      final file = File(p.join((await _cache()).path, _nameFor(key)));
+      return await file.exists() && await file.length() > 0;
+    } catch (_) {
+      return false;
+    }
   }
+}
+
+/// A PUT whose body is read from the file as the network takes it.
+class _FileUpload extends http.BaseRequest with http.Abortable {
+  _FileUpload(
+    Uri url, {
+    required this.file,
+    required int length,
+    required this.onBytes,
+    this.abortTrigger,
+  }) : super('PUT', url) {
+    contentLength = length;
+  }
+
+  final File file;
+  final void Function(int count) onBytes;
+
+  @override
+  final Future<void>? abortTrigger;
+
+  @override
+  http.ByteStream finalize() {
+    super.finalize();
+    return http.ByteStream(file.openRead().map((chunk) {
+      onBytes(chunk.length);
+      return chunk;
+    }));
+  }
+}
+
+/// Gives up on a transfer that has stopped moving.
+class _Stall {
+  _Stall(this.after) {
+    moved();
+  }
+
+  final Duration after;
+  final _expired = Completer<void>();
+  Timer? _timer;
+
+  /// Completes when nothing has moved for [after].
+  Future<void> get expired => _expired.future;
+
+  void moved() {
+    if (_expired.isCompleted) return;
+    _timer?.cancel();
+    _timer = Timer(after, _expired.complete);
+  }
+
+  /// [work], or a 'network' failure once nothing has moved for [after].
+  Future<T> guard<T>(Future<T> work) => Future.any<T>([
+        work,
+        expired.then<T>(
+          (_) => throw const ApiException('network', 'the transfer stood still'),
+        ),
+      ]);
+
+  void stop() => _timer?.cancel();
 }
 
 @immutable
@@ -224,12 +468,6 @@ class PickedMedia {
   final int size;
 
   bool get isLarge => size > MediaService.confirmAboveBytes;
-
-  String get humanSize {
-    if (size < 1024) return '$size B';
-    if (size < 1024 * 1024) return '${(size / 1024).round()} KB';
-    return '${(size / (1024 * 1024)).toStringAsFixed(1)} MB';
-  }
 }
 
 extension _SingleOrNull<T> on List<T> {

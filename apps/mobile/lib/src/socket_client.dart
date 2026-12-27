@@ -2,9 +2,11 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
-import 'package:web_socket_channel/web_socket_channel.dart';
+import 'wire.dart';
 
-enum SocketStatus { disconnected, connecting, connected }
+/// [mustUpdate]: the server no longer speaks this version's protocol. Nothing
+/// connects again until the app is updated.
+enum SocketStatus { disconnected, connecting, connected, mustUpdate }
 
 /// The single persistent socket.
 ///
@@ -13,20 +15,53 @@ enum SocketStatus { disconnected, connecting, connected }
 /// exponential backoff and jitter (jitter matters: without it, every client in
 /// a cell that just came back reconnects in the same instant and knocks the
 /// gateway over again).
+///
+/// It keeps no messages. What was composed offline waits in the local database,
+/// and `ChatRepository` sends it from there.
 class SocketClient {
-  SocketClient({required this.wsUrl});
+  SocketClient({
+    required this.wsUrl,
+    WireOpener? open,
+    String Function()? locale,
+    Random? chance,
+  })  : _openWire = open ?? openWebSocket,
+        _locale = locale,
+        _chance = chance ?? Random();
 
   final String wsUrl;
+  final WireOpener _openWire;
+  final String Function()? _locale;
+  final Random _chance;
 
-  WebSocketChannel? _channel;
-  StreamSubscription<dynamic>? _subscription;
+  static const protocolVersion = 1;
+
+  /// From the first knock to `ready`. Past it the attempt is given up.
+  static const patience = Duration(seconds: 20);
+  static const pingEvery = Duration(seconds: 25);
+
+  /// How long a connection that may have died in the background has to answer.
+  static const proofWithin = Duration(seconds: 5);
+
+  Wire? _wire;
+  StreamSubscription<String>? _subscription;
   Timer? _reconnectTimer;
   Timer? _pingTimer;
+
+  /// Runs while something has to come from the server soon.
+  Timer? _answerTimer;
 
   String? _token;
   String? _deviceId;
   int _attempt = 0;
-  bool _closedByUser = false;
+  bool _closed = false;
+
+  /// Counts the connections made. Whatever still arrives from an earlier one is
+  /// put aside.
+  int _turn = 0;
+  DateTime? _openedAt;
+
+  /// Whether anything came since the last ping.
+  bool _heard = false;
 
   /// True once the gateway has refused our token and before a new one arrives.
   ///
@@ -36,16 +71,17 @@ class SocketClient {
   /// doing it.
   bool _awaitingToken = false;
 
+  /// Refusals since the last `ready`. The first is answered with a new token at
+  /// once, the next ones wait like any other failure.
+  int _refusals = 0;
+
   /// Called when the gateway rejects the token, so the owner can rotate it and
-  /// hand a new one back through [updateToken].
+  /// hand a new one back through [updateToken]. When it ends without one, the
+  /// same token is tried again after the usual wait.
   Future<void> Function()? onUnauthorized;
 
   final _frames = StreamController<Map<String, dynamic>>.broadcast();
   final _state = StreamController<SocketStatus>.broadcast();
-
-  /// Frames composed while offline. Small on purpose — durable queuing is the
-  /// local database's job, not this class's.
-  final List<Map<String, dynamic>> _pending = [];
 
   Stream<Map<String, dynamic>> get frames => _frames.stream;
   Stream<SocketStatus> get connectionState => _state.stream;
@@ -54,6 +90,7 @@ class SocketClient {
   SocketStatus get current => _current;
 
   void _setState(SocketStatus state) {
+    if (_current == state) return;
     _current = state;
     if (!_state.isClosed) _state.add(state);
   }
@@ -61,130 +98,231 @@ class SocketClient {
   Future<void> connect({required String token, required String deviceId}) async {
     _token = token;
     _deviceId = deviceId;
-    _closedByUser = false;
+    _closed = false;
     _awaitingToken = false;
+    _attempt = 0;
+    _refusals = 0;
     await _open();
   }
 
-  /// Hands the socket a freshly rotated token and resumes.
+  /// Hands the socket a freshly rotated token.
   ///
-  /// The backoff is reset with it: the previous failures were about the token,
-  /// not about the network, so making the user wait out a 30-second backoff
-  /// for a problem that is already fixed would be punishing them for it.
+  /// A connection that is open stays as it is: the token is asked for once, at
+  /// `hello`. One that is waiting is tried now, because the server was just
+  /// reached.
   Future<void> updateToken(String token) async {
     _token = token;
-    _awaitingToken = false;
-    _attempt = 0;
-    if (_closedByUser) return;
-    await _open();
+    if (_closed || _current == SocketStatus.mustUpdate) return;
+
+    if (_awaitingToken) {
+      _awaitingToken = false;
+      if (_refusals > 1) return _scheduleReconnect();
+      return _open();
+    }
+    if (_current == SocketStatus.disconnected && _deviceId != null) {
+      _attempt = 0;
+      await _open();
+    }
+  }
+
+  /// The app came to the front, or somebody asked. A connection that is waiting
+  /// is tried now, and one that looks open has to prove it.
+  void wake() {
+    if (_closed || _token == null || _awaitingToken) return;
+    switch (_current) {
+      case SocketStatus.mustUpdate:
+        return;
+      case SocketStatus.connected:
+        _write({'t': 'ping', 'd': <String, dynamic>{}});
+        _expectAnswer(proofWithin);
+      case SocketStatus.connecting:
+        final since = DateTime.now().difference(_openedAt ?? DateTime.now());
+        if (since > proofWithin) unawaited(_open());
+      case SocketStatus.disconnected:
+        _attempt = 0;
+        unawaited(_open());
+    }
+  }
+
+  /// Closes the connection and opens another: a new `hello` says what changed.
+  void reopen() {
+    if (_closed || _token == null || _awaitingToken) return;
+    if (_current == SocketStatus.mustUpdate) return;
+    unawaited(_open());
   }
 
   Future<void> _open() async {
-    if (_token == null || _deviceId == null) return;
+    if (_closed || _token == null || _deviceId == null) return;
 
+    _letGo();
+    final turn = _turn;
+    _openedAt = DateTime.now();
     _setState(SocketStatus.connecting);
+    _expectAnswer(patience);
 
+    final Wire wire;
     try {
-      final channel = WebSocketChannel.connect(Uri.parse(wsUrl));
-      await channel.ready;
-      _channel = channel;
-
-      _subscription = channel.stream.listen(
-        _onData,
-        onDone: _onDisconnected,
-        onError: (Object _) => _onDisconnected(),
-        cancelOnError: true,
-      );
-
-      // The socket is not usable until `ready` comes back; `hello` must be first.
-      _rawSend({
-        't': 'hello',
-        'd': {'v': 1, 'token': _token, 'device_id': _deviceId},
-      });
+      wire = await _openWire(Uri.parse(wsUrl));
     } catch (_) {
-      _onDisconnected();
+      if (turn == _turn) _onDisconnected();
+      return;
     }
+    if (turn != _turn) {
+      _close(wire);
+      return;
+    }
+
+    _wire = wire;
+    _subscription = wire.frames.listen(
+      (raw) {
+        if (turn == _turn) _onData(raw);
+      },
+      onDone: () {
+        if (turn == _turn) _onDisconnected();
+      },
+      onError: (Object _) {
+        if (turn == _turn) _onDisconnected();
+      },
+      cancelOnError: true,
+    );
+
+    // The socket is not usable until `ready` comes back; `hello` must be first.
+    final locale = _locale?.call();
+    _write({
+      't': 'hello',
+      'd': {
+        'v': protocolVersion,
+        'token': _token,
+        'device_id': _deviceId,
+        if (locale != null) 'locale': locale,
+      },
+    });
   }
 
-  void _onData(dynamic raw) {
-    final frame = jsonDecode(raw as String) as Map<String, dynamic>;
-
-    // The gateway refuses a stale token with an error frame rather than by
-    // closing, so this is the only place it can be seen.
-    if (frame['t'] == 'error' &&
-        (frame['d'] as Map?)?['code'] == 'unauthorized' &&
-        !_awaitingToken) {
-      _awaitingToken = true;
-      _reconnectTimer?.cancel();
-      unawaited(onUnauthorized?.call());
+  void _onData(String raw) {
+    final Map<String, dynamic> frame;
+    try {
+      frame = jsonDecode(raw) as Map<String, dynamic>;
+    } catch (_) {
+      return;
     }
 
-    if (frame['t'] == 'ready') {
-      _attempt = 0;
-      _setState(SocketStatus.connected);
-      _startPing();
-      for (final queued in _pending) {
-        _rawSend(queued);
-      }
-      _pending.clear();
+    _heard = true;
+    if (_current == SocketStatus.connected) _answerTimer?.cancel();
+
+    switch (frame['t']) {
+      case 'error':
+        final data = frame['d'];
+        final code = data is Map ? data['code'] : null;
+        // Both come as an error frame just before the server closes, so this is
+        // the only place they can be seen.
+        if (code == 'unauthorized') {
+          _onRefused();
+        } else if (code == 'update_required') {
+          _letGo();
+          _setState(SocketStatus.mustUpdate);
+        }
+
+      case 'ready':
+        _attempt = 0;
+        _refusals = 0;
+        _answerTimer?.cancel();
+        _startPing();
+        _setState(SocketStatus.connected);
     }
 
     if (!_frames.isClosed) _frames.add(frame);
   }
 
-  void _onDisconnected() {
-    _pingTimer?.cancel();
-    _subscription?.cancel();
-    _subscription = null;
-    _channel = null;
+  void _onRefused() {
+    _refusals += 1;
+    _awaitingToken = true;
+    _letGo();
     _setState(SocketStatus.disconnected);
-    if (!_closedByUser) _scheduleReconnect();
+
+    final ask = onUnauthorized;
+    if (ask == null) return;
+    unawaited(ask().catchError((Object _) {}).whenComplete(() {
+      // No new token came: there was no network, or the server is in trouble.
+      if (!_awaitingToken || _closed) return;
+      _awaitingToken = false;
+      _scheduleReconnect();
+    }));
+  }
+
+  void _onDisconnected() {
+    _letGo();
+    _setState(SocketStatus.disconnected);
+    if (!_closed && !_awaitingToken) _scheduleReconnect();
+  }
+
+  /// Puts the present connection down, whatever state it is in.
+  void _letGo() {
+    _turn += 1;
+    _reconnectTimer?.cancel();
+    _pingTimer?.cancel();
+    _answerTimer?.cancel();
+    final wire = _wire;
+    _wire = null;
+    final subscription = _subscription;
+    _subscription = null;
+    if (subscription != null) unawaited(subscription.cancel());
+    if (wire != null) _close(wire);
+  }
+
+  void _close(Wire wire) => unawaited(wire.close().catchError((Object _) {}));
+
+  /// 1 s, 2 s, 4 s … up to 30 s, each with up to 30% of chance in it so a cell
+  /// tower coming back does not produce a synchronised reconnect stampede.
+  static Duration waitBefore(int attempt, double chance) {
+    const longest = 30000 / 1.3;
+    final base = min(longest, 1000 * pow(2, min(attempt, 10)).toDouble());
+    return Duration(milliseconds: (base * (1 + 0.3 * chance)).round());
   }
 
   void _scheduleReconnect() {
-    // Nothing to gain from presenting a token the server has already refused.
-    if (_awaitingToken) return;
     _reconnectTimer?.cancel();
+    _reconnectTimer = Timer(waitBefore(_attempt, _chance.nextDouble()), _open);
+    _attempt += 1;
+  }
 
-    // 1s, 2s, 4s … capped at 30s, each with up to 30% jitter so a cell tower
-    // coming back does not produce a synchronised reconnect stampede.
-    final base = min(30000, 1000 * pow(2, _attempt).toInt());
-    final jitter = Random().nextInt((base * 0.3).round() + 1);
-    _attempt = min(_attempt + 1, 5);
-
-    _reconnectTimer = Timer(Duration(milliseconds: base + jitter), _open);
+  void _expectAnswer(Duration within) {
+    _answerTimer?.cancel();
+    _answerTimer = Timer(within, _onDisconnected);
   }
 
   void _startPing() {
     _pingTimer?.cancel();
-    _pingTimer = Timer.periodic(const Duration(seconds: 25), (_) {
-      _rawSend({'t': 'ping', 'd': {}});
+    _heard = true;
+    _pingTimer = Timer.periodic(pingEvery, (_) {
+      // A ping is always answered. Nothing since the last one means that the
+      // other side is gone and nobody said so.
+      if (!_heard) return _onDisconnected();
+      _heard = false;
+      _write({'t': 'ping', 'd': <String, dynamic>{}});
     });
   }
 
-  void send(Map<String, dynamic> frame) {
-    if (_current == SocketStatus.connected) {
-      _rawSend(frame);
-    } else {
-      _pending.add(frame);
-    }
-  }
+  /// Writes [frame] to the open connection. False when there is none; it is not
+  /// kept for later.
+  bool send(Map<String, dynamic> frame) =>
+      _current == SocketStatus.connected && _write(frame);
 
-  void _rawSend(Map<String, dynamic> frame) {
+  bool _write(Map<String, dynamic> frame) {
+    final wire = _wire;
+    if (wire == null) return false;
     try {
-      _channel?.sink.add(jsonEncode(frame));
+      wire.send(jsonEncode(frame));
+      return true;
     } catch (_) {
-      _pending.add(frame);
+      return false;
     }
   }
 
   Future<void> dispose() async {
-    _closedByUser = true;
-    _reconnectTimer?.cancel();
-    _pingTimer?.cancel();
-    await _subscription?.cancel();
-    await _channel?.sink.close();
-    await _frames.close();
-    await _state.close();
+    _closed = true;
+    _letGo();
+    unawaited(_frames.close());
+    unawaited(_state.close());
   }
 }

@@ -18,19 +18,24 @@
  * somebody adding an animation and not thinking about the setting at all.
  *
  *   1. A file that animates must reference the reduce-motion gate.
- *   2. A `duration:` argument must come from the vocabulary, not from a
- *      hand-written Duration — otherwise rule 1 is satisfied by a file that
- *      gates one animation and hardcodes the next.
+ *   2. A `duration:` or `reverseDuration:` argument must come from the
+ *      vocabulary, not from a hand-written Duration — otherwise rule 1 is
+ *      satisfied by a file that gates one animation and hardcodes the next. The
+ *      files that move pages, sheets and sections have their times in timers
+ *      and simulations as well, so those hold no hand-written Duration at all.
  *   3. A file that animates must declare *which* motion it is, with a
  *      `MOTION:` line naming one of the kinds below.
+ *   4. SECTION means that the strip moves sideways. Nothing in `src/ui/` that
+ *      declares it fades or scales a section on the way.
  *
  * Rule 3 is about a different failure from the other two, and a worse one.
  * `docs/MOTION.md` says the light pass fires once, on success, and never while
  * waiting — that is the whole reason it means "delivered". Nothing stopped a
  * new animation from using it as a loading shimmer, at which point it means
  * nothing anywhere, including in the places that were right. The same goes for
- * horizontal travel, which means "deeper" and "back" and must not also mean
- * "next tab".
+ * the two that travel sideways: a page comes over another one, with the bar
+ * under it, and the strip moves sections side by side, with the bar standing
+ * still.
  *
  * So an animation has to say what it is. Adding one is then a choice between
  * declaring an existing kind — and inheriting its rules — or adding a kind to
@@ -84,6 +89,9 @@ const ANIMATION_APIS = [
   ".fling(",
   ".forward(",
   ".reverse(",
+  // The two that drive a controller with a place instead of a time.
+  ".animateWith(",
+  ".animateBackWith(",
   // All added after a deliberately illegal file passed every rule. Each one is
   // a way to move pixels that the list did not recognise, and an unrecognised
   // file was exempt from *all three* rules, not just this one.
@@ -139,10 +147,22 @@ const MOTION_KINDS = {
   "НАФАС": "the breath — the object in doubt expresses its own waiting",
   "ЧАРХ": "the turn — the mark stepping while something works",
   PAGE: "hierarchical navigation — full-width travel meaning deeper, or back",
-  SECTION: "lateral navigation — a fade-through between siblings, no travel",
+  SECTION: "lateral navigation — the strip moves sideways, nothing fades",
   ENTRANCE: "a one-shot arrival of a row or a bubble",
   GESTURE: "motion that tracks a finger and settles when released",
 };
+
+/** Rule 2, the strict half: no `Duration(…)` of their own anywhere. */
+const NO_DURATIONS = new Set([
+  "src/ui/page_route.dart",
+  "src/ui/sheet.dart",
+  "src/ui/shell.dart",
+  "src/ui/tab_bar.dart",
+]);
+
+/** Rule 4: what a section on the strip never does. */
+const FADES =
+  /\b(FadeTransition|ScaleTransition|AnimatedOpacity|AnimatedSwitcher|AnimatedCrossFade|ZoomPageTransitionsBuilder)\b/;
 
 const DECLARATION = /MOTION:\s*([^\n—-]+)/g;
 
@@ -165,6 +185,7 @@ const ungated = [];
 const rawDurations = [];
 const undeclared = [];
 const loopedLight = [];
+const fadingSections = [];
 const unknownKinds = [];
 let animatingFiles = 0;
 
@@ -182,10 +203,15 @@ for (const file of files) {
   // gating it behind recognition meant an unknown API bought exemption from
   // the timing rule too.
   if (!EXEMPT.has(short)) {
-    for (const match of code.matchAll(/\bduration:\s*([^,\n)]+)/g)) {
-      const expression = match[1].trim();
+    for (const match of code.matchAll(/\b(duration|reverseDuration):\s*([^,\n)]+)/g)) {
+      const expression = match[2].trim();
       if (ALLOWED_DURATION.some((pattern) => pattern.test(expression))) continue;
-      rawDurations.push(`${short}: duration: ${expression}`);
+      rawDurations.push(`${short}: ${match[1]}: ${expression}`);
+    }
+    if (NO_DURATIONS.has(short)) {
+      for (const match of code.matchAll(/\bDuration\s*\([^)]*\)/g)) {
+        rawDurations.push(`${short}: ${match[0]}`);
+      }
     }
   }
 
@@ -211,6 +237,9 @@ for (const file of files) {
       // animation from using [the light pass] as a loading shimmer". Checking
       // the *name* never checked that. This does: a file that declares ТОБ and
       // nothing else must not loop.
+      if (declared.includes("SECTION") && short.startsWith("src/ui/") && FADES.test(code)) {
+        fadingSections.push(`${short}: ${code.match(FADES)[1]}`);
+      }
       const onlyLight = declared.length === 1 && declared[0] === "ТОБ";
       if (onlyLight && /\.repeat\(|repeat\s*\(\s*reverse/.test(code)) {
         loopedLight.push(short);
@@ -247,6 +276,12 @@ check(
 );
 
 check(
+  "the strip of sections moves and nothing on it fades",
+  fadingSections.length === 0,
+  fadingSections.length ? fadingSections.join("; ") : MOTION_KINDS.SECTION,
+);
+
+check(
   "every declared motion is one of the known kinds",
   unknownKinds.length === 0,
   unknownKinds.length
@@ -254,7 +289,13 @@ check(
     : Object.keys(MOTION_KINDS).join(", "),
 );
 
-for (const symbol of ["SakinaMotion", "SakinaHaptics", "reduced(", "staggerFor("]) {
+for (const symbol of [
+  "SakinaMotion",
+  "SakinaHaptics",
+  "SakinaReduceMotion",
+  "reduced(",
+  "staggerFor(",
+]) {
   check(`motion.dart defines ${symbol.replace("(", "")}`, motionSource.includes(symbol));
 }
 

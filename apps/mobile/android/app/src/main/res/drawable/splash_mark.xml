@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Written by tools/android/make-icons.mjs. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="288dp"
+    android:height="288dp"
+    android:viewportWidth="288"
+    android:viewportHeight="288">
+    <path
+        android:pathData="M110.4,107.52 L177.6,107.52 A2.88,2.88 0 0 1 180.48,110.4 L180.48,177.6 A2.88,2.88 0 0 1 177.6,180.48 L110.4,180.48 A2.88,2.88 0 0 1 107.52,177.6 L107.52,110.4 A2.88,2.88 0 0 1 110.4,107.52 Z"
+        android:strokeColor="@color/sakina_mark"
+        android:strokeWidth="4.8"
+        android:strokeLineJoin="round"/>
+    <path
+        android:pathData="M146.036,110.738 L177.262,141.964 A2.88,2.88 0 0 1 177.262,146.036 L146.036,177.262 A2.88,2.88 0 0 1 141.964,177.262 L110.738,146.036 A2.88,2.88 0 0 1 110.738,141.964 L141.964,110.738 A2.88,2.88 0 0 1 146.036,110.738 Z"
+        android:strokeColor="@color/sakina_mark"
+        android:strokeWidth="4.8"
+        android:strokeLineJoin="round"/>
+    <path
+        android:pathData="M130.56,127.68 L157.44,127.68 A2.88,2.88 0 0 1 160.32,130.56 L160.32,157.44 A2.88,2.88 0 0 1 157.44,160.32 L130.56,160.32 A2.88,2.88 0 0 1 127.68,157.44 L127.68,130.56 A2.88,2.88 0 0 1 130.56,127.68 Z"
+        android:strokeColor="@color/sakina_mark"
+        android:strokeWidth="4.8"
+        android:strokeLineJoin="round"/>
+    <path
+        android:pathData="M145.358,134.496 L153.504,142.642 A1.92,1.92 0 0 1 153.504,145.358 L145.358,153.504 A1.92,1.92 0 0 1 142.642,153.504 L134.496,145.358 A1.92,1.92 0 0 1 134.496,142.642 L142.642,134.496 A1.92,1.92 0 0 1 145.358,134.496 Z"
+        android:fillColor="@color/sakina_mark"/>
+</vector>

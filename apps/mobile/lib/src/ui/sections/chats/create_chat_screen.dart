@@ -1,14 +1,13 @@
-// MOTION: ЧАРХ — the mark turns while this screen waits on the network.
-// Replaces a stock spinner, which never reached the reduce-motion gate.
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../api_client.dart';
 import '../../../l10n.dart';
+import '../../../l10n_problems.dart';
 import '../../../layout.dart';
 import '../../../theme.dart';
 
-import '../../motion_primitives.dart';
+
 /// Creating a group or a channel.
 ///
 /// One screen for both, because they differ in exactly two places — a channel
@@ -20,7 +19,7 @@ import '../../motion_primitives.dart';
 ///  - **Error prevention** (#5). The handle is validated for shape as it is
 ///    typed, so the common mistake is caught without a round trip, and Create
 ///    stays disabled until the form can actually succeed.
-///  - **Visibility of system status** (#1). Create becomes a spinner; there is
+///  - **Visibility of system status** (#1). Create says it is working; there is
 ///    no moment where the screen looks idle while a request is in flight.
 ///  - **User control and freedom** (#3). Everything is reversible from here —
 ///    the back button works throughout, and nothing is created until the last
@@ -142,9 +141,13 @@ class _CreateChatScreenState extends State<CreateChatScreen> {
 
       if (!mounted) return;
       Navigator.of(context).pop(chat);
-    } on ApiException catch (err) {
+    } catch (err) {
       if (!mounted) return;
-      setState(() => _error = err.message);
+      final sentence = L10n.of(context).problem(err);
+      setState(() => _error = sentence);
+      // The line under the form may be out of sight above the button.
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(sentence)));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -158,7 +161,12 @@ class _CreateChatScreenState extends State<CreateChatScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(l10n.t(_isChannel ? 'new_channel' : 'new_group')),
+        leading: IconButton(
+          icon: const BackButtonIcon(),
+          tooltip: l10n.t('kit.back'),
+          onPressed: () => Navigator.maybePop(context),
+        ),
+        title: Text(l10n.t(_isChannel ? 'people.new.channel' : 'people.new.group')),
       ),
       body: SafeArea(
         child: ListView(
@@ -174,7 +182,7 @@ class _CreateChatScreenState extends State<CreateChatScreen> {
               maxLength: 128,
               decoration: InputDecoration(
                 labelText: l10n.t(_isChannel ? 'channel_name' : 'group_name'),
-                hintText: l10n.t(_isChannel ? 'channel_name_hint' : 'group_name_hint'),
+                hintText: l10n.t(_isChannel ? 'channel_name_hint' : 'people.group.name_hint'),
                 counterText: '',
               ),
             ),
@@ -219,7 +227,7 @@ class _CreateChatScreenState extends State<CreateChatScreen> {
                 SizedBox(height: layout.gap / 2),
                 Text(
                   l10n.t('channel_private_note'),
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(color: palette.muted),
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(color: palette.ink2),
                 ),
               ],
             ],
@@ -249,7 +257,7 @@ class _CreateChatScreenState extends State<CreateChatScreen> {
                 SizedBox(width: layout.gap / 2),
                 IconButton.filledTonal(
                   onPressed: _addMember,
-                  tooltip: l10n.t('add_people'),
+                  tooltip: l10n.t('people.room.add'),
                   // Material's default IconButton is 40; the invariant is 44
                   // and our own controls are sized to 48.
                   constraints: const BoxConstraints(
@@ -262,11 +270,12 @@ class _CreateChatScreenState extends State<CreateChatScreen> {
             ),
 
             SizedBox(height: layout.gap),
-            if (_memberIds.isEmpty)
-              // An empty state with the reason, not just a blank gap.
+            if (_memberIds.isEmpty && !_isChannel)
+              // An empty state with the reason, not just a blank gap. A channel
+              // may start with nobody, and its note stands under the handle.
               Text(
-                l10n.t(_isChannel ? 'channel_private_note' : 'no_one_yet'),
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(color: palette.muted),
+                l10n.t('no_one_yet'),
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(color: palette.ink2),
               )
             else
               Wrap(
@@ -277,7 +286,7 @@ class _CreateChatScreenState extends State<CreateChatScreen> {
                     Chip(
                       label: Text(id.length > 12 ? '${id.substring(0, 8)}…' : id),
                       onDeleted: () => setState(() => _memberIds.remove(id)),
-                      deleteButtonTooltipMessage: l10n.t('cancel'),
+                      deleteButtonTooltipMessage: l10n.t('kit.cancel'),
                     ),
                 ],
               ),
@@ -286,16 +295,14 @@ class _CreateChatScreenState extends State<CreateChatScreen> {
               SizedBox(height: layout.gap),
               Text(
                 _error!,
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: palette.anor),
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: palette.lossInk),
               ),
             ],
 
             SizedBox(height: layout.gap * 2),
             FilledButton(
               onPressed: _canCreate ? _create : null,
-              child: _busy
-                  ? const TurningMark(size: 20)
-                  : Text(l10n.t('create')),
+              child: Text(l10n.t(_busy ? 'kit.loading' : 'create')),
             ),
             SizedBox(height: layout.gap),
           ],

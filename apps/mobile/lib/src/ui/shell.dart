@@ -1,27 +1,30 @@
-// MOTION: SECTION — the fade-through between tabs. Siblings do not travel
-// sideways; horizontal travel is PAGE's meaning and cannot also be this.
+// MOTION: SECTION — the sections stand side by side and the strip moves
+// sideways. Nothing fades, and the bar stands still.
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
+import '../chat_repository.dart';
 import '../l10n.dart';
+import '../layout.dart';
 import '../motion.dart';
 import 'sections/section.dart';
 import 'sections/sections.dart';
+import 'tab_bar.dart';
 
-/// The four-section shell: a bar at the bottom, a section above it.
+/// The first page of the app: the sections side by side, and the bar.
 ///
 /// Three things it is responsible for, and nothing else — every other decision
 /// belongs to a section, which is what keeps this file from growing every time
 /// the app does.
 ///
-///  1. **A navigator per section.** Each keeps its own stack, so opening a chat,
-///     switching to Profile and switching back leaves you in the chat. One
-///     shared navigator would make a tab change destroy the stack under it,
-///     which is the single most-noticed difference between an app that feels
-///     built and one that feels assembled.
-///  2. **The fade-through** between sections. See [SakinaMotion.sectionOut].
-///  3. **Back**: pop within the section, then fall back to Chats, then leave.
-///     Telegram's behaviour, and the one people already have in their thumbs.
+///  1. **The strip.** All sections stay alive beside each other with the place
+///     their lists were left at, and the strip moves to the one that was
+///     chosen, from wherever it is.
+///  2. **The bar**, and how much of a section it covers.
+///  3. **Back**: from another section to Chats, and from Chats out of the app,
+///     which is the system's own to show.
+///
+/// It is a page like any other. What a section opens is pushed over it, and the
+/// bar goes and comes back with it.
 class SakinaShell extends StatefulWidget {
   const SakinaShell({super.key, required this.scope});
 
@@ -31,157 +34,342 @@ class SakinaShell extends StatefulWidget {
   State<SakinaShell> createState() => _SakinaShellState();
 }
 
-class _SakinaShellState extends State<SakinaShell> {
-  /// Keyed by section id rather than index so reordering [sakinaSections]
-  /// cannot silently hand one section another's stack.
-  late final Map<String, GlobalKey<NavigatorState>> _navigators = {
-    for (final section in sakinaSections)
-      section.id: GlobalKey<NavigatorState>(debugLabel: section.id),
-  };
+class _SakinaShellState extends State<SakinaShell>
+    with SingleTickerProviderStateMixin {
+  /// Where the strip stands: 0 with the first section in view, 1 with the
+  /// second, and all that is between.
+  late final AnimationController _strip = AnimationController(
+    vsync: this,
+    upperBound: sakinaSections.length - 1,
+  );
+
+  /// One for each section, for a tap on the tab one is in.
+  final _tops = [for (final _ in sakinaSections) ScrollController()];
+
+  late List<Widget> _sections = _build();
+  late final _waiting = ValueNotifier<int>(_count());
+  final _reading = _Reading();
 
   int _index = 0;
 
+  /// The sections out of sight come after the first frame.
+  bool _all = false;
+
+  /// From the tap until the strip is in place. Every section is awake then.
+  bool _moving = false;
+
+  /// The section the strip last stood still at.
+  int _at = 0;
+
+  ChatRepository get _repository => widget.scope.repository;
+
+  List<Widget> _build() => [
+        for (final (index, section) in sakinaSections.indexed)
+          PrimaryScrollController(
+            controller: _tops[index],
+            child: _SectionPage(section: section, scope: widget.scope),
+          ),
+      ];
+
+  @override
+  void initState() {
+    super.initState();
+    _repository.addListener(_recount);
+    _strip.addStatusListener(_onStrip);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !_all) setState(() => _all = true);
+    });
+  }
+
+  @override
+  void didUpdateWidget(SakinaShell old) {
+    super.didUpdateWidget(old);
+    if (old.scope == widget.scope) return;
+    old.scope.repository.removeListener(_recount);
+    _repository.addListener(_recount);
+    _sections = _build();
+    _waiting.value = _count();
+  }
+
+  @override
+  void dispose() {
+    _repository.removeListener(_recount);
+    _strip.dispose();
+    _waiting.dispose();
+    _reading.dispose();
+    for (final top in _tops) {
+      top.dispose();
+    }
+    super.dispose();
+  }
+
+  /// The chats that are waiting to be read. One without sound is not counted,
+  /// and nothing is while the list is read for the first time.
+  int _count() => _repository.loading
+      ? 0
+      : _repository.chats
+          .where((chat) => chat.unread > 0 && !chat.muted && !chat.archived)
+          .length;
+
+  void _recount() => _waiting.value = _count();
+
+  /// The section that has left falls asleep, and the other takes the keyboard,
+  /// in the frame after the last one of the strip, when nothing moves any more.
+  void _onStrip(AnimationStatus status) {
+    if (!status.isCompleted) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _moving && !_strip.isAnimating) {
+        setState(() {
+          _moving = false;
+          _at = _index;
+        });
+      }
+    });
+  }
+
   void _select(int next) {
+    _reading.open();
     if (next == _index) {
-      // A second tap on the section you are already in pops it to its root.
-      // Standard on both platforms, and the fastest way out of a deep stack.
-      _navigators[sakinaSections[next].id]?.currentState?.popUntil((r) => r.isFirst);
+      _toTop(next);
       return;
     }
     SakinaHaptics.threshold(context);
-    setState(() => _index = next);
+    final still = SakinaMotion.reduced(context);
+    setState(() {
+      _index = next;
+      _all = true;
+      _moving = !still;
+      if (still) _at = next;
+    });
+    if (still) {
+      _strip.value = next.toDouble();
+      return;
+    }
+    final from = _strip.value;
+    _strip.animateWith(
+      SakinaRun(
+        from: from,
+        to: next.toDouble(),
+        time: SakinaMotion.stripFor((next - from).abs().round()),
+        curve: SakinaMotion.stripCurve,
+      ),
+    );
   }
 
-  /// The hardware back button, and the gesture on Android.
-  void _onPop(bool didPop, Object? _) {
-    if (didPop) return;
-
-    final navigator = _navigators[sakinaSections[_index].id]?.currentState;
-    if (navigator != null && navigator.canPop()) {
-      navigator.pop();
-      return;
+  void _toTop(int index) {
+    for (final position in _tops[index].positions) {
+      // From far down only the last of the way is seen, so that no more rows
+      // are built than are looked at.
+      final near = position.viewportDimension * 2;
+      if (position.pixels > near) position.jumpTo(near);
+      if (SakinaMotion.reduced(context)) {
+        position.jumpTo(0);
+      } else {
+        position.animateTo(
+          0,
+          duration: SakinaMotion.long,
+          curve: SakinaMotion.settle,
+        );
+      }
     }
-    if (_index != 0) {
-      setState(() => _index = 0);
-      return;
-    }
-    SystemNavigator.pop();
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context);
+    final apple = isApple(context);
 
     return PopScope(
-      // Always false: back is decided in [_onPop], because what it means
-      // depends on which section is showing and how deep it is.
-      canPop: false,
-      onPopInvokedWithResult: _onPop,
+      // On Chats the system closes the app and shows where that leads.
+      canPop: _index == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _select(0);
+      },
       child: Scaffold(
-        body: _SectionFade(
-          index: _index,
-          children: [
-            for (final section in sakinaSections)
-              // Each section's whole subtree keeps its state while the others
-              // are off screen — scroll positions, open chats, half-typed
-              // messages.
-              Navigator(
-                key: _navigators[section.id],
-                onGenerateRoute: (settings) => MaterialPageRoute<void>(
-                  settings: settings,
-                  builder: (context) => section.build(context, widget.scope),
-                ),
+        extendBody: apple,
+        body: _Uncovered(
+          covers: SakinaTabBar.covers(context),
+          // No picture flies between a section and what it opens.
+          child: HeroMode(
+            enabled: false,
+            child: NotificationListener<ScrollNotification>(
+              onNotification: _reading.onScroll,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  for (final (index, section) in _sections.indexed)
+                    if (_all || index == _index)
+                      _Place(
+                        key: ValueKey(sakinaSections[index].id),
+                        index: index,
+                        strip: _strip,
+                        moving: _moving,
+                        inView: index == _at,
+                        child: section,
+                      ),
+                ],
               ),
-          ],
+            ),
+          ),
         ),
-        bottomNavigationBar: NavigationBar(
-          selectedIndex: _index,
-          onDestinationSelected: _select,
-          destinations: [
-            for (final section in sakinaSections)
-              NavigationDestination(
-                icon: Icon(section.icon),
-                selectedIcon: Icon(section.selectedIcon),
-                label: l10n.t(section.labelKey),
-              ),
-          ],
+        bottomNavigationBar: ValueListenableBuilder<int>(
+          valueListenable: _waiting,
+          builder: (context, waiting, _) => SakinaTabBar(
+            tabs: [
+              for (final section in sakinaSections)
+                SakinaTab(
+                  id: section.id,
+                  icon: section.icon,
+                  selectedIcon: section.selectedIcon,
+                  label: l10n.t(section.labelKey),
+                  waiting: section.id == 'chats' ? waiting : 0,
+                ),
+            ],
+            current: _index,
+            position: _strip,
+            onTap: _select,
+            small: _reading,
+            onOpen: _reading.open,
+          ),
         ),
       ),
     );
   }
 }
 
-/// Fade-through between siblings: out, swap, in.
-///
-/// Not a cross-fade. The outgoing section is gone before the incoming one
-/// starts, so there is never a frame with two screens ghosted over each other —
-/// which is what makes a cross-fade read as cheap.
-///
-/// The swap is an [IndexedStack] underneath, so state survives; only the
-/// opacity and scale animate. Doing it the obvious way, with an
-/// AnimatedSwitcher over the section widget, would rebuild the subtree and
-/// throw away everything the section was holding.
-class _SectionFade extends StatefulWidget {
-  const _SectionFade({required this.index, required this.children});
+/// A section's own place in the tree, so that the shell can be built again
+/// without building the sections.
+class _SectionPage extends StatelessWidget {
+  const _SectionPage({required this.section, required this.scope});
 
-  final int index;
-  final List<Widget> children;
+  final SakinaSection section;
+  final SectionScope scope;
 
   @override
-  State<_SectionFade> createState() => _SectionFadeState();
+  Widget build(BuildContext context) => section.build(context, scope);
 }
 
-class _SectionFadeState extends State<_SectionFade> with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: SakinaMotion.sectionIn,
-    reverseDuration: SakinaMotion.sectionOut,
-    value: 1,
-  );
+/// Tells the sections how much of the bottom the bar covers.
+///
+/// The iPhone's bar floats over a section: its rows run under it, and what they
+/// leave free at the end is in the padding, as for anything the phone itself
+/// covers. On Android the bar has its own place and covers nothing.
+class _Uncovered extends StatelessWidget {
+  const _Uncovered({required this.covers, required this.child});
 
-  /// What is actually on screen, which lags [widget.index] by the length of the
-  /// outgoing half.
-  late int _shown = widget.index;
-
-  @override
-  void didUpdateWidget(_SectionFade old) {
-    super.didUpdateWidget(old);
-    if (widget.index == old.index) return;
-
-    if (SakinaMotion.reduced(context)) {
-      // G2: removed, not shortened. The section swaps and nothing moves.
-      setState(() => _shown = widget.index);
-      _controller.value = 1;
-      return;
-    }
-
-    _controller.reverse().whenComplete(() {
-      if (!mounted) return;
-      setState(() => _shown = widget.index);
-      _controller.forward();
-    });
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
+  final double covers;
+  final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    final curved = CurvedAnimation(
-      parent: _controller,
-      curve: SakinaMotion.settle,
-      reverseCurve: SakinaMotion.leave,
+    final media = MediaQuery.of(context);
+    return MediaQuery(
+      data: media.copyWith(
+        padding: media.padding.copyWith(bottom: covers),
+        viewPadding: media.viewPadding.copyWith(bottom: covers),
+      ),
+      child: child,
     );
+  }
+}
 
-    return FadeTransition(
-      opacity: curved,
-      child: ScaleTransition(
-        scale: Tween(begin: SakinaMotion.sectionScaleFrom, end: 1.0).animate(curved),
-        child: IndexedStack(index: _shown, children: widget.children),
+/// One section on the strip, moved whole.
+///
+/// It is painted once and stays painted beside the screen, so that the first
+/// step of the strip only has to move it. Out of sight it does not tick, takes
+/// no focus and is not read out.
+class _Place extends StatelessWidget {
+  const _Place({
+    super.key,
+    required this.index,
+    required this.strip,
+    required this.moving,
+    required this.inView,
+    required this.child,
+  });
+
+  final int index;
+  final Animation<double> strip;
+  final bool moving;
+  final bool inView;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    final awake = moving || inView;
+    return AnimatedBuilder(
+      animation: strip,
+      builder: (context, child) {
+        final off = index - strip.value;
+        return FractionalTranslation(
+          translation: Offset(rtl ? -off : off, 0),
+          child: child,
+        );
+      },
+      // Under a strip on its way there is nothing to aim at.
+      child: AbsorbPointer(
+        absorbing: moving,
+        child: ExcludeSemantics(
+          excluding: !awake,
+          child: ExcludeFocus(
+            excluding: !inView,
+            child: TickerMode(
+              enabled: awake,
+              child: RepaintBoundary(child: child),
+            ),
+          ),
+        ),
       ),
     );
+  }
+}
+
+/// Whether the list in view is being read on, which is when the iPhone's bar
+/// makes room for it.
+class _Reading extends ValueNotifier<bool> {
+  _Reading() : super(false);
+
+  /// So far on, and the bar makes room.
+  static const double _on = 24;
+
+  /// So far back, and it is there again.
+  static const double _back = 12;
+
+  /// It is always there this near the top,
+  static const double _top = 8;
+
+  /// and over a list that has less than this to scroll.
+  static const double _short = 80;
+
+  double _last = 0;
+
+  /// How far the list has gone since it last turned.
+  double _way = 0;
+
+  void open() {
+    _way = 0;
+    value = false;
+  }
+
+  bool onScroll(ScrollNotification notification) {
+    final list = notification.metrics;
+    if (list.axis != Axis.vertical || notification.depth != 0) return false;
+    // A bounce past an end is not reading.
+    final at = list.pixels.clamp(list.minScrollExtent, list.maxScrollExtent) -
+        list.minScrollExtent;
+    if (notification is ScrollStartNotification) _last = at;
+    if (notification is! ScrollUpdateNotification) return false;
+    final by = at - _last;
+    _last = at;
+    if (by == 0) return false;
+    _way = by.sign == _way.sign ? _way + by : by;
+    if (at < _top || _way <= -_back) {
+      value = false;
+    } else if (_way >= _on &&
+        list.maxScrollExtent - list.minScrollExtent >= _short) {
+      value = true;
+    }
+    return false;
   }
 }

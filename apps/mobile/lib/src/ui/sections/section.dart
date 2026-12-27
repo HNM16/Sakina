@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../chat_repository.dart';
 import '../../media_service.dart';
+import '../../photo_store.dart';
 
 /// Everything a section is allowed to know about the app around it.
 ///
@@ -31,6 +32,9 @@ class SectionScope {
     required this.themeId,
     required this.onThemeChanged,
     required this.onSignOut,
+    required this.photos,
+    this.textSize,
+    required this.onTextSizeChanged,
   });
 
   /// Chats, messages and the socket. Owned by the app, shared by reference.
@@ -54,6 +58,13 @@ class SectionScope {
   /// Tears down the session. Lives on the app, not on a section, because it
   /// disposes things every section is holding.
   final VoidCallback onSignOut;
+
+  /// Pictures of people and chats, kept on the phone in two sizes.
+  final PhotoStore photos;
+
+  /// The chosen text size, 1.0 to 1.5, or null to follow the phone.
+  final double? textSize;
+  final Future<void> Function(double? value) onTextSizeChanged;
 }
 
 /// One tab of the app.
@@ -65,15 +76,13 @@ class SectionScope {
 ///
 /// Everything a section owns lives under `ui/sections/<id>/`. Shared vocabulary
 /// — motion primitives, skeletons, indicators, the mark — lives in `ui/` and
-/// may be used by any of them. `pnpm test:sections` fails the build if one
+/// may be used by any of them. `pnpm test:boundaries` fails the build if one
 /// section imports another.
 @immutable
 abstract class SakinaSection {
   const SakinaSection();
 
-  /// Stable identifier. Used for the navigator key, the page storage bucket and
-  /// the widget key, so it must not change once shipped — a rename would
-  /// silently discard the scroll position and stack it was holding.
+  /// Stable identifier. The shell keeps a section's place on the strip by it.
   String get id;
 
   /// Key into [L10n]. The label is translated at build time, not stored here,
@@ -87,7 +96,11 @@ abstract class SakinaSection {
   /// anyone who cannot see the accent colour.
   IconData get selectedIcon;
 
-  /// The section's root screen. Pushes from here stay inside this section's own
-  /// navigator, so switching tabs does not lose your place.
+  /// The section's root screen. It stays alive beside the other sections, and
+  /// what it pushes lies over the shell and its bar.
+  ///
+  /// Its main list takes the [PrimaryScrollController], so that a tap on the
+  /// tab one is in goes to the top, and leaves `MediaQuery.padding.bottom` free
+  /// at its end, which is what the iPhone's bar covers.
   Widget build(BuildContext context, SectionScope scope);
 }

@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import '../../../l10n.dart';
 import '../../../layout.dart';
+import '../../sheet.dart';
 import '../../themes/themes.dart';
 
 Future<void> showThemeSheet(
@@ -13,10 +14,8 @@ Future<void> showThemeSheet(
   required String? current,
   required Future<void> Function(String? id) onChanged,
 }) {
-  return showModalBottomSheet<void>(
-    context: context,
-    showDragHandle: true,
-    isScrollControlled: true,
+  return showSakinaSheet<void>(
+    context,
     builder: (sheetContext) {
       final l10n = L10n.of(sheetContext);
       final layout = SakinaLayout.of(sheetContext);
@@ -26,45 +25,43 @@ Future<void> showThemeSheet(
         if (sheetContext.mounted) Navigator.of(sheetContext).pop();
       }
 
-      return SafeArea(
-        child: RadioGroup<String?>(
-          groupValue: current,
-          onChanged: choose,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Padding(
-                padding: EdgeInsets.symmetric(horizontal: layout.gutter),
-                child: Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: Text(
-                    l10n.t('theme'),
-                    style: Theme.of(sheetContext).textTheme.titleMedium,
-                  ),
+      return RadioGroup<String?>(
+        groupValue: current,
+        onChanged: choose,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: EdgeInsets.symmetric(horizontal: layout.gutter),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Text(
+                  l10n.t('you.theme'),
+                  style: Theme.of(sheetContext).textTheme.titleMedium,
                 ),
               ),
-              SizedBox(height: layout.gap),
-              for (final theme in sakinaThemes)
-                RadioListTile<String?>(
-                  value: theme.id,
-                  secondary: Icon(
-                    theme.brightness == Brightness.dark
-                        ? Icons.dark_mode_outlined
-                        : Icons.light_mode_outlined,
-                  ),
-                  title: Text(l10n.t(theme.labelKey)),
-                ),
-              // Following the phone is a real choice and not the absence of
-              // one, so it gets a row like any other — same reasoning as the
-              // language picker next door.
+            ),
+            SizedBox(height: layout.gap),
+            for (final theme in sakinaThemes)
               RadioListTile<String?>(
-                value: null,
-                secondary: const Icon(Icons.brightness_auto_outlined),
-                title: Text(l10n.t('theme_system')),
+                value: theme.id,
+                secondary: Icon(
+                  theme.brightness == Brightness.dark
+                      ? Icons.dark_mode_outlined
+                      : Icons.light_mode_outlined,
+                ),
+                title: Text(l10n.t(theme.labelKey)),
               ),
-              SizedBox(height: layout.gap),
-            ],
-          ),
+            // Following the phone is a real choice and not the absence of
+            // one, so it gets a row like any other — same reasoning as the
+            // language picker next door.
+            RadioListTile<String?>(
+              value: null,
+              secondary: const Icon(Icons.brightness_auto_outlined),
+              title: Text(l10n.t('you.theme.phone')),
+            ),
+            SizedBox(height: layout.gap),
+          ],
         ),
       );
     },
@@ -75,5 +72,5 @@ Future<void> showThemeSheet(
 String themeSubtitle(BuildContext context, String? id) {
   final l10n = L10n.of(context);
   final chosen = SakinaThemes.byId(id);
-  return chosen == null ? l10n.t('theme_system') : l10n.t(chosen.labelKey);
+  return chosen == null ? l10n.t('you.theme.phone') : l10n.t(chosen.labelKey);
 }

@@ -11,7 +11,7 @@ class ProfileSection extends SakinaSection {
   String get id => 'profile';
 
   @override
-  String get labelKey => 'profile';
+  String get labelKey => 'kit.tab.profile';
 
   @override
   IconData get icon => Icons.person_outline;
@@ -28,5 +28,6 @@ class ProfileSection extends SakinaSection {
         themeId: scope.themeId,
         onThemeChanged: scope.onThemeChanged,
         onSignOut: scope.onSignOut,
+        unsentCount: scope.repository.unsentCount,
       );
 }

@@ -42,7 +42,7 @@ class ExploreScreen extends StatelessWidget {
     final l10n = L10n.of(context);
 
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.t('explore'))),
+      appBar: AppBar(title: Text(l10n.t('kit.tab.explore'))),
       // A CustomScrollView already, with one sliver, so the first real feature
       // is an insertion rather than a restructure.
       body: CustomScrollView(

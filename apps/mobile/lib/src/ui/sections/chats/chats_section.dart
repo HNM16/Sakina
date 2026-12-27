@@ -11,7 +11,7 @@ class ChatsSection extends SakinaSection {
   String get id => 'chats';
 
   @override
-  String get labelKey => 'chats';
+  String get labelKey => 'kit.tab.chats';
 
   @override
   IconData get icon => Icons.chat_bubble_outline;

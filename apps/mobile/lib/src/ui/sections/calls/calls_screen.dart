@@ -26,8 +26,8 @@ import '../../empty_state.dart';
 ///     is local history and must survive offline like everything else.
 ///  4. **This screen**: swap [EmptyState] for a list when the service is
 ///     non-null, and keep the empty state for the genuinely-no-calls case.
-///  5. **A call screen** pushed onto this section's own navigator, so it
-///     behaves like every other push in the app.
+///  5. **A call screen** pushed as a page over the shell, so it behaves like
+///     every other push in the app.
 ///
 /// Nothing above touches another section. That is the point of the boundary.
 class CallsScreen extends StatelessWidget {
@@ -38,7 +38,7 @@ class CallsScreen extends StatelessWidget {
     final l10n = L10n.of(context);
 
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.t('calls'))),
+      appBar: AppBar(title: Text(l10n.t('kit.tab.calls'))),
       body: EmptyState(
         icon: Icons.call_outlined,
         title: l10n.t('calls_empty_title'),

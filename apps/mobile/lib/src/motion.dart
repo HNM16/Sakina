@@ -1,8 +1,7 @@
-import 'dart:async';
-
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
+export 'ui/page_route.dart';
 
 /// Every animation and every vibration in the app, in one place.
 ///
@@ -21,9 +20,14 @@ import 'package:flutter/services.dart';
 ///     too. Writing the vocabulary down is what stops it drifting.
 ///
 /// The durations come from `docs/BRAND.md` rule 3: motion settles, never
-/// bounces. No springs with overshoot, nothing over 300ms, and the default is
-/// 180ms because that is fast enough to feel immediate and slow enough to be
-/// followed by the eye.
+/// bounces. No curve here overshoots. The default is 180ms because that is fast
+/// enough to feel immediate and slow enough to be followed by the eye; only a
+/// page and the strip of sections, which cross the whole screen, take longer.
+///
+/// Everything that crosses the screen keeps one rule of speed: from frame to
+/// frame only a place or a strength changes. What moves is built, laid out and
+/// painted before it starts, so that a frame fits in the 8.3ms of a 120 Hz
+/// screen.
 abstract final class SakinaMotion {
   // --------------------------------------------------------------------
   // Durations. Named for what they are *for*, not for how long they are —
@@ -36,7 +40,7 @@ abstract final class SakinaMotion {
   /// The default. A sheet, a fade, a list row arriving.
   static const base = Duration(milliseconds: 180);
 
-  /// Something crossing the screen: a hero, a bubble leaving the composer.
+  /// Something crossing a part of the screen: a bubble leaving the composer.
   static const travel = Duration(milliseconds: 260);
 
   /// The longest thing we do. A full-screen transition on a slow device.
@@ -94,23 +98,49 @@ abstract final class SakinaMotion {
   /// How much of a step is spent turning rather than held.
   static const double charkhTurnFraction = 110 / 230;
 
-  // Section changes. A tab is a *sibling*, not somewhere deeper, so it must
-  // not travel sideways — horizontal travel already means "in" and "back", and
-  // one motion cannot mean two things. This is Material's fade-through: the
-  // outgoing section leaves quickly, the incoming one arrives from slightly
-  // small. The two do not overlap, which is what stops the crossfade mush of
-  // two screens visible at once.
+  // ------------------------------------------------------------------
+  // PAGE — a page over a page, and a sheet over everything
+  // ------------------------------------------------------------------
 
-  /// A section leaving under a tab change.
-  static const sectionOut = Duration(milliseconds: 110);
+  /// A page crossing the whole width: opening, and Back by a button.
+  static const page = Duration(milliseconds: 320);
 
-  /// A section arriving. Longer than it leaves: arrivals are read, departures
-  /// are not.
-  static const sectionIn = Duration(milliseconds: 190);
+  /// A page let go by a finger, for a whole width. What is left of the way
+  /// takes its share of this, and never less than [pageLeaveLeast].
+  static const pageLeave = Duration(milliseconds: 200);
+  static const pageLeaveLeast = Duration(milliseconds: 80);
 
-  /// How small an arriving section starts. Small enough to read as arriving,
-  /// far short of a zoom — brand rule 3, motion settles rather than performs.
-  static const double sectionScaleFrom = 0.94;
+  /// A page that stays after a finger had it, for a whole width.
+  static const pageHome = Duration(milliseconds: 320);
+  static const pageHomeLeast = Duration(milliseconds: 120);
+
+  /// How long a page that has just come into view takes no taps, so that the
+  /// second tap of a double tap presses nothing on it. Kept under reduce-motion.
+  static const tapGuard = Duration(milliseconds: 330);
+
+  /// A sheet coming up, and going down.
+  static const sheetUp = Duration(milliseconds: 260);
+  static const sheetDown = Duration(milliseconds: 200);
+  static const sheetDownLeast = Duration(milliseconds: 80);
+
+  // ------------------------------------------------------------------
+  // SECTION — the strip of sections, side by side
+  // ------------------------------------------------------------------
+
+  static const strip = Duration(milliseconds: 280);
+  static const stripTwo = Duration(milliseconds: 340);
+  static const stripThree = Duration(milliseconds: 400);
+
+  /// The time for a move over [sections] of them. The longest way is the
+  /// longest time, however many there are.
+  static Duration stripFor(int sections) => switch (sections) {
+        <= 1 => strip,
+        2 => stripTwo,
+        _ => stripThree,
+      };
+
+  /// The iPhone's bar becoming small while reading on, and full again.
+  static const barGlide = Duration(milliseconds: 320);
 
   /// How long a staggered list takes in total, however many rows it has.
   ///
@@ -139,16 +169,34 @@ abstract final class SakinaMotion {
   /// the finger, not from the curve.
   static const snapBack = Curves.easeOutCubic;
 
+  /// A page over a page. Most of the way is behind it early, and it comes to
+  /// rest slowly.
+  static const pageCurve = Cubic(.2, .75, .2, 1);
+
+  /// A sheet, up and down.
+  static const sheetCurve = Cubic(.215, .61, .355, 1);
+
+  /// The strip of sections, and the iPhone's bar.
+  static const stripCurve = Cubic(.32, .08, .12, 1);
+
   // --------------------------------------------------------------------
   // The reduce-motion gate
   // --------------------------------------------------------------------
 
   /// True when the platform asks for reduced motion.
   ///
-  /// On iOS this is Settings → Accessibility → Motion → Reduce Motion; on
-  /// Android it is Remove animations in developer or accessibility settings.
+  /// Android says it as "remove animations", which Flutter puts into
+  /// `MediaQuery.disableAnimations`. The iPhone's Settings → Accessibility →
+  /// Motion → Reduce Motion is a flag of its own, so both are asked. A widget
+  /// under [SakinaReduceMotion] is also built again when either changes.
   static bool reduced(BuildContext context) =>
-      MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+      (MediaQuery.maybeDisableAnimationsOf(context) ?? false) ||
+      _phoneReduces(WidgetsBinding.instance);
+
+  static bool _phoneReduces(WidgetsBinding binding) {
+    final asked = binding.platformDispatcher.accessibilityFeatures;
+    return asked.disableAnimations || asked.reduceMotion;
+  }
 
   /// The duration to actually use.
   ///
@@ -221,162 +269,135 @@ abstract final class SakinaHaptics {
   }
 }
 
-/// Telegram's page transition: the incoming screen slides the **full width**
-/// in from the trailing edge, the outgoing one parallaxes a third of the way
-/// out behind it under a soft edge shadow, and a drag from the leading edge
-/// takes it back.
-///
-/// This delegates to [CupertinoPageTransitionsBuilder] rather than
-/// reproducing it. Three reasons, heaviest first:
-///
-///  1. **The back-swipe is the point, and it is not a curve.** It is a drag
-///     that takes the route's animation over from the controller, hands it
-///     back on release, flies the heroes in whichever direction the finger
-///     settles on, and cancels cleanly if it changes its mind. Flutter already
-///     ships that, correct, and installs it from this builder on *every*
-///     platform — the gesture is not iOS-gated, only the habit of registering
-///     the builder is. Rewriting it would mean shipping a worse version of
-///     something people already have muscle memory for.
-///  2. **G10, convention.** `docs/UX.md` copies Telegram's chrome because
-///     familiarity is free adoption, and Telegram's own transition on both
-///     platforms *is* this one: full-width slide, parallax underneath, edge
-///     drag to return.
-///  3. What it replaces was an 18% slide, which read as a twitch rather than
-///     as arriving from somewhere.
-///
-/// What stays ours is the gate. Cupertino's builder has no reduce-motion path,
-/// so registering it raw — which is what iOS and macOS did until now — meant
-/// the platform whose users are most likely to have the setting switched on
-/// was the one platform that ignored it.
-///
-/// Direction comes from [Directionality], not from a hardcoded left, so this
-/// is already right if Sakina ships a Perso-Arabic script — an open question
-/// in `docs/BRAND.md`. Cupertino handles that itself; [_EdgeFlingBack] has to
-/// be told.
-class SakinaPageTransitions extends PageTransitionsBuilder {
-  const SakinaPageTransitions();
-
-  /// The width of the strip that a back drag can start in.
-  ///
-  /// Matches Cupertino's own `_kBackGestureWidth`, so the target does not move
-  /// under someone's thumb when reduce-motion changes which implementation is
-  /// in play.
-  static const double edgeWidth = 20;
-
-  @override
-  Widget buildTransitions<T>(
-    PageRoute<T> route,
-    BuildContext context,
-    Animation<double> animation,
-    Animation<double> secondaryAnimation,
-    Widget child,
-  ) {
-    if (SakinaMotion.reduced(context)) {
-      // No movement at all: the route swaps. Returning the child unwrapped is
-      // the only way to be sure of that — a zero-duration controller still
-      // rebuilds through the tween.
-      //
-      // Except that swiping back is navigation, not decoration. Someone who
-      // asked for less movement did not ask to lose a way out of a screen, so
-      // the edge keeps working — as a discrete fling rather than a drag that
-      // follows the finger, since following the finger is the motion that was
-      // turned off.
-      //
-      // Not on a fullscreen dialog: that route has no back-swipe on the
-      // animated path either, and the two paths disagreeing about which
-      // gestures exist is how a setting turns into a different app.
-      return route.fullscreenDialog ? child : _EdgeFlingBack(child: child);
-    }
-
-    return const CupertinoPageTransitionsBuilder().buildTransitions<T>(
-      route,
-      context,
-      animation,
-      secondaryAnimation,
-      child,
-    );
-  }
-}
-
-/// A leading-edge strip that pops the route on a decisive outward fling.
-///
-/// The reduce-motion stand-in for the interactive back gesture. Deliberately
-/// discrete: nothing tracks the finger and nothing animates. The fling either
-/// clears the threshold and the route is gone, or it does not and nothing at
-/// all happened — which is the honest reduce-motion reading of a gesture whose
-/// whole feedback is normally movement.
-class _EdgeFlingBack extends StatelessWidget {
-  const _EdgeFlingBack({required this.child});
+/// Makes `MediaQuery.disableAnimations` true for everything below it when the
+/// phone asks for less movement in either of its two ways.
+class SakinaReduceMotion extends StatefulWidget {
+  const SakinaReduceMotion({super.key, required this.child});
 
   final Widget child;
 
-  /// Logical pixels per second, measured on the horizontal axis.
-  ///
-  /// Higher than Flutter's own ~365 fling boundary on purpose: this strip
-  /// overlaps where a swipe-to-reply on the leftmost bubbles begins, and
-  /// between the two mistakes, a gesture that does nothing is much cheaper
-  /// than one that leaves the chat.
-  static const double _flingVelocity = 700;
+  @override
+  State<SakinaReduceMotion> createState() => _SakinaReduceMotionState();
+}
+
+class _SakinaReduceMotionState extends State<SakinaReduceMotion>
+    with WidgetsBindingObserver {
+  bool _asked = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _asked = SakinaMotion._phoneReduces(WidgetsBinding.instance);
+  }
+
+  @override
+  void didChangeAccessibilityFeatures() {
+    final asked = SakinaMotion._phoneReduces(WidgetsBinding.instance);
+    if (asked != _asked) setState(() => _asked = asked);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    // +1 when back is to the right of the start edge, -1 when the language
-    // runs the other way.
-    final outward = Directionality.of(context) == TextDirection.rtl ? -1 : 1;
-
-    return Stack(
-      // The page must keep the tight constraints the navigator gave it; a
-      // loose Stack would let a Scaffold size itself to its own content.
-      fit: StackFit.expand,
-      children: [
-        child,
-        PositionedDirectional(
-          start: 0,
-          top: 0,
-          bottom: 0,
-          width: SakinaPageTransitions.edgeWidth,
-          child: GestureDetector(
-            // Invisible and unlabelled by design. The route carries a back
-            // button in the corner, and that is the affordance a screen reader
-            // should find — a 20px strip announcing itself would be noise.
-            excludeFromSemantics: true,
-            behavior: HitTestBehavior.translucent,
-            onHorizontalDragEnd: (details) {
-              final velocity = (details.primaryVelocity ?? 0) * outward;
-              if (velocity > _flingVelocity) {
-                unawaited(Navigator.of(context).maybePop());
-              }
-            },
-          ),
-        ),
-      ],
+    final media = MediaQuery.of(context);
+    // Always the same widget, so that a change of the setting does not build
+    // the app from nothing.
+    return MediaQuery(
+      data: media.copyWith(disableAnimations: media.disableAnimations || _asked),
+      child: widget.child,
     );
   }
 }
 
-/// A page route timed from the vocabulary instead of from Flutter's defaults.
+/// The way from where something is to where it goes, in a time and on a curve
+/// from [SakinaMotion].
 ///
-/// [MaterialPageRoute] hardcodes 300ms and Cupertino's route uses considerably
-/// more; neither number is in `docs/MOTION.md`, and that document is only true
-/// if the timings it names are the timings that actually run. 320ms is exactly
-/// what [SakinaMotion.long] is for — "the longest thing we do, a full-screen
-/// transition on a slow device".
+/// A controller driven by this holds the place itself, with the curve already
+/// in it. So a finger, a Back or a second tap can take it over at any moment
+/// from exactly where it is seen to be.
+class SakinaRun extends Simulation {
+  SakinaRun({
+    required this.from,
+    required this.to,
+    required Duration time,
+    required this.curve,
+  }) : _seconds = time.inMicroseconds / Duration.microsecondsPerSecond;
+
+  final double from;
+  final double to;
+  final Curve curve;
+  final double _seconds;
+
+  /// The share of [whole] that belongs to the [part] of the way still to go.
+  static Duration share(Duration whole, double part, {Duration least = Duration.zero}) {
+    final time = whole * part.clamp(0.0, 1.0);
+    return time < least ? least : time;
+  }
+
+  /// A microsecond, so that adding up frames does not cost another frame.
+  static const _hair = 1e-6;
+
+  bool _over(double time) => time >= _seconds - _hair;
+
+  double _at(double time) => _over(time)
+      ? to
+      : from + (to - from) * curve.transform((time / _seconds).clamp(0.0, 1.0));
+
+  @override
+  double x(double time) => _at(time);
+
+  @override
+  double dx(double time) {
+    const step = 1e-3;
+    return (_at(time + step) - _at(time)) / step;
+  }
+
+  @override
+  bool isDone(double time) => _over(time);
+}
+
+/// A [SakinaRun] of something that is not on the screen yet.
 ///
-/// Only the timing. Which transition, the parallax, the shadow and the gesture
-/// all still come from the theme, so no single route gets to disagree with the
-/// app about how navigation looks.
-class SakinaPageRoute<T> extends MaterialPageRoute<T> {
-  SakinaPageRoute({
-    required super.builder,
-    super.settings,
-    super.fullscreenDialog,
+/// Its first frame builds and lays it out, its second paints it. Both are done
+/// before it moves: the clock starts with the second frame, so that the time
+/// they took is not taken from the way.
+class SakinaArrival extends SakinaRun {
+  SakinaArrival({
+    required super.from,
+    required super.to,
+    required super.time,
+    required super.curve,
   });
 
-  @override
-  Duration get transitionDuration => SakinaMotion.long;
+  /// Once when the run is started, then once for each frame.
+  static const _asksBefore = 2;
+  int _asked = 0;
+  double? _since;
 
   @override
-  Duration get reverseTransitionDuration => SakinaMotion.long;
+  double x(double time) {
+    if (_since == null && _asked++ >= _asksBefore) _since = time;
+    final since = _since;
+    return since == null ? from : _at(time - since);
+  }
+
+  @override
+  double dx(double time) {
+    final since = _since;
+    return since == null ? 0 : super.dx(time - since);
+  }
+
+  @override
+  bool isDone(double time) {
+    final since = _since;
+    return since != null && _over(time - since);
+  }
 }
 
 /// Fades and slides a child in once, on first build.

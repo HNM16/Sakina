@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only encrypted connections. This file is read by Android's own network
+     code (the video player, Firebase). Dart's connections do not read it: for
+     them the address rule in lib/src/app_config.dart is what holds. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false"/>
+</network-security-config>

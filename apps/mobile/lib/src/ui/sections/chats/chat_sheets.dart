@@ -1,5 +1,3 @@
-// MOTION: ЧАРХ — the mark turns while this screen waits on the network.
-// Replaces a stock spinner, which never reached the reduce-motion gate.
 // Bottom sheets and dialogs owned by the Chats section.
 //
 // Split out of the old shared `ui/sheets.dart` when the app grew sections: the
@@ -11,12 +9,13 @@ import 'package:flutter/services.dart';
 
 import '../../../api_client.dart';
 import '../../../l10n.dart';
+import '../../../l10n_problems.dart';
 import '../../../layout.dart';
 import '../../../models.dart';
-import '../../../motion.dart';
-import '../../../theme.dart';
-
-import '../../motion_primitives.dart';import 'create_chat_screen.dart';
+import '../../dialog.dart';
+import '../../page_route.dart';
+import '../../sheet.dart';
+import 'create_chat_screen.dart';
 
 /// What "new chat" offers.
 ///
@@ -31,10 +30,8 @@ Future<ChatSummary?> showNewChatSheet(
   required String selfId,
   required Future<ChatSummary?> Function() onDirectChat,
 }) {
-  return showModalBottomSheet<ChatSummary>(
-    context: context,
-    showDragHandle: true,
-    isScrollControlled: true,
+  return showSakinaSheet<ChatSummary>(
+    context,
     builder: (sheetContext) {
       final l10n = L10n.of(sheetContext);
       final layout = SakinaLayout.of(sheetContext);
@@ -46,51 +43,49 @@ Future<ChatSummary?> showNewChatSheet(
         if (sheetContext.mounted) Navigator.of(sheetContext).pop(result);
       }
 
-      return SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              // Icons here carry the distinction between the options, which is
-              // the whole information content of this sheet. They are not
-              // decoration.
-              leading: const Icon(Icons.person_outline),
-              title: Text(l10n.t('new_chat')),
-              minTileHeight: SakinaLayout.tapTarget,
-              onTap: () async {
-                final chat = await onDirectChat();
-                if (sheetContext.mounted) Navigator.of(sheetContext).pop(chat);
-              },
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ListTile(
+            // Icons here carry the distinction between the options, which is
+            // the whole information content of this sheet. They are not
+            // decoration.
+            leading: const Icon(Icons.person_outline),
+            title: Text(l10n.t('conversations.new_chat')),
+            minTileHeight: SakinaLayout.tapTarget,
+            onTap: () async {
+              final chat = await onDirectChat();
+              if (sheetContext.mounted) Navigator.of(sheetContext).pop(chat);
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.group_outlined),
+            title: Text(l10n.t('people.new.group')),
+            minTileHeight: SakinaLayout.tapTarget,
+            onTap: () => push(
+              CreateChatScreen(api: api, kind: 'group', selfId: selfId),
             ),
-            ListTile(
-              leading: const Icon(Icons.group_outlined),
-              title: Text(l10n.t('new_group')),
-              minTileHeight: SakinaLayout.tapTarget,
-              onTap: () => push(
-                CreateChatScreen(api: api, kind: 'group', selfId: selfId),
-              ),
+          ),
+          ListTile(
+            leading: const Icon(Icons.campaign_outlined),
+            title: Text(l10n.t('people.new.channel')),
+            minTileHeight: SakinaLayout.tapTarget,
+            onTap: () => push(
+              CreateChatScreen(api: api, kind: 'channel', selfId: selfId),
             ),
-            ListTile(
-              leading: const Icon(Icons.campaign_outlined),
-              title: Text(l10n.t('new_channel')),
-              minTileHeight: SakinaLayout.tapTarget,
-              onTap: () => push(
-                CreateChatScreen(api: api, kind: 'channel', selfId: selfId),
-              ),
-            ),
-            const Divider(),
-            ListTile(
-              leading: const Icon(Icons.alternate_email),
-              title: Text(l10n.t('join_channel')),
-              minTileHeight: SakinaLayout.tapTarget,
-              onTap: () async {
-                final chat = await showJoinChannelDialog(sheetContext, api: api);
-                if (sheetContext.mounted) Navigator.of(sheetContext).pop(chat);
-              },
-            ),
-            SizedBox(height: layout.gap),
-          ],
-        ),
+          ),
+          const Divider(),
+          ListTile(
+            leading: const Icon(Icons.alternate_email),
+            title: Text(l10n.t('join_channel')),
+            minTileHeight: SakinaLayout.tapTarget,
+            onTap: () async {
+              final chat = await showJoinChannelDialog(sheetContext, api: api);
+              if (sheetContext.mounted) Navigator.of(sheetContext).pop(chat);
+            },
+          ),
+          SizedBox(height: layout.gap),
+        ],
       );
     },
   );
@@ -101,8 +96,8 @@ Future<ChatSummary?> showJoinChannelDialog(
   BuildContext context, {
   required ApiClient api,
 }) {
-  return showDialog<ChatSummary>(
-    context: context,
+  return showSakinaDialog<ChatSummary>(
+    context,
     builder: (dialogContext) => _JoinChannelDialog(api: api),
   );
 }
@@ -135,9 +130,9 @@ class _JoinChannelDialogState extends State<_JoinChannelDialog> {
       final chat = await widget.api.joinChannel(_controller.text.trim());
       if (!mounted) return;
       Navigator.of(context).pop(chat);
-    } on ApiException catch (err) {
+    } catch (err) {
       if (!mounted) return;
-      setState(() => _error = err.message);
+      setState(() => _error = L10n.of(context).problem(err));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -146,8 +141,8 @@ class _JoinChannelDialogState extends State<_JoinChannelDialog> {
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context);
-    return AlertDialog(
-      title: Text(l10n.t('join_channel')),
+    return SakinaDialog(
+      title: l10n.t('join_channel'),
       content: TextField(
         controller: _controller,
         autofocus: true,
@@ -162,19 +157,17 @@ class _JoinChannelDialogState extends State<_JoinChannelDialog> {
           prefixText: '@',
           hintText: 'dushanbe_news',
           errorText: _error,
-          errorMaxLines: 2,
+          errorMaxLines: 5,
         ),
       ),
       actions: [
-        TextButton(
-          onPressed: _busy ? null : () => Navigator.of(context).pop(),
-          child: Text(l10n.t('cancel')),
-        ),
         FilledButton(
           onPressed: _busy ? null : _join,
-          child: _busy
-              ? const TurningMark(size: 18)
-              : Text(l10n.t('join_channel')),
+          child: Text(l10n.t(_busy ? 'kit.loading' : 'join_channel')),
+        ),
+        OutlinedButton(
+          onPressed: _busy ? null : () => Navigator.of(context).pop(),
+          child: Text(l10n.t('kit.cancel')),
         ),
       ],
     );
@@ -182,31 +175,31 @@ class _JoinChannelDialogState extends State<_JoinChannelDialog> {
 }
 
 Future<AttachChoice?> showAttachSheet(BuildContext context) {
-  return showModalBottomSheet<AttachChoice>(
-    context: context,
-    showDragHandle: true,
+  return showSakinaSheet<AttachChoice>(
+    context,
     builder: (sheetContext) {
       final l10n = L10n.of(sheetContext);
       final layout = SakinaLayout.of(sheetContext);
 
-      Widget option(IconData icon, String label, AttachChoice choice) => ListTile(
+      Widget option(IconData icon, String label, AttachChoice choice) =>
+          ListTile(
             leading: Icon(icon),
             title: Text(label),
             minTileHeight: SakinaLayout.tapTarget,
             onTap: () => Navigator.of(sheetContext).pop(choice),
           );
 
-      return SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            option(Icons.photo_camera_outlined, l10n.t('from_camera'), AttachChoice.camera),
-            option(Icons.photo_outlined, l10n.t('from_gallery'), AttachChoice.photo),
-            option(Icons.videocam_outlined, l10n.t('a_video'), AttachChoice.video),
-            option(Icons.attach_file, l10n.t('a_file'), AttachChoice.file),
-            SizedBox(height: layout.gap),
-          ],
-        ),
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          option(Icons.photo_camera_outlined, l10n.t('from_camera'),
+              AttachChoice.camera),
+          option(Icons.photo_outlined, l10n.t('from_gallery'),
+              AttachChoice.photo),
+          option(Icons.videocam_outlined, l10n.t('kit.video'), AttachChoice.video),
+          option(Icons.attach_file, l10n.t('kit.file'), AttachChoice.file),
+          SizedBox(height: layout.gap),
+        ],
       );
     },
   );
@@ -214,7 +207,7 @@ Future<AttachChoice?> showAttachSheet(BuildContext context) {
 
 enum AttachChoice { camera, photo, video, file }
 
-/// The mobile-data confirmation.
+/// The question before a large file is sent.
 ///
 /// Shown only above [MediaService.confirmAboveBytes]. Data costs real money in
 /// this market, and a silent 30MB upload is a bill somebody did not agree to —
@@ -222,27 +215,22 @@ enum AttachChoice { camera, photo, video, file }
 /// week, which is the failure mode confirmation dialogs always have.
 Future<bool> confirmLargeUpload(
   BuildContext context, {
-  required String humanSize,
+  required int bytes,
 }) async {
   final l10n = L10n.of(context);
-  final palette = SakinaPalette.of(context);
 
-  final proceed = await showDialog<bool>(
-    context: context,
-    builder: (dialogContext) => AlertDialog(
-      title: Text(l10n.t('mobile_data_warning')),
-      content: Text(
-        humanSize,
-        style: Theme.of(dialogContext).textTheme.titleMedium?.copyWith(color: palette.saffron),
-      ),
+  final proceed = await showSakinaDialog<bool>(
+    context,
+    builder: (dialogContext) => SakinaDialog(
+      content: Text(l10n.t('app.big_file', {'size': l10n.size(bytes)})),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.of(dialogContext).pop(false),
-          child: Text(l10n.t('cancel')),
-        ),
         FilledButton(
           onPressed: () => Navigator.of(dialogContext).pop(true),
-          child: Text(l10n.t('send_anyway')),
+          child: Text(l10n.t('kit.send')),
+        ),
+        OutlinedButton(
+          onPressed: () => Navigator.of(dialogContext).pop(false),
+          child: Text(l10n.t('kit.cancel')),
         ),
       ],
     ),

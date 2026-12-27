@@ -1,5 +1,7 @@
 // MOTION: НАФАС — the typing dots breathe while someone is writing.
 // MOTION: ENTRANCE — the unread badge arrives and leaves with its count.
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../motion.dart';
@@ -30,14 +32,15 @@ class _TypingDotsState extends State<TypingDots> with SingleTickerProviderStateM
     duration: SakinaMotion.typing,
   );
 
-  bool _started = false;
-
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_started) return;
-    _started = true;
-    if (!SakinaMotion.reduced(context)) _controller.repeat();
+    // Asked again each time, so that the setting works while somebody types.
+    if (SakinaMotion.reduced(context)) {
+      _controller.stop();
+    } else if (!_controller.isAnimating) {
+      _controller.repeat();
+    }
   }
 
   @override
@@ -62,7 +65,7 @@ class _TypingDotsState extends State<TypingDots> with SingleTickerProviderStateM
 
   @override
   Widget build(BuildContext context) {
-    final color = widget.color ?? SakinaPalette.of(context).muted;
+    final color = widget.color ?? SakinaPalette.of(context).accent;
     final still = SakinaMotion.reduced(context);
 
     Widget dot(double opacity) => Container(
@@ -70,10 +73,7 @@ class _TypingDotsState extends State<TypingDots> with SingleTickerProviderStateM
           height: widget.size,
           margin: EdgeInsets.symmetric(horizontal: widget.size * 0.28),
           decoration: BoxDecoration(
-            // withOpacity rather than withValues: withValues needs a newer
-            // Flutter than pubspec's floor allows.
-            // ignore: deprecated_member_use
-            color: color.withOpacity(opacity),
+            color: color.withValues(alpha: opacity),
             shape: BoxShape.circle,
           ),
         );
@@ -106,14 +106,35 @@ class _TypingDotsState extends State<TypingDots> with SingleTickerProviderStateM
 ///
 /// Growing is instant, shrinking is animated: a new message should register
 /// immediately, while the reward for reading can afford a fifth of a second.
+///
+/// It is 20 high at the usual text size and grows with the words. The number is
+/// for the eye: whoever shows it says it in words where a screen reader needs it.
 class UnreadBadge extends StatelessWidget {
-  const UnreadBadge({super.key, required this.count});
+  const UnreadBadge({
+    super.key,
+    required this.count,
+    this.quiet = false,
+    this.ring,
+  });
 
   final int count;
 
+  /// For a chat without sound.
+  final bool quiet;
+
+  /// The tone it lies on, where it lies over something: two wide, around it.
+  final Color? ring;
+
+  static const double height = 20;
+  static const double _ringWidth = 2;
+
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final palette = SakinaPalette.of(context);
+    final ground = quiet ? palette.badgeQuiet : palette.accent;
+    final ink = quiet ? palette.onBadgeQuiet : palette.onAccent;
+    final side =
+        math.max(height, MediaQuery.textScalerOf(context).scale(height * .8));
 
     return TweenAnimationBuilder<double>(
       // begin is only read on the first build, so starting from 0 gives the
@@ -142,31 +163,35 @@ class UnreadBadge extends StatelessWidget {
           child: Transform.scale(
             scale: 0.55 + 0.45 * tail,
             child: Container(
-              constraints: const BoxConstraints(minWidth: 20),
-              height: 20,
+              constraints: BoxConstraints(minWidth: side, minHeight: side),
               padding: const EdgeInsets.symmetric(horizontal: 6),
-              decoration: BoxDecoration(
-                color: scheme.primary,
-                borderRadius: BorderRadius.circular(10),
+              decoration: ShapeDecoration(
+                color: ground,
+                shape: StadiumBorder(
+                  side: ring == null
+                      ? BorderSide.none
+                      : BorderSide(
+                          color: ring!,
+                          width: _ringWidth,
+                          strokeAlign: BorderSide.strokeAlignOutside,
+                        ),
+                ),
               ),
-              // `widthFactor: 1` is load-bearing. Container's own `alignment`
-              // was here instead, and Container with an alignment expands to
-              // whatever it is offered — which in a ListTile's trailing slot is
-              // the entire width of the row, so every badge rendered as a
-              // firuza bar across the chat name. Centering with a width factor
-              // sizes the badge to its own digits, which is what minWidth: 20
-              // was always assuming.
+              // The factors size the badge to its own digits: without them
+              // Center takes all the room it is offered, which in a row of the
+              // chat list is the whole row.
               child: Center(
                 widthFactor: 1,
+                heightFactor: 1,
                 child: Text(
-                shown > 999 ? '999+' : '$shown',
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: scheme.onPrimary,
-                      fontWeight: FontWeight.w700,
-                      // Tabular so a badge going 9 -> 10 does not change width
-                      // mid-count and nudge the row it sits in.
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
+                  shown > 999 ? '999+' : '$shown',
+                  maxLines: 1,
+                  // The figures of `num` have one width, so 9 -> 10 is the
+                  // only step that changes the size of the badge.
+                  style: SakinaType.num.copyWith(
+                    color: ink,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
             ),

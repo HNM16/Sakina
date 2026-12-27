@@ -37,6 +37,12 @@ dependencies:
   file_picker: ^8.1.6
   video_player: ^2.9.2
   path_provider: ^2.1.5
+  # The two sign-in tokens, held by the phone's own key store (Android
+  # Keystore, iOS Keychain) rather than in preferences. BSD-3-Clause,
+  # 10.3.4 of 13 September 2026. Stays on 10.x because 11.x and file_picker 8
+  # ask for different win32 versions and cannot be resolved together. It adds
+  # 148 KB to each release APK (measured 27 December 2026).
+  flutter_secure_storage: ^10.3.4
 
 dev_dependencies:
   flutter_lints: ^5.0.0

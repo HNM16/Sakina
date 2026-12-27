@@ -5,6 +5,8 @@ import '../../../l10n.dart';
 import '../../../layout.dart';
 import '../../../motion.dart';
 import '../../../theme.dart';
+import '../../dialog.dart';
+import '../../person.dart';
 import 'language_sheet.dart';
 import 'theme_sheet.dart';
 
@@ -34,6 +36,7 @@ class ProfileScreen extends StatelessWidget {
     required this.themeId,
     required this.onThemeChanged,
     required this.onSignOut,
+    this.unsentCount,
   });
 
   final String selfId;
@@ -50,6 +53,47 @@ class ProfileScreen extends StatelessWidget {
   final Future<void> Function(String? id) onThemeChanged;
   final VoidCallback onSignOut;
 
+  /// How many messages written here have not left the phone.
+  final Future<int> Function()? unsentCount;
+
+  /// Sign-out asks first. With messages still waiting the question names how
+  /// many.
+  Future<void> _askToSignOut(BuildContext context) async {
+    var unsent = 0;
+    try {
+      unsent = await unsentCount?.call() ?? 0;
+    } catch (err) {
+      debugPrint('could not count the unsent messages (${err.runtimeType})');
+    }
+    if (!context.mounted) return;
+
+    final l10n = L10n.of(context);
+    final out = await showSakinaDialog<bool>(
+      context,
+      builder: (dialogContext) => SakinaDialog(
+        title: unsent > 0
+            ? l10n.t('you.out.unsent_title', {'n': unsent})
+            : l10n.t('you.out.title'),
+        content: Text(unsent > 0
+            ? l10n.t('you.out.title')
+            : l10n.t('you.out.body_none')),
+        actions: [
+          OutlinedButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            style: SakinaDialog.loss(dialogContext),
+            child: Text(
+                l10n.t(unsent > 0 ? 'you.out.anyway' : 'you.out.do')),
+          ),
+          OutlinedButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(l10n.t('kit.cancel')),
+          ),
+        ],
+      ),
+    );
+    if (out ?? false) onSignOut();
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context);
@@ -57,15 +101,18 @@ class ProfileScreen extends StatelessWidget {
     final palette = SakinaPalette.of(context);
     final text = Theme.of(context).textTheme;
 
-    final name = selfName?.trim().isNotEmpty ?? false
-        ? selfName!.trim()
-        : l10n.t('profile_unnamed');
-    final initial = name.characters.isEmpty ? '?' : name.characters.first.toUpperCase();
+    final name = personName(l10n, known: selfName ?? '');
 
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.t('profile'))),
+      appBar: AppBar(title: Text(l10n.t('kit.tab.profile'))),
       body: ListView(
-        padding: EdgeInsets.symmetric(vertical: layout.gap),
+        // The primary one, so that a tap on the status bar brings an iPhone to
+        // the top. It ends with free room for whatever the bar below covers.
+        primary: true,
+        padding: EdgeInsets.only(
+          top: layout.gap,
+          bottom: layout.gap + MediaQuery.paddingOf(context).bottom,
+        ),
         children: [
           Padding(
             padding: EdgeInsets.symmetric(
@@ -74,11 +121,7 @@ class ProfileScreen extends StatelessWidget {
             ),
             child: Row(
               children: [
-                CircleAvatar(
-                  radius: 32,
-                  backgroundColor: Theme.of(context).colorScheme.primaryContainer,
-                  child: Text(initial, style: text.headlineSmall),
-                ),
+                PersonCircle(name: name, size: 64),
                 SizedBox(width: layout.gutter),
                 Expanded(
                   child: Column(
@@ -91,7 +134,7 @@ class ProfileScreen extends StatelessWidget {
                       // read it out to be added to a chat.
                       Text(
                         selfId,
-                        style: text.bodySmall?.copyWith(color: palette.muted),
+                        style: text.bodySmall?.copyWith(color: palette.ink2),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -115,10 +158,10 @@ class ProfileScreen extends StatelessWidget {
           const Divider(height: 1),
           ListTile(
             leading: const Icon(Icons.language),
-            title: Text(l10n.t('language')),
+            title: Text(l10n.t('you.language')),
             subtitle: Text(
               language == null
-                  ? l10n.t('language_system')
+                  ? l10n.t('you.theme.phone')
                   : L10n.languageNames[language] ?? language!,
             ),
             onTap: () => showLanguageSheet(
@@ -130,7 +173,7 @@ class ProfileScreen extends StatelessWidget {
           const Divider(height: 1),
           ListTile(
             leading: const Icon(Icons.palette_outlined),
-            title: Text(l10n.t('theme')),
+            title: Text(l10n.t('you.theme')),
             subtitle: Text(themeSubtitle(context, themeId)),
             onTap: () => showThemeSheet(
               context,
@@ -140,12 +183,12 @@ class ProfileScreen extends StatelessWidget {
           ),
           const Divider(height: 1),
           ListTile(
-            leading: Icon(Icons.logout, color: palette.anor),
+            leading: Icon(Icons.logout, color: palette.lossInk),
             title: Text(
-              l10n.t('sign_out'),
-              style: TextStyle(color: palette.anor),
+              l10n.t('you.sign_out'),
+              style: TextStyle(color: palette.lossInk),
             ),
-            onTap: onSignOut,
+            onTap: () => _askToSignOut(context),
           ),
         ],
       ),

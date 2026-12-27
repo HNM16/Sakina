@@ -11,7 +11,7 @@ class CallsSection extends SakinaSection {
   String get id => 'calls';
 
   @override
-  String get labelKey => 'calls';
+  String get labelKey => 'kit.tab.calls';
 
   @override
   IconData get icon => Icons.call_outlined;

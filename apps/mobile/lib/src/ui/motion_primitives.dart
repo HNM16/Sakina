@@ -9,6 +9,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
+import '../l10n.dart';
 import '../motion.dart';
 import '../theme.dart';
 
@@ -30,35 +31,46 @@ import '../theme.dart';
 // ТОБ — the light pass
 // ---------------------------------------------------------------------------
 
-/// A single band of firuza crossing [child] at 45°, once.
+/// What a light passes over, which decides the tone it can be seen in.
+enum LightGround {
+  /// A message of one's own.
+  mine,
+
+  /// Anything on the ground of a page.
+  page,
+}
+
+/// A single band of light crossing [child] at 45°, once.
 ///
-/// Fires when [trigger] changes, so a caller flips a value at the moment
-/// something becomes true — a message acked, an upload finished — and the pass
-/// runs itself.
+/// It says one thing: the server has it. So it runs when [passed] turns from
+/// false to true and at no other moment — not when something fails, not while
+/// waiting, and not for what was already there when it was first shown.
 ///
 /// **This is not a shimmer, and the difference is the entire point.** A shimmer
 /// loops while you wait, which the design-tells catalogue rightly calls a
-/// cliché when used as decoration. This runs once, on success, and never while
-/// waiting. If it ever loops, it stops meaning "arrived" and we have built the
-/// tell we were avoiding.
+/// cliché when used as decoration. If this ever loops, it stops meaning
+/// "arrived" and we have built the tell we were avoiding.
 class LightPass extends StatefulWidget {
   const LightPass({
     super.key,
     required this.child,
-    required this.trigger,
+    required this.passed,
     this.borderRadius = 16,
     this.enabled = true,
+    this.ground = LightGround.mine,
   });
 
   final Widget child;
 
-  /// Any value. When it changes to something new, the pass runs.
-  final Object? trigger;
+  /// True once the server has it.
+  final bool passed;
 
   /// Matches the surface being crossed, so light does not spill past a corner.
   final double borderRadius;
 
   final bool enabled;
+
+  final LightGround ground;
 
   @override
   State<LightPass> createState() => _LightPassState();
@@ -73,7 +85,7 @@ class _LightPassState extends State<LightPass> with SingleTickerProviderStateMix
   @override
   void didUpdateWidget(LightPass old) {
     super.didUpdateWidget(old);
-    if (old.trigger == widget.trigger) return;
+    if (old.passed || !widget.passed) return;
     if (!widget.enabled) return;
     // Nothing at all under reduce-motion. The information was never in the
     // motion — the tick that lands alongside it carries the meaning — so
@@ -90,7 +102,12 @@ class _LightPassState extends State<LightPass> with SingleTickerProviderStateMix
 
   @override
   Widget build(BuildContext context) {
-    final accent = Theme.of(context).colorScheme.primary;
+    final palette = SakinaPalette.of(context);
+    // On a message of one's own the accent is the ground itself.
+    final light = switch (widget.ground) {
+      LightGround.mine => palette.mineInk.withValues(alpha: .40),
+      LightGround.page => palette.accent.withValues(alpha: .62),
+    };
 
     return Stack(
       children: [
@@ -110,7 +127,7 @@ class _LightPassState extends State<LightPass> with SingleTickerProviderStateMix
                   child: CustomPaint(
                     painter: _LightPassPainter(
                       progress: _controller.value,
-                      colour: accent,
+                      colour: light,
                     ),
                   ),
                 );
@@ -127,6 +144,8 @@ class _LightPassPainter extends CustomPainter {
   _LightPassPainter({required this.progress, required this.colour});
 
   final double progress;
+
+  /// The band where it is strongest.
   final Color colour;
 
   @override
@@ -155,10 +174,8 @@ class _LightPassPainter extends CustomPainter {
             ? (1 - progress) / 0.18
             : 1.0;
 
-    // ignore: deprecated_member_use
-    final lit = colour.withOpacity(0.62 * envelope.clamp(0.0, 1.0));
-    // ignore: deprecated_member_use
-    final clear = colour.withOpacity(0);
+    final lit = colour.withValues(alpha: colour.a * envelope.clamp(0.0, 1.0));
+    final clear = colour.withValues(alpha: 0);
 
     canvas.drawRect(
       Offset.zero & size,
@@ -269,18 +286,38 @@ class _BreathingState extends State<Breathing> with SingleTickerProviderStateMix
 ///
 /// Used only where there is no object to breathe — app-level loading, or a
 /// refresh already in flight. Where there *is* one, use [Breathing].
+///
+/// The mark cannot be read under [smallest]. Where there is less room than
+/// that, a plain ring turns in its place.
 class TurningMark extends StatefulWidget {
   const TurningMark({super.key, this.size = 40, this.working = true, this.label});
 
   final double size;
   final bool working;
 
-  /// Shown under the mark when the platform asks for reduced motion.
+  /// On the screen as words when the phone asks for reduced motion, "Loading"
+  /// if nothing else is said.
   ///
   /// A loading indicator that neither moves nor says anything is not an
   /// indicator, so the state has to be carried by words when it cannot be
   /// carried by movement.
   final String? label;
+
+  static const double smallest = 32;
+
+  /// Where the mark stands at [value], 0 to 1, of a whole turn: turn, then
+  /// hold. The eased portion is [SakinaMotion.charkhTurnFraction] of each step;
+  /// the rest of the step it stands still, which is what makes it read as
+  /// stepping rather than as a jerky spin.
+  static double angleAt(double value) {
+    final scaled = value * SakinaMotion.charkhPositions;
+    final index = scaled.floor();
+    final within = scaled - index;
+    final turn = within < SakinaMotion.charkhTurnFraction
+        ? SakinaMotion.both.transform(within / SakinaMotion.charkhTurnFraction)
+        : 1.0;
+    return (index + turn) * (math.pi / 4);
+  }
 
   @override
   State<TurningMark> createState() => _TurningMarkState();
@@ -320,54 +357,70 @@ class _TurningMarkState extends State<TurningMark> with SingleTickerProviderStat
     super.dispose();
   }
 
-  /// Turn, then hold. The eased portion is [SakinaMotion.charkhTurnFraction] of
-  /// each step; the rest of the step the mark stands still, which is what makes
-  /// it read as stepping rather than as a jerky spin.
-  double _angleFor(double value) {
-    final positions = SakinaMotion.charkhPositions;
-    final scaled = value * positions;
-    final index = scaled.floor();
-    final within = scaled - index;
-    final turn = within < SakinaMotion.charkhTurnFraction
-        ? SakinaMotion.both.transform(within / SakinaMotion.charkhTurnFraction)
-        : 1.0;
-    return (index + turn) * (math.pi / 4);
-  }
-
   @override
   Widget build(BuildContext context) {
-    final label = widget.label;
-    final still = SakinaMotion.reduced(context);
+    final small = widget.size < TurningMark.smallest;
+    final mark = small ? _Ring(size: widget.size) : ChorkhonaMark(size: widget.size);
 
-    final mark = still
-        ? ChorkhonaMark(size: widget.size)
-        : AnimatedBuilder(
-            animation: _controller,
-            builder: (context, child) => Transform.rotate(
-              angle: _angleFor(_controller.value),
-              child: child,
-            ),
-            // Built once and rotated, rather than rebuilt every frame — the
-            // mark is a CustomPaint and there is no reason to re-run it eight
-            // times a second.
-            child: ChorkhonaMark(size: widget.size),
-          );
+    if (!SakinaMotion.reduced(context)) {
+      return AnimatedBuilder(
+        animation: _controller,
+        builder: (context, child) => Transform.rotate(
+          angle: TurningMark.angleAt(_controller.value),
+          child: child,
+        ),
+        // Built once and rotated, rather than rebuilt every frame.
+        child: mark,
+      );
+    }
+    if (!widget.working) return mark;
 
-    if (!still || label == null) return mark;
-
+    final words = Text(
+      widget.label ?? L10n.of(context).t('kit.loading'),
+      textAlign: TextAlign.center,
+      style: SakinaType.sub.copyWith(color: SakinaPalette.of(context).ink2),
+    );
+    if (small) return words;
     return Column(
       mainAxisSize: MainAxisSize.min,
-      children: [
-        mark,
-        const SizedBox(height: 10),
-        Text(
-          label,
-          style: Theme.of(context)
-              .textTheme
-              .bodySmall
-              ?.copyWith(color: SakinaPalette.of(context).muted),
-        ),
-      ],
+      children: [mark, const SizedBox(height: SakinaSpace.x16), words],
     );
   }
+}
+
+/// A ring with a gap, for where the mark is too small to be read.
+class _Ring extends StatelessWidget {
+  const _Ring({required this.size});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+        size: Size.square(size),
+        painter: _RingPainter(SakinaPalette.of(context).ink2),
+      );
+}
+
+class _RingPainter extends CustomPainter {
+  const _RingPainter(this.color);
+
+  final Color color;
+
+  static const double _width = 2;
+
+  @override
+  void paint(Canvas canvas, Size size) => canvas.drawArc(
+        (Offset.zero & size).deflate(_width / 2),
+        0,
+        math.pi * 1.5,
+        false,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = _width
+          ..strokeCap = StrokeCap.round
+          ..color = color,
+      );
+
+  @override
+  bool shouldRepaint(_RingPainter old) => old.color != color;
 }

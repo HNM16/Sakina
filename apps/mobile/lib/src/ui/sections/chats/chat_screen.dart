@@ -1,8 +1,8 @@
-// MOTION: ЧАРХ — the mark turns while this screen waits on the network.
-// Replaces a stock spinner, which never reached the reduce-motion gate.
 // MOTION: ENTRANCE — the one bubble the user just sent lifts out of the
 // composer. Exactly one, never every arriving message.
-// MOTION: НАФАС — the strip that breathes while an older page loads.
+// MOTION: НАФАС — my bubble until the server has it, and the strip that
+// breathes while an older page loads.
+// MOTION: ТОБ — the light crosses my bubble once, when the server has it.
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -10,16 +10,18 @@ import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
 
-import '../../../api_client.dart';
 import '../../../chat_repository.dart';
 import '../../../l10n.dart';
+import '../../../l10n_problems.dart';
 import '../../../layout.dart';
 import '../../../media_service.dart';
 import '../../../models.dart';
 import '../../../motion.dart';
 import '../../../theme.dart';
+import '../../person.dart';
 import 'chat_avatar.dart';
 import 'chat_info_screen.dart';
+import 'chat_words.dart';
 import '../../indicators.dart';
 import 'media_bubble.dart';
 import 'message_actions.dart';
@@ -65,6 +67,13 @@ class _ChatScreenState extends State<ChatScreen> {
   /// person is talking, which is motion nobody asked for.
   String? _justSent;
 
+  /// My messages that were seen still waiting while this screen was open. The
+  /// light crosses these, and no others, when the server has them.
+  final _seenPending = <String>{};
+
+  /// The newest number this screen has said was read.
+  int _readUpTo = 0;
+
   /// How many messages were on screen at the last build, so an arrival can be
   /// told apart from a rebuild.
   int _lastCount = 0;
@@ -90,7 +99,6 @@ class _ChatScreenState extends State<ChatScreen> {
     // chat's history in memory and loads it if this is the first open.
     unawaited(widget.repository.openChat(widget.chatId));
     _scrollController.addListener(_onScroll);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _markRead());
   }
 
   /// Near the top means the reader is asking for older messages.
@@ -182,17 +190,21 @@ class _ChatScreenState extends State<ChatScreen> {
     super.dispose();
   }
 
-  void _markRead() {
+  /// Says "read" whenever the newest message on this screen changes: history
+  /// arrives after the first frame, and messages arrive while it is open.
+  void _markRead(List<Message> messages) {
     // The list is kept in seq order, so the highest seq is the last one that
     // has been acked. Folding over every message to rediscover that was O(n)
     // work on a hot path.
-    final messages = widget.repository.messagesFor(widget.chatId);
     for (var i = messages.length - 1; i >= 0; i -= 1) {
       final seq = messages[i].seq;
-      if (seq != null) {
+      if (seq == null) continue;
+      if (seq <= _readUpTo) return;
+      _readUpTo = seq;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
         widget.repository.markRead(widget.chatId, seq);
-        return;
-      }
+      });
+      return;
     }
   }
 
@@ -237,15 +249,38 @@ class _ChatScreenState extends State<ChatScreen> {
     setState(() => _replyingTo = message);
   }
 
-  /// Who wrote a message, for a quote or a reply preview.
+  /// What to call somebody in this chat.
+  String _nameFor(L10n l10n, ChatSummary? chat, String userId) => personName(
+        l10n,
+        known: widget.repository.nameOf(userId),
+        user: memberOf(chat, userId),
+      );
+
+  String _titleOf(L10n l10n, ChatSummary chat) => chatTitle(
+        l10n,
+        chat,
+        selfId: widget.repository.selfId,
+        nameOf: widget.repository.nameOf,
+      );
+
+  /// Who wrote a message, for its bubble, a quote or a reply preview. A
+  /// channel speaks as itself.
   String _authorOf(Message message, L10n l10n, ChatSummary? chat) {
-    if (message.senderId == widget.repository.selfId) return l10n.t('you');
-    for (final member in chat?.members ?? const <PublicUser>[]) {
-      if (member.id == message.senderId) return member.displayName;
-    }
-    // A member who has left, or one outside the preview slice a channel sends.
-    // A neutral person, not "message unavailable" — the message is right here.
-    return l10n.t('someone');
+    if (message.senderId == widget.repository.selfId) return l10n.t('conversations.you');
+    if (chat != null && chat.isChannel) return _titleOf(l10n, chat);
+    return _nameFor(l10n, chat, message.senderId);
+  }
+
+  /// Whether [index] opens a run of messages by one person: the name stands
+  /// above that one, and above none of those that follow within five minutes.
+  bool _startsRun(List<Message> messages, int index) {
+    if (index == 0) return true;
+    final before = messages[index - 1];
+    final message = messages[index];
+    return before.type == 'system' ||
+        before.senderId != message.senderId ||
+        message.createdAt.difference(before.createdAt) >
+            const Duration(minutes: 5);
   }
 
   /// Messages by seq, so resolving a quote is a lookup.
@@ -280,8 +315,11 @@ class _ChatScreenState extends State<ChatScreen> {
     final choice = await showAttachSheet(context);
     if (choice == null || !mounted) return;
 
+    final l10n = L10n.of(context);
     setState(() => _uploadError = null);
 
+    Message? answering;
+    var queued = false;
     try {
       final picked = switch (choice) {
         AttachChoice.camera => await widget.media.pickImage(fromCamera: true),
@@ -294,27 +332,169 @@ class _ChatScreenState extends State<ChatScreen> {
       // Only above the threshold. Asking about every 200KB photo trains the
       // dialog away inside a week, which is how confirmation dialogs die.
       if (picked.isLarge) {
-        final proceed = await confirmLargeUpload(context, humanSize: picked.humanSize);
+        final proceed =
+            await confirmLargeUpload(context, bytes: picked.size);
         if (!proceed || !mounted) return;
       }
 
-      setState(() => _uploading = true);
+      // The answered message goes with the attachment, and the bar with it.
+      answering = _replyingTo;
       final caption = _controller.text.trim();
+      setState(() {
+        _uploading = true;
+        _replyingTo = null;
+      });
       final payload = await widget.media.upload(
         chatId: widget.chatId,
         media: picked,
         caption: caption,
       );
-      _controller.clear();
+      final seq = answering?.seq;
+      if (seq != null) payload['reply_to_seq'] = seq;
+      // The screen may be gone by now; what was chosen is sent all the same.
+      if (mounted) _controller.clear();
       await widget.repository.sendPayload(widget.chatId, payload);
-      await _scrollToEnd();
-    } on ApiException catch (err) {
+      queued = true;
+      if (mounted) await _scrollToEnd();
+    } catch (err) {
       if (!mounted) return;
       SakinaHaptics.failed(context);
-      setState(() => _uploadError = err.message);
+      setState(() => _uploadError = l10n.problem(err));
     } finally {
-      if (mounted) setState(() => _uploading = false);
+      if (mounted) {
+        setState(() {
+          _uploading = false;
+          if (!queued) _replyingTo ??= answering;
+        });
+      }
     }
+  }
+
+  /// Does something that may fail, and says so when it does.
+  Future<void> _attempt(Future<void> Function() action) async {
+    try {
+      await action();
+    } catch (err) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(L10n.of(context).problem(err))),
+      );
+    }
+  }
+
+  Future<void> _retryHistory() =>
+      _attempt(() => widget.repository.retryHistory(widget.chatId));
+
+  /// One row of the conversation.
+  Widget _item(
+    BuildContext context,
+    L10n l10n,
+    ChatSummary? chat,
+    List<Message> messages,
+    int index,
+    Map<int, Message> bySeq,
+  ) {
+    final repository = widget.repository;
+    final message = messages[index];
+    final isMine = message.senderId == repository.selfId;
+    // A stable key lets Flutter reuse elements when the list grows, instead of
+    // rebuilding every bubble because the indices shifted.
+    final key = ValueKey(message.clientId);
+
+    // A service line is about the chat: nothing to answer, copy or hold.
+    if (message.type == 'system') {
+      return KeyedSubtree(
+        key: key,
+        child: ChatBubble(
+          message: message,
+          isMine: isMine,
+          media: widget.media,
+          serviceText: serviceLine(
+            l10n,
+            message,
+            selfId: repository.selfId,
+            channel: chat?.isChannel ?? false,
+            nameFor: (id) => _nameFor(l10n, chat, id),
+          ),
+        ),
+      );
+    }
+
+    final replyTo = message.replyToSeq;
+    final quoted = replyTo == null ? null : bySeq[replyTo];
+    final gone = quoted?.deleted ?? false;
+    final failed = isMine && message.state == MessageState.failed;
+    final seq = message.seq;
+    final group = chat != null && !chat.isDirect && !chat.isChannel;
+
+    // Both gestures are off where they would lead to a composer the reader
+    // does not have, and for a message the server has not numbered yet.
+    final canReply = (chat?.canPost ?? true) && seq != null;
+
+    void retry() => unawaited(
+        _attempt(() => repository.retrySend(widget.chatId, message.clientId)));
+    void discard() => unawaited(
+        _attempt(() => repository.discard(widget.chatId, message.clientId)));
+
+    final bubble = ChatBubble(
+      message: message,
+      isMine: isMine,
+      media: widget.media,
+      author: _authorOf(message, l10n, chat),
+      showAuthor: group && !isMine && _startsRun(messages, index),
+      // Two ticks only for what the others are known to have read.
+      read: isMine &&
+          seq != null &&
+          chat != null &&
+          !chat.isChannel &&
+          chat.othersReadUpToSeq >= seq,
+      passed: isMine &&
+          message.state == MessageState.sent &&
+          _seenPending.contains(message.clientId),
+      quotedAuthor: quoted == null
+          ? null
+          : gone
+              ? l10n.t('conversations.original_gone')
+              : _authorOf(quoted, l10n, chat),
+      quotedPreview:
+          quoted == null || gone ? null : quoted.previewText(l10n.t),
+      // A reply pointing at something not in the loaded window still renders —
+      // it says the target is unavailable rather than dropping the reply.
+      quoteMissing: replyTo != null && quoted == null,
+    );
+
+    return KeyedSubtree(
+      key: key,
+      child: _MaybeSendEntrance(
+        // A2: only the bubble this screen just created.
+        animate: message.clientId == _justSent,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // One thing to a screen reader, its gestures included.
+            MergeSemantics(
+              child: SwipeToReply(
+                enabled: canReply,
+                onReply: () => _startReply(message),
+                // Innermost, so the menu lifts the bubble itself rather than
+                // the gesture wrapper with its reply arrow baked in.
+                child: LongPressActions(
+                  canReply: canReply,
+                  onReply: () => _startReply(message),
+                  copyText:
+                      message.type == 'text' ? message.text : message.caption,
+                  onRetry: failed ? retry : null,
+                  onDelete: failed ? discard : null,
+                  child: bubble,
+                ),
+              ),
+            ),
+            if (failed) _NotSentLine(onRetry: retry),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
@@ -330,61 +510,64 @@ class _ChatScreenState extends State<ChatScreen> {
         final matching =
             widget.repository.chats.where((c) => c.id == widget.chatId).toList();
         final chat = matching.isEmpty ? null : matching.first;
-        final messages = widget.repository.messagesFor(widget.chatId);
+        final all = widget.repository.messagesFor(widget.chatId);
+        // A deleted message keeps its number, and nothing is drawn for it.
+        final messages = all.any((m) => m.deleted)
+            ? all.where((m) => !m.deleted).toList()
+            : all;
+        for (final message in all) {
+          if (message.senderId == selfId &&
+              message.state == MessageState.pending) {
+            _seenPending.add(message.clientId);
+          }
+        }
         final typing = widget.repository.isTyping(widget.chatId);
+        final title = chat == null ? '' : _titleOf(l10n, chat);
+        _markRead(all);
         // Scheduled from build rather than a callback because the list grows
         // for three different reasons — cache read, history page, socket
         // frame — and this is the one place all three are visible.
         _stickToEnd(messages.length);
+        final history = widget.repository.historyState(widget.chatId);
+        final failedHistory = history == HistoryState.failed;
         // Only while paging backwards. On the very first load the cached
         // conversation is already on screen, and a spinner above it would say
         // "nothing here yet" about content the reader can see.
         final loadingOlder =
             widget.repository.historyLoading(widget.chatId) && messages.isNotEmpty;
+        // A row above the messages: the older page loading, or not come.
+        final header = messages.isNotEmpty && (failedHistory || loadingOlder);
         // Only built when something in this chat actually quotes something.
         final bySeq = messages.any((m) => m.replyToSeq != null)
-            ? _indexBySeq(messages)
+            ? _indexBySeq(all)
             : const <int, Message>{};
 
         return Scaffold(
+          backgroundColor: palette.chat,
           appBar: AppBar(
             // The way back is a button in the corner as well as a gesture,
             // because a gesture nobody has discovered yet is not a way back.
             //
-            // Explicit rather than the AppBar's automatic one, which reads its
-            // tooltip from MaterialLocalizations — and Flutter ships no Tajik,
-            // so a Tajik phone would be told "Назад" (see the delegates in
-            // l10n.dart). This is the one string on the screen that our own
-            // table can fix.
+            // Explicit rather than the AppBar's automatic one, whose tooltip
+            // comes from Flutter's own words, and Flutter ships no Tajik (see
+            // the delegates in l10n.dart).
             leading: IconButton(
               icon: const BackButtonIcon(),
-              tooltip: l10n.t('back'),
+              tooltip: l10n.t('kit.back'),
               onPressed: () => Navigator.maybePop(context),
             ),
             titleSpacing: 0,
             title: Row(
               children: [
-                // A1: the same tag the list row uses, so Flutter flies the
-                // avatar between the two screens instead of cross-fading whole
-                // pages. It answers "where did I come from" without a thought,
-                // which is most of what makes a messenger feel expensive.
                 if (chat != null)
-                  Hero(
-                    tag: 'chat-avatar-${chat.id}',
-                    // The default flight wraps the child in a Material of the
-                    // wrong shape mid-flight; a circle keeps it a circle the
-                    // whole way across.
-                    createRectTween: (begin, end) =>
-                        MaterialRectCenterArcTween(begin: begin, end: end),
-                    child: ChatAvatar(chat: chat, selfId: selfId, size: 34),
-                  ),
+                  ChatAvatar(chat: chat, title: title, size: 34),
                 SizedBox(width: layout.gap * 0.8),
                 Expanded(
                   child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  chat?.displayTitle(selfId, savedLabel: l10n.t('saved_messages')) ?? '',
+                  title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -393,12 +576,16 @@ class _ChatScreenState extends State<ChatScreen> {
                   // as a status bar, dots read as a person.
                   Row(
                     children: [
-                      Text(
-                        l10n.t('typing'),
-                        style: Theme.of(context)
-                            .textTheme
-                            .bodySmall
-                            ?.copyWith(color: palette.muted),
+                      Flexible(
+                        child: Text(
+                          l10n.t('typing'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context)
+                              .textTheme
+                              .bodySmall
+                              ?.copyWith(color: palette.ink2),
+                        ),
                       ),
                       SizedBox(width: layout.gap * 0.4),
                       const TypingDots(),
@@ -406,12 +593,18 @@ class _ChatScreenState extends State<ChatScreen> {
                   )
                 else if (chat != null && !chat.isDirect)
                   Text(
-                    '${chat.memberCount} '
-                    '${l10n.t(chat.isChannel ? 'subscribers' : 'members').toLowerCase()}',
+                    l10n.n(
+                      chat.isChannel
+                          ? 'people.n.subscribers'
+                          : 'people.n.members',
+                      chat.memberCount,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: Theme.of(context)
                         .textTheme
                         .bodySmall
-                        ?.copyWith(color: palette.muted),
+                        ?.copyWith(color: palette.ink2),
                   ),
               ],
                   ),
@@ -439,87 +632,37 @@ class _ChatScreenState extends State<ChatScreen> {
           body: Column(
             children: [
               Expanded(
-                child: messages.isEmpty && widget.repository.loading
-                    ? const MessageListSkeleton()
-                    : ListView.builder(
-                  controller: _scrollController,
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  itemCount: messages.length + (loadingOlder ? 1 : 0),
-                  // Keeping offscreen bubbles alive costs memory on a device
-                  // that has little of it, and buys nothing — they are cheap to
-                  // rebuild from a list already in memory.
-                  addAutomaticKeepAlives: false,
-                  addRepaintBoundaries: true,
-                  itemBuilder: (context, rawIndex) {
-                    if (loadingOlder && rawIndex == 0) {
-                      return const _OlderHistoryLoading();
-                    }
-                    final index = loadingOlder ? rawIndex - 1 : rawIndex;
-                    final message = messages[index];
-                    final isMine = message.senderId == selfId;
-                    final replyTo = message.replyToSeq;
-                    final quoted = replyTo == null ? null : bySeq[replyTo];
-
-                    // The two primitives that belong on a message, in the
-                    // order their meanings compose: it breathes while in doubt,
-                    // and light crosses it at the moment the doubt ends.
-                    final bubble = ChatBubble(
-                      message: message,
-                      isMine: isMine,
-                      media: widget.media,
-                      quotedAuthor:
-                          quoted == null ? null : _authorOf(quoted, l10n, chat),
-                      quotedPreview: quoted?.previewText(l10n.t),
-                      // A reply pointing at something not in the loaded window
-                      // still renders — it says the target is unavailable
-                      // rather than dropping the reply.
-                      quoteMissing: replyTo != null && quoted == null,
-                    );
-
-                    // A7/A8. Both gestures are disabled where they would lead
-                    // to a composer the user does not have.
-                    final canReply = chat?.canPost ?? true;
-
-                    return KeyedSubtree(
-                      // A stable key lets Flutter reuse elements when the list
-                      // grows, instead of rebuilding every bubble because the
-                      // indices shifted.
-                      key: ValueKey(message.clientId),
-                      child: _MaybeSendEntrance(
-                        // A2: only the bubble this screen just created.
-                        animate: message.clientId == _justSent,
-                        child: SwipeToReply(
-                          enabled: canReply && message.type != 'system',
-                          onReply: () => _startReply(message),
-                          // Innermost, so the menu lifts the bubble itself
-                          // rather than the gesture wrapper with its reply
-                          // arrow baked in.
-                          child: LongPressActions(
-                            canReply: canReply,
-                            onReply: () => _startReply(message),
-                            copyText: message.type == 'text'
-                                ? message.text
-                                : message.caption,
-                            child: Breathing(
-                              // НАФАС. Only ours — somebody else's message is
-                              // not in doubt from where we are standing.
-                              waiting:
-                                  isMine && message.state == MessageState.pending,
-                              child: LightPass(
-                                // ТОБ. The trigger is the delivery state, so
-                                // the pass runs at the instant pending becomes
-                                // sent and at no other time.
-                                trigger: message.state,
-                                enabled: isMine,
-                                child: bubble,
-                              ),
+                child: messages.isEmpty
+                    ? failedHistory
+                        ? Center(
+                            child: SingleChildScrollView(
+                              child: _LoadFailed(onRetry: _retryHistory),
                             ),
-                          ),
-                        ),
+                          )
+                        : history == HistoryState.loading ||
+                                widget.repository.loading
+                            ? const MessageListSkeleton()
+                            : const SizedBox.expand()
+                    : ListView.builder(
+                        controller: _scrollController,
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        itemCount: messages.length + (header ? 1 : 0),
+                        // Keeping offscreen bubbles alive costs memory on a
+                        // device that has little of it, and buys nothing — they
+                        // are cheap to rebuild from a list already in memory.
+                        addAutomaticKeepAlives: false,
+                        addRepaintBoundaries: true,
+                        itemBuilder: (context, rawIndex) {
+                          if (header && rawIndex == 0) {
+                            return failedHistory
+                                ? _LoadFailed(onRetry: _retryHistory)
+                                : const _OlderHistoryLoading();
+                          }
+                          final index = header ? rawIndex - 1 : rawIndex;
+                          return _item(
+                              context, l10n, chat, messages, index, bySeq);
+                        },
                       ),
-                    );
-                  },
-                ),
               ),
               // A channel subscriber gets no composer at all, rather than one
               // that rejects them. The server is still the enforcement — see
@@ -538,7 +681,7 @@ class _ChatScreenState extends State<ChatScreen> {
                       style: Theme.of(context)
                           .textTheme
                           .bodySmall
-                          ?.copyWith(color: palette.muted),
+                          ?.copyWith(color: palette.ink2),
                     ),
                   ),
                 )
@@ -563,7 +706,8 @@ class _ChatScreenState extends State<ChatScreen> {
                             padding: EdgeInsets.only(bottom: layout.gap / 2),
                             child: Row(
                               children: [
-                                Icon(Icons.error_outline, size: 16, color: palette.anor),
+                                Icon(Icons.error_outline,
+                                    size: 16, color: palette.lossInk),
                                 const SizedBox(width: 6),
                                 Expanded(
                                   child: Text(
@@ -571,7 +715,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                     style: Theme.of(context)
                                         .textTheme
                                         .bodySmall
-                                        ?.copyWith(color: palette.anor),
+                                        ?.copyWith(color: palette.lossInk),
                                   ),
                                 ),
                               ],
@@ -581,7 +725,7 @@ class _ChatScreenState extends State<ChatScreen> {
                           children: [
                             IconButton(
                               onPressed: _uploading ? null : _attach,
-                              tooltip: l10n.t('attach'),
+                              tooltip: l10n.t('kit.attach'),
                               constraints: const BoxConstraints(
                                 minWidth: SakinaLayout.tapTarget,
                                 minHeight: SakinaLayout.tapTarget,
@@ -601,28 +745,22 @@ class _ChatScreenState extends State<ChatScreen> {
                                     widget.repository.notifyTyping(widget.chatId),
                                 onSubmitted: (_) => _send(),
                                 decoration: InputDecoration(
+                                  fillColor: palette.fieldBar,
                                   hintText: _uploading
                                       ? l10n.t('uploading')
                                       : l10n.t('message_hint'),
-                                  border: const OutlineInputBorder(),
-                                  contentPadding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 8,
-                                  ),
                                 ),
                               ),
                             ),
                             const SizedBox(width: 8),
                             IconButton.filled(
                               onPressed: _uploading ? null : _send,
-                              tooltip: l10n.t('send'),
+                              tooltip: l10n.t('kit.send'),
                               constraints: const BoxConstraints(
                                 minWidth: SakinaLayout.tapTarget,
                                 minHeight: SakinaLayout.tapTarget,
                               ),
-                              icon: _uploading
-                                  ? const TurningMark(size: 18)
-                                  : const Icon(Icons.send),
+                              icon: const Icon(Icons.send),
                             ),
                           ],
                         ),
@@ -661,7 +799,92 @@ class _OlderHistoryLoading extends StatelessWidget {
           waiting: true,
           child: Text(
             L10n.of(context).t('loading'),
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(color: palette.muted),
+            style: Theme.of(context)
+                .textTheme
+                .bodySmall
+                ?.copyWith(color: palette.ink2),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The history of this chat did not come. Says so, with the way to ask again.
+class _LoadFailed extends StatelessWidget {
+  const _LoadFailed({required this.onRetry});
+
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = L10n.of(context);
+    final layout = SakinaLayout.of(context);
+    return Padding(
+      padding: EdgeInsets.symmetric(
+        horizontal: layout.gutter,
+        vertical: layout.gap,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            l10n.t('conversations.load_failed_title'),
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodyMedium,
+          ),
+          const SizedBox(height: SakinaSpace.x8),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton(
+              onPressed: onRetry,
+              child: Text(l10n.t('kit.retry')),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Under a message of mine that did not go: what happened, and the way to send
+/// it again.
+class _NotSentLine extends StatelessWidget {
+  const _NotSentLine({required this.onRetry});
+
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final layout = SakinaLayout.of(context);
+    final palette = SakinaPalette.of(context);
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: layout.gutter),
+      child: Align(
+        alignment: Alignment.centerRight,
+        child: Semantics(
+          button: true,
+          child: InkWell(
+            onTap: onRetry,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                minWidth: SakinaLayout.tapTarget,
+                minHeight: SakinaLayout.tapTarget,
+              ),
+              child: Align(
+                alignment: Alignment.centerRight,
+                widthFactor: 1,
+                heightFactor: 1,
+                child: Text(
+                  L10n.of(context).t('app.not_sent_again'),
+                  textAlign: TextAlign.right,
+                  style: Theme.of(context)
+                      .textTheme
+                      .bodySmall
+                      ?.copyWith(color: palette.lossInk),
+                ),
+              ),
+            ),
           ),
         ),
       ),
@@ -671,30 +894,37 @@ class _OlderHistoryLoading extends StatelessWidget {
 
 /// Runs the A2 entrance for exactly one bubble.
 ///
-/// A plain `if` around [EntranceFade] would swap the widget type once the
-/// animation is no longer wanted, which rebuilds the subtree and loses any
-/// gesture in progress. Keeping the wrapper constant and switching its
-/// behaviour avoids that.
-class _MaybeSendEntrance extends StatelessWidget {
+/// Whether it is wrapped is decided when the row first appears and then kept:
+/// swapping the wrapper later would rebuild the subtree, and lose a gesture in
+/// progress or the light on its way across the bubble.
+class _MaybeSendEntrance extends StatefulWidget {
   const _MaybeSendEntrance({required this.animate, required this.child});
 
   final bool animate;
   final Widget child;
 
   @override
+  State<_MaybeSendEntrance> createState() => _MaybeSendEntranceState();
+}
+
+class _MaybeSendEntranceState extends State<_MaybeSendEntrance> {
+  late final bool _enters = widget.animate;
+
+  @override
   Widget build(BuildContext context) {
-    if (!animate) return child;
+    if (!_enters) return widget.child;
     return EntranceFade(
       // Rises further and grows slightly, so it reads as lifting out of the
       // composer rather than sliding in from off-screen.
       offset: 0.45,
       scaleFrom: 0.94,
       duration: SakinaMotion.travel,
-      child: child,
+      child: widget.child,
     );
   }
 }
 
+/// One message, or one service line.
 class ChatBubble extends StatelessWidget {
   const ChatBubble({
     super.key,
@@ -704,6 +934,11 @@ class ChatBubble extends StatelessWidget {
     this.quotedAuthor,
     this.quotedPreview,
     this.quoteMissing = false,
+    this.author,
+    this.showAuthor = false,
+    this.read = false,
+    this.passed = false,
+    this.serviceText,
   });
 
   final Message message;
@@ -713,79 +948,198 @@ class ChatBubble extends StatelessWidget {
   final String? quotedPreview;
   final bool quoteMissing;
 
+  /// Who wrote it. A screen reader says it with every message.
+  final String? author;
+
+  /// Draws [author] above the words.
+  final bool showAuthor;
+
+  /// The others have read it.
+  final bool read;
+
+  /// The server has it now and did not while this screen was open: the light
+  /// crosses the bubble once.
+  final bool passed;
+
+  /// The sentence of a service line.
+  final String? serviceText;
+
   @override
   Widget build(BuildContext context) {
     final palette = SakinaPalette.of(context);
     final layout = SakinaLayout.of(context);
+    final l10n = L10n.of(context);
+    final who = author ?? l10n.t(isMine ? 'conversations.you' : 'someone');
 
     // A service message is about the chat, not from a person. Centred, quiet,
     // and never in a bubble — it is not somebody talking.
     if (message.type == 'system') {
       return Padding(
-        padding: EdgeInsets.symmetric(horizontal: layout.gutter, vertical: layout.gap / 2),
-        child: Text(
-          _systemText(context, message),
-          textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(color: palette.muted),
+        padding: EdgeInsets.symmetric(
+            horizontal: layout.gutter, vertical: layout.gap / 2),
+        child: SizedBox(
+          width: double.infinity,
+          child: Text(
+            serviceText ??
+                serviceLine(
+                  l10n,
+                  message,
+                  selfId: isMine ? message.senderId : '',
+                  channel: false,
+                  nameFor: (_) => l10n.t('someone'),
+                ),
+            textAlign: TextAlign.center,
+            maxLines: 6,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context)
+                .textTheme
+                .bodySmall
+                ?.copyWith(color: palette.ink2),
+          ),
         ),
       );
     }
 
+    final shape = SakinaShape.of(context);
+    final words = isMine ? palette.mineInk : palette.ink;
+    final round = Radius.circular(shape.bubble);
+    final tail = Radius.circular(shape.tail);
     final caption = message.caption;
+
+    final surface = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      constraints: BoxConstraints(
+        // The fraction goes up on a narrow screen — see the note on
+        // SakinaLayout.bubbleMaxWidth. Measured against the pane, not the
+        // window, so a tablet's two-pane layout does not get phone-sized
+        // bubbles in a 600-unit column.
+        maxWidth: layout.bubbleMaxWidth(layout.detailPaneWidth - layout.gutter * 2),
+      ),
+      decoration: BoxDecoration(
+        // Named roles rather than Material containers: reading bubble colours
+        // off the generated scheme means a seed change quietly restyles the
+        // conversation.
+        color: isMine ? palette.mine : palette.theirs,
+        borderRadius: BorderRadius.only(
+          topLeft: round,
+          topRight: round,
+          bottomLeft: isMine ? round : tail,
+          bottomRight: isMine ? tail : round,
+        ),
+      ),
+      child: Column(
+        // `end` plus a full-width child is what stretched every bubble to the
+        // maximum. `start` with `min` lets the Column be as wide as its widest
+        // child and no wider.
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (showAuthor)
+            ExcludeSemantics(
+              child: Text(
+                who,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: SakinaType.label.copyWith(color: palette.theirsInk2),
+              ),
+            ),
+          if (quotedAuthor != null)
+            ExcludeSemantics(
+              child: QuotedMessage(
+                author: quotedAuthor!,
+                preview: quotedPreview ?? '',
+                mine: isMine,
+              ),
+            )
+          else if (quoteMissing)
+            ExcludeSemantics(
+              child: QuotedMessage(
+                author: l10n.t('message_unavailable'),
+                preview: '',
+                mine: isMine,
+              ),
+            ),
+          if (message.isMedia) ...[
+            if (media != null)
+              MediaAttachment(message: message, media: media!, mine: isMine),
+            if (caption != null && caption.isNotEmpty) ...[
+              SizedBox(height: layout.gap / 2),
+              ExcludeSemantics(
+                  child: _textWithMeta(context, caption, words)),
+            ] else ...[
+              const SizedBox(height: 2),
+              ExcludeSemantics(child: _meta(context)),
+            ],
+          ] else
+            ExcludeSemantics(
+                child: _textWithMeta(context, _body(l10n), words)),
+        ],
+      ),
+    );
 
     return Align(
       alignment: isMine ? Alignment.centerRight : Alignment.centerLeft,
-      child: Container(
-        margin: EdgeInsets.symmetric(horizontal: layout.gutter, vertical: 3),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        constraints: BoxConstraints(
-          // The fraction goes up on a narrow screen — see the note on
-          // SakinaLayout.bubbleMaxWidth. Measured against the pane, not the
-          // window, so a tablet's two-pane layout does not get phone-sized
-          // bubbles in a 600-unit column.
-          maxWidth: layout.bubbleMaxWidth(layout.detailPaneWidth - layout.gutter * 2),
-        ),
-        decoration: BoxDecoration(
-          // Named roles rather than Material containers: reading bubble colours
-          // off the generated scheme means a seed change quietly restyles the
-          // conversation.
-          color: isMine ? palette.bubbleMine : palette.bubbleTheirs,
-          borderRadius: BorderRadius.circular(16),
-          border: isMine ? null : Border.all(color: palette.line),
-        ),
-        child: Column(
-          // `end` plus a full-width child is what stretched every bubble to
-          // the maximum. `start` with `min` lets the Column be as wide as its
-          // widest child and no wider.
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (quotedAuthor != null)
-              QuotedMessage(
-                author: quotedAuthor!,
-                preview: quotedPreview ?? '',
-              )
-            else if (quoteMissing)
-              QuotedMessage(
-                author: L10n.of(context).t('message_unavailable'),
-                preview: '',
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: layout.gutter, vertical: 3),
+        // One thing to a screen reader: who, what, the words, the time and
+        // whether it went.
+        child: MergeSemantics(
+          child: Semantics(
+            label: _spoken(l10n, who),
+            // The two primitives that belong on a message, in the order their
+            // meanings compose: it breathes while in doubt, and light crosses
+            // it at the moment the doubt ends.
+            child: LightPass(
+              passed: passed,
+              enabled: isMine,
+              borderRadius: shape.bubble,
+              child: Breathing(
+                // Only mine — somebody else's message is not in doubt from
+                // where the reader is standing.
+                waiting: isMine && message.state == MessageState.pending,
+                child: surface,
               ),
-            if (message.isMedia) ...[
-              if (media != null)
-                MediaAttachment(message: message, media: media!),
-              if (caption != null && caption.isNotEmpty) ...[
-                SizedBox(height: layout.gap / 2),
-                _textWithMeta(context, caption, palette),
-              ] else ...[
-                const SizedBox(height: 2),
-                _meta(context, palette),
-              ],
-            ] else
-              _textWithMeta(context, message.text, palette),
-          ],
+            ),
+          ),
         ),
       ),
     );
+  }
+
+  /// The words of a message that is not an attachment.
+  String _body(L10n l10n) => switch (message.type) {
+        'text' => message.text,
+        'voice' => l10n.t('kit.voice'),
+        _ => l10n.t('attachment'),
+      };
+
+  String _spoken(L10n l10n, String who) {
+    final what = !message.isMedia
+        ? who
+        : switch (message.mediaKind) {
+            'image' => l10n.t('app.photo_from', {'name': who}),
+            'video' => l10n.t('app.video_from', {'name': who}),
+            _ => l10n.t('app.file_from', {
+                'name': who,
+                'file': message.mediaName ?? l10n.t('kit.file'),
+              }),
+          };
+    final quote = quotedAuthor ??
+        (quoteMissing ? l10n.t('message_unavailable') : null);
+    final words = message.isMedia ? message.caption ?? '' : _body(l10n);
+    return [
+      what,
+      if (quote != null)
+        '${l10n.t('app.reply_to', {'name': quote})}. ${quotedPreview ?? ''}',
+      words,
+      _timeFormat.format(message.createdAt),
+      if (isMine)
+        l10n.t(switch (message.state) {
+          MessageState.pending => 'kit.tick.sending',
+          MessageState.sent => read ? 'kit.tick.read' : 'kit.tick.sent',
+          MessageState.failed => 'kit.not_sent',
+        }),
+    ].where((part) => part.isNotEmpty).join('\n');
   }
 
   /// The time, and for your own messages the delivery tick.
@@ -793,32 +1147,32 @@ class ChatBubble extends StatelessWidget {
   /// Tabular figures because these sit in a ragged column down the edge of the
   /// conversation: proportional digits make 11:11 visibly narrower than 10:00
   /// and the column looks broken.
-  Widget _meta(BuildContext context, SakinaPalette palette) {
+  Widget _meta(BuildContext context) {
+    final palette = SakinaPalette.of(context);
+    final quiet = isMine ? palette.mineInk2 : palette.theirsInk2;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(
           _timeFormat.format(message.createdAt),
           style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                color: quiet,
                 fontFeatures: const [FontFeature.tabularFigures()],
               ),
         ),
         if (isMine) ...[
           const SizedBox(width: 4),
-          // The delivery state the whole protocol exists to make
-          // trustworthy: a clock until the server assigns a seq.
+          // The delivery state the whole protocol exists to make trustworthy: a
+          // clock until the server assigns a seq, and two ticks only once the
+          // others have read that far.
           Icon(
             switch (message.state) {
               MessageState.pending => Icons.schedule,
-              MessageState.sent => Icons.done,
+              MessageState.sent => read ? Icons.done_all : Icons.done,
               MessageState.failed => Icons.error_outline,
             },
             size: 14,
-            // Muted grey lands around 3:1 on the deep tile bubble — fine for a
-            // decorative glyph, not for the one pixel that tells you whether
-            // your message left the phone. It keeps the inherited text colour;
-            // only failure is coloured.
-            color: message.state == MessageState.failed ? palette.anor : null,
+            color: quiet,
           ),
         ],
       ],
@@ -833,36 +1187,25 @@ class ChatBubble extends StatelessWidget {
   /// breaking: it sits after the final word when there is room, and wraps to
   /// its own line when there is not, which is what Telegram does and what the
   /// eye expects.
-  Widget _textWithMeta(BuildContext context, String text, SakinaPalette palette) {
+  Widget _textWithMeta(BuildContext context, String text, Color words) {
     return Text.rich(
       TextSpan(
         children: [
           TextSpan(text: text),
           WidgetSpan(
             alignment: PlaceholderAlignment.bottom,
-            child: Padding(
-              padding: const EdgeInsetsDirectional.only(start: 8),
-              child: _meta(context, palette),
+            // The line this stands in grows whatever is set into it, so the
+            // time and the tick do not grow by themselves as well.
+            child: MediaQuery.withNoTextScaling(
+              child: Padding(
+                padding: const EdgeInsetsDirectional.only(start: 8),
+                child: Builder(builder: _meta),
+              ),
             ),
           ),
         ],
       ),
+      style: TextStyle(color: words),
     );
   }
-}
-
-/// Service messages, rendered from their event rather than from server-authored
-/// prose — so they arrive in the reader's language, not the sender's.
-String _systemText(BuildContext context, Message message) {
-  final l10n = L10n.of(context);
-  final event = message.payload['event'] as String?;
-  return switch (event) {
-    'chat_created' => (message.payload['meta'] as Map?)?['title'] as String? ??
-        l10n.t('system_event'),
-    'member_added' => l10n.t('add_people'),
-    'member_removed' => l10n.t('left_chat'),
-    'title_changed' => (message.payload['meta'] as Map?)?['title'] as String? ??
-        l10n.t('system_event'),
-    _ => l10n.t('system_event'),
-  };
 }

@@ -74,6 +74,7 @@ void main() {
       expect(badge.width, lessThan(48),
           reason: 'a badge wider than this is the full-row bar bug returning');
       expect(badge.width, greaterThanOrEqualTo(20), reason: 'minWidth: 20');
+      expect(badge.height, 20);
       expect(find.text('4'), findsOneWidget);
     });
 
@@ -94,7 +95,7 @@ void main() {
         ('en', 'Chats'),
       ]) {
         await tester.pumpWidget(host(
-          Builder(builder: (c) => Scaffold(body: Text(L10n.of(c).t('chats')))),
+          Builder(builder: (c) => Scaffold(body: Text(L10n.of(c).t('kit.tab.chats')))),
           locale: Locale(code),
         ));
         await tester.pumpAndSettle();
@@ -122,7 +123,10 @@ void main() {
       final width = tester.getSize(find.byType(Navigator)).width;
 
       await tester.tap(find.text('open'));
+      // Built in the first frame and painted in the second. It moves from there.
       await tester.pump();
+      await tester.pump();
+      expect(tester.getTopLeft(page).dx, width);
       await tester.pump(const Duration(milliseconds: 16));
 
       final early = tester.getTopLeft(page).dx;
@@ -167,9 +171,8 @@ void main() {
     test('every section declares a distinct id and a label key', () {
       final ids = sakinaSections.map((s) => s.id).toList();
       expect(ids.toSet().length, ids.length,
-          reason: 'ids key the navigators and the page storage; a collision '
-              'would hand one section another\'s stack');
-      for (final section in sakinaSections) {
+          reason: 'the shell keeps a section\'s place on the strip by its id');
+      for (final section in [...sakinaSections, ...closedSections]) {
         expect(section.id, isNotEmpty);
         expect(section.labelKey, isNotEmpty);
         expect(section.icon, isNot(section.selectedIcon),
@@ -177,8 +180,8 @@ void main() {
       }
     });
 
-    test('chats is first, because back falls through to it', () {
-      expect(sakinaSections.first.id, 'chats');
+    test('chats is first, because back goes to it', () {
+      expect(sakinaSections.map((s) => s.id), ['chats', 'profile']);
     });
 
     testWidgets('every section label is translated in all three languages',
@@ -189,7 +192,7 @@ void main() {
             builder: (context) => Scaffold(
               body: Column(
                 children: [
-                  for (final section in sakinaSections)
+                  for (final section in [...sakinaSections, ...closedSections])
                     Text(L10n.of(context).t(section.labelKey)),
                 ],
               ),
@@ -198,7 +201,7 @@ void main() {
           locale: Locale(code),
         ));
         await tester.pumpAndSettle();
-        for (final section in sakinaSections) {
+        for (final section in [...sakinaSections, ...closedSections]) {
           // t() returns the key itself on a miss, so a missing translation
           // shows up as a tab labelled `explore`.
           expect(find.text(section.labelKey), findsNothing,
@@ -207,7 +210,6 @@ void main() {
       }
     });
   });
-
 
   group('Message bubbles', () {
     // The bug: `Align` without a `widthFactor` expands to the width its parent
@@ -241,12 +243,19 @@ void main() {
 
     Future<void> pumpBubbles(WidgetTester tester, List<String> texts) async {
       await tester.pumpWidget(host(Scaffold(
-        body: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            for (final t in texts)
-              ChatBubble(key: ValueKey(t), message: text(t), isMine: true, media: null),
-          ],
+        body: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final t in texts)
+                ChatBubble(
+                  key: ValueKey(t),
+                  message: text(t),
+                  isMine: true,
+                  media: null,
+                ),
+            ],
+          ),
         ),
       )));
       await tester.pumpAndSettle();

@@ -1,11 +1,10 @@
 // MOTION: ЧАРХ — the mark steps while a refresh is in flight.
-import 'dart:math' as math;
-
 import 'package:flutter/cupertino.dart';
-import 'package:flutter/material.dart';
 
+import '../l10n.dart';
 import '../motion.dart';
 import '../theme.dart';
+import 'motion_primitives.dart';
 
 /// Pull down and the chorkhona draws itself.
 ///
@@ -115,45 +114,50 @@ class _DrawingMarkState extends State<_DrawingMark> with SingleTickerProviderSta
     super.dispose();
   }
 
-  /// Turn, then hold — see [TurningMark], which is the same curve for the
-  /// standalone indicator. Shared by shape rather than by code because this one
-  /// also has to blend with the pull-draw progress underneath it.
-  double _charkhAngle(double value) {
-    final positions = SakinaMotion.charkhPositions;
-    final scaled = value * positions;
-    final index = scaled.floor();
-    final within = scaled - index;
-    final turn = within < SakinaMotion.charkhTurnFraction
-        ? SakinaMotion.both.transform(within / SakinaMotion.charkhTurnFraction)
-        : 1.0;
-    return (index + turn) * (math.pi / 4);
-  }
-
   @override
   Widget build(BuildContext context) {
     final palette = SakinaPalette.of(context);
-    final accent = Theme.of(context).colorScheme.primary;
+
+    Widget mark = AnimatedBuilder(
+      animation: _spin,
+      builder: (context, child) => Transform.rotate(
+        // ЧАРХ: eight discrete 45 degree positions, each held.
+        angle: TurningMark.angleAt(_spin.value),
+        child: child,
+      ),
+      child: CustomPaint(
+        size: const Size.square(34),
+        painter: _ChorkhonaStrokePainter(
+          progress: widget.progress,
+          stroke: palette.accent,
+          core: palette.saffron,
+        ),
+      ),
+    );
+    // A mark that stands still says nothing, so the words do. Beside it: the
+    // list leaves a fixed height, and words grow.
+    if (widget.spinning && SakinaMotion.reduced(context)) {
+      mark = Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          mark,
+          const SizedBox(width: SakinaSpace.x12),
+          Flexible(
+            child: Text(
+              L10n.of(context).t('kit.loading'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: SakinaType.sub.copyWith(color: palette.ink2),
+            ),
+          ),
+        ],
+      );
+    }
 
     return AnimatedOpacity(
       opacity: widget.opacity,
       duration: SakinaMotion.duration(context, SakinaMotion.quick),
-      child: AnimatedBuilder(
-        animation: _spin,
-        builder: (context, _) => Transform.rotate(
-          // ЧАРХ: eight discrete 45 degree positions, each held. A smooth spin
-          // on a four-fold symmetric mark looks almost static; stepping makes
-          // it visibly turn and alternates the silhouette square/diamond.
-          angle: _charkhAngle(_spin.value),
-          child: CustomPaint(
-            size: const Size.square(34),
-            painter: _ChorkhonaStrokePainter(
-              progress: widget.progress,
-              stroke: accent,
-              core: palette.saffron,
-            ),
-          ),
-        ),
-      ),
+      child: mark,
     );
   }
 }

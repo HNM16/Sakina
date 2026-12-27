@@ -1,0 +1,333 @@
+// What the repairs tests share: the app's frame round a screen, a repository and
+// a media service that answer from memory.
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:sakina/src/api_client.dart';
+import 'package:sakina/src/chat_repository.dart';
+import 'package:sakina/src/l10n.dart';
+import 'package:sakina/src/media_service.dart';
+import 'package:sakina/src/models.dart';
+import 'package:sakina/src/socket_client.dart';
+import 'package:sakina/src/theme.dart';
+
+export '../fonts.dart';
+
+const narrow = Size(320, 640);
+
+L10n words(String language) => L10n(Locale(language));
+
+/// [home] as the app frames it.
+Widget frame(
+  Widget home, {
+  String language = 'ru',
+  Brightness brightness = Brightness.dark,
+  double textScale = 1,
+  Widget Function(Widget child)? around,
+}) {
+  return MaterialApp(
+    debugShowCheckedModeBanner: false,
+    theme: brightness == Brightness.dark
+        ? SakinaTheme.night(platform: TargetPlatform.android)
+        : SakinaTheme.day(platform: TargetPlatform.android),
+    locale: Locale(language),
+    supportedLocales: L10n.supportedLocales,
+    localizationsDelegates: localizationDelegates,
+    builder: (context, child) => MediaQuery(
+      data: MediaQuery.of(context)
+          .copyWith(textScaler: TextScaler.linear(textScale)),
+      child: around == null ? child! : around(child!),
+    ),
+    home: home,
+  );
+}
+
+void phone(WidgetTester tester, [Size size = narrow]) {
+  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = size;
+  addTearDown(tester.view.reset);
+}
+
+/// A client whose server is [answer].
+ApiClient apiWith(Future<http.Response> Function(http.Request request) answer) =>
+    ApiClient(baseUrl: 'http://test', client: MockClient(answer))
+      ..accessToken = 'access';
+
+/// A client that is never answered.
+ApiClient silentApi() => apiWith((_) => Completer<http.Response>().future);
+
+http.Response answer(Object body, [int status = 200]) => http.Response.bytes(
+      utf8.encode(jsonEncode(body)),
+      status,
+      headers: {'content-type': 'application/json'},
+    );
+
+http.Response refusal(String code,
+        [int status = 400, Map<String, Object> more = const {}]) =>
+    answer({
+      'error': {'code': code, 'message': 'server words, never shown', ...more},
+    }, status);
+
+const me = PublicUser(id: 'me', displayName: 'Ман');
+const nozanin = PublicUser(id: 'u1', displayName: 'Нозанин Шарипова');
+const farrukh = PublicUser(id: 'u2', displayName: 'Фаррух');
+
+final noon = DateTime(2026, 12, 27, 12);
+
+ChatSummary chat({
+  String id = 'c1',
+  String kind = 'group',
+  String? title = 'Оила',
+  String role = 'member',
+  bool canPost = true,
+  String? username,
+  String? description,
+  List<PublicUser> members = const [me, nozanin, farrukh],
+  int memberCount = 3,
+  int othersReadUpToSeq = 0,
+  int unread = 0,
+  Message? lastMessage,
+}) =>
+    ChatSummary(
+      id: id,
+      kind: kind,
+      title: title,
+      role: role,
+      canPost: canPost,
+      username: username,
+      description: description,
+      members: members,
+      memberCount: memberCount,
+      othersReadUpToSeq: othersReadUpToSeq,
+      lastSeq: unread,
+      readUpToSeq: 0,
+      unread: unread,
+      lastMessage: lastMessage,
+    );
+
+var _next = 0;
+
+Message text(
+  String words, {
+  String from = 'u1',
+  int? seq,
+  DateTime? at,
+  MessageState state = MessageState.sent,
+  int? replyTo,
+  String? clientId,
+  bool deleted = false,
+}) {
+  _next += 1;
+  return Message(
+    clientId: clientId ?? 'k$_next',
+    chatId: 'c1',
+    senderId: from,
+    seq: state == MessageState.sent ? seq ?? _next : seq,
+    state: state,
+    deleted: deleted,
+    createdAt: at ?? noon.add(Duration(seconds: _next)),
+    payload: {
+      'type': 'text',
+      'text': words,
+      if (replyTo != null) 'reply_to_seq': replyTo,
+    },
+  );
+}
+
+Message attachment(
+  String kind, {
+  String from = 'u1',
+  int size = 3 * 1024 * 1024,
+  String name = 'ҳуҷҷат.pdf',
+  String? caption,
+  int? seq,
+  MessageState state = MessageState.sent,
+}) {
+  _next += 1;
+  return Message(
+    clientId: 'k$_next',
+    chatId: 'c1',
+    senderId: from,
+    seq: seq ?? _next,
+    state: state,
+    createdAt: noon.add(Duration(seconds: _next)),
+    payload: {
+      'type': 'media',
+      'kind': kind,
+      'key': 'chat/c1/$kind/$_next',
+      'size': size,
+      'name': name,
+      'mime': 'application/pdf',
+      if (caption != null) 'caption': caption,
+    },
+  );
+}
+
+Message service(String event, Map<String, String> meta, {String by = 'u1'}) {
+  _next += 1;
+  return Message(
+    clientId: 'k$_next',
+    chatId: 'c1',
+    senderId: by,
+    seq: _next,
+    createdAt: noon.add(Duration(seconds: _next)),
+    payload: {'type': 'system', 'event': event, 'meta': meta},
+  );
+}
+
+class FakeRepository extends ChangeNotifier implements ChatRepository {
+  FakeRepository({ApiClient? api, List<ChatSummary>? chats, List<Message>? messages})
+      : api = api ?? apiWith((_) async => answer(const <String, Object>{})),
+        chats = chats ?? [chat()],
+        _messages = messages ?? [];
+
+  @override
+  final ApiClient api;
+
+  @override
+  String get selfId => 'me';
+
+  @override
+  List<ChatSummary> chats;
+
+  List<Message> _messages;
+  set messages(List<Message> next) {
+    _messages = next;
+    notifyListeners();
+  }
+
+  @override
+  List<Message> messagesFor(String chatId) => _messages;
+
+  HistoryState history = HistoryState.ready;
+  @override
+  HistoryState historyState(String chatId) => history;
+  @override
+  bool historyLoading(String chatId) => history == HistoryState.loading;
+  @override
+  bool hasMoreHistory(String chatId) => false;
+
+  @override
+  bool loading = false;
+  @override
+  bool firstLoadFailed = false;
+  @override
+  bool mustUpdate = false;
+  @override
+  SocketStatus connection = SocketStatus.connected;
+
+  final names = <String, String>{
+    'u1': nozanin.displayName,
+    'u2': farrukh.displayName,
+  };
+  @override
+  String? nameOf(String userId) => names[userId];
+
+  @override
+  bool isTyping(String chatId) => false;
+  @override
+  void notifyTyping(String chatId) {}
+  @override
+  Future<void> openChat(String chatId) async {}
+  @override
+  void closeChat(String chatId) {}
+
+  final read = <int>[];
+  @override
+  void markRead(String chatId, int upToSeq) => read.add(upToSeq);
+
+  final sent = <Map<String, dynamic>>[];
+  @override
+  Future<String> sendPayload(
+    String chatId,
+    Map<String, dynamic> payload, {
+    String? clientId,
+  }) async {
+    sent.add(payload);
+    return clientId ?? 'sent';
+  }
+
+  final retried = <String>[];
+  @override
+  Future<void> retrySend(String chatId, String clientId) async =>
+      retried.add(clientId);
+
+  final discarded = <String>[];
+  @override
+  Future<void> discard(String chatId, String clientId) async {
+    discarded.add(clientId);
+    messages = _messages.where((m) => m.clientId != clientId).toList();
+  }
+
+  int historyRetries = 0;
+  @override
+  Future<void> retryHistory(String chatId) async => historyRetries += 1;
+
+  int resyncs = 0;
+  @override
+  Future<void> resync() async => resyncs += 1;
+
+  final adopted = <String>[];
+  @override
+  Future<void> adopt(ChatSummary chat) async {
+    adopted.add(chat.id);
+    chats = [chat, ...chats.where((c) => c.id != chat.id)];
+  }
+
+  int unsent = 0;
+  @override
+  Future<int> unsentCount() async => unsent;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// Attachments without a disk or a network.
+class FakeMedia implements MediaService {
+  /// The keys that are on the phone already.
+  final onDisk = <String>{};
+
+  /// Set to make the next download fail.
+  bool fails = false;
+
+  int downloads = 0;
+  PickedMedia? picked;
+
+  @override
+  File? known(String key) => onDisk.contains(key) ? File('/nowhere/$key') : null;
+
+  @override
+  Future<bool> isCached(String key) async => onDisk.contains(key);
+
+  @override
+  Future<File> localFile({
+    required String chatId,
+    required String key,
+    int? size,
+  }) async {
+    downloads += 1;
+    if (fails) throw const ApiException('network', 'no road');
+    onDisk.add(key);
+    return File('/nowhere/$key');
+  }
+
+  @override
+  Future<PickedMedia?> pickImage({required bool fromCamera}) async => picked;
+
+  @override
+  Future<Map<String, dynamic>> upload({
+    required String chatId,
+    required PickedMedia media,
+    String? caption,
+    void Function(double progress)? onProgress,
+  }) async =>
+      {'type': 'media', 'kind': 'image', 'key': 'k', 'size': media.size};
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}

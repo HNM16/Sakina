@@ -1,6 +1,10 @@
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:intl/intl.dart' as intl;
+
+import 'l10n_screens.dart';
 
 /// Strings, Russian first.
 ///
@@ -46,8 +50,9 @@ class L10n {
 
   static L10n of(BuildContext context) => L10n(Localizations.localeOf(context));
 
+  /// The words the approved design does not have. A word it has is taken from
+  /// [screenWords] and is not written here a second time.
   static const _strings = <String, Map<String, String>>{
-    'app_name': {'tg': 'Сакина', 'ru': 'Сакина', 'en': 'Sakina'},
     'sign_in_subtitle': {
       'tg': 'Барои вуруд почтаи электронии худро ворид кунед',
       'ru': 'Введите вашу почту, чтобы войти',
@@ -73,25 +78,10 @@ class L10n {
       'ru': 'Мы отправили код на',
       'en': 'We sent a code to',
     },
-    'change_email': {
-      'tg': 'Тағйири суроға',
-      'ru': 'Изменить адрес',
-      'en': 'Change address',
-    },
-    'invite_title': {
-      'tg': 'Рамзи даъват',
-      'ru': 'Код приглашения',
-      'en': 'Invite code',
-    },
     'invite_hint': {
       'tg': 'Аз дӯсте, ки аллакай дар Сакина аст',
       'ru': 'От друга, который уже в Сакина',
       'en': 'From a friend already on Sakina',
-    },
-    'phone_title': {
-      'tg': 'Рақами телефон',
-      'ru': 'Номер телефона',
-      'en': 'Phone number',
     },
     'continue': {'tg': 'Идома', 'ru': 'Продолжить', 'en': 'Continue'},
     'code_title': {'tg': 'Рамзи тасдиқ', 'ru': 'Код подтверждения', 'en': 'Confirmation code'},
@@ -100,13 +90,6 @@ class L10n {
       'ru': 'Введите 6-значный код',
       'en': 'Enter the 6-digit code',
     },
-    'chats': {'tg': 'Сӯҳбатҳо', 'ru': 'Чаты', 'en': 'Chats'},
-    // The four sections. Short by necessity — a bottom bar gives a label about
-    // eleven characters before it starts eliding, and Tajik is the longest of
-    // the three, so it is what the width is checked against.
-    'calls': {'ru': 'Звонки', 'tg': 'Зангҳо', 'en': 'Calls'},
-    'explore': {'ru': 'Обзор', 'tg': 'Кашф', 'en': 'Explore'},
-    'profile': {'ru': 'Профиль', 'tg': 'Профил', 'en': 'Profile'},
     'calls_empty_title': {
       'ru': 'Звонков пока нет',
       'tg': 'Ҳанӯз зангҳо нестанд',
@@ -144,25 +127,15 @@ class L10n {
       'tg': 'ID нусха шуд',
       'en': 'ID copied',
     },
-    'back': {'ru': 'Назад', 'tg': 'Бозгашт', 'en': 'Back'},
-    // Themes. Шаб and Рӯз are the palette's own names for its two grounds;
-    // the picker shows them translated like everything else.
-    'theme': {'ru': 'Тема', 'tg': 'Мавзӯъ', 'en': 'Theme'},
-    'theme_night': {'ru': 'Тёмная', 'tg': 'Торик', 'en': 'Dark'},
-    'theme_day': {'ru': 'Светлая', 'tg': 'Равшан', 'en': 'Light'},
-    'theme_system': {'ru': 'Как на телефоне', 'tg': 'Мисли телефон', 'en': 'Match the phone'},
     'no_chats': {
       'tg': 'Ҳанӯз сӯҳбате нест',
       'ru': 'Пока нет чатов',
       'en': 'No chats yet',
     },
     'message_hint': {'tg': 'Паём...', 'ru': 'Сообщение...', 'en': 'Message...'},
-    'send': {'ru': 'Отправить', 'tg': 'Фиристодан', 'en': 'Send'},
     'connecting': {'tg': 'Пайвастшавӣ...', 'ru': 'Подключение...', 'en': 'Connecting...'},
     'offline': {'tg': 'Офлайн', 'ru': 'Не в сети', 'en': 'Offline'},
     'typing': {'tg': 'менависад...', 'ru': 'печатает...', 'en': 'typing...'},
-    'sign_out': {'tg': 'Баромад', 'ru': 'Выйти', 'en': 'Sign out'},
-    'new_chat': {'tg': 'Сӯҳбати нав', 'ru': 'Новый чат', 'en': 'New chat'},
     'peer_id_hint': {
       'tg': 'ID-и корбарро ворид кунед',
       'ru': 'Введите ID пользователя',
@@ -173,39 +146,15 @@ class L10n {
       'ru': 'Новое сообщение',
       'en': 'New message',
     },
-    'notifications_off': {
-      'tg': 'Огоҳиномаҳо хомӯшанд',
-      'ru': 'Уведомления выключены',
-      'en': 'Notifications are off',
-    },
-    'error_generic': {
-      'tg': 'Хатогӣ рух дод',
-      'ru': 'Произошла ошибка',
-      'en': 'Something went wrong',
-    },
 
     // ---------------------------------------------------------------------
-    // Groups, channels, attachments and the language picker.
+    // Groups, channels and attachments.
     //
     // Written in all three, not machine-translated. Where Tajik and Russian
     // differ in length the Tajik is the one to size buttons against — it is
     // reliably the longest, which is why CLAUDE.md says to check layouts
     // against it.
     // ---------------------------------------------------------------------
-    'language': {'ru': 'Язык', 'tg': 'Забон', 'en': 'Language'},
-    'language_system': {
-      'ru': 'Как на телефоне',
-      'tg': 'Мисли телефон',
-      'en': 'Match my phone',
-    },
-    'saved_messages': {
-      'ru': 'Избранное',
-      'tg': 'Захирашуда',
-      'en': 'Saved messages',
-    },
-
-    'new_group': {'ru': 'Новая группа', 'tg': 'Гурӯҳи нав', 'en': 'New group'},
-    'new_channel': {'ru': 'Новый канал', 'tg': 'Шабакаи нав', 'en': 'New channel'},
     'join_channel': {
       'ru': 'Подписаться на канал',
       'tg': 'Обуна ба шабака',
@@ -213,7 +162,6 @@ class L10n {
     },
 
     'group_name': {'ru': 'Название группы', 'tg': 'Номи гурӯҳ', 'en': 'Group name'},
-    'group_name_hint': {'ru': 'Наша семья', 'tg': 'Оилаи мо', 'en': 'Our family'},
     'channel_name': {'ru': 'Название канала', 'tg': 'Номи шабака', 'en': 'Channel name'},
     'channel_name_hint': {
       'ru': 'Новости Душанбе',
@@ -245,7 +193,6 @@ class L10n {
 
     'members': {'ru': 'Участники', 'tg': 'Аъзоён', 'en': 'Members'},
     'subscribers': {'ru': 'Подписчики', 'tg': 'Обуначиён', 'en': 'Subscribers'},
-    'add_people': {'ru': 'Добавить людей', 'tg': 'Илова кардани одамон', 'en': 'Add people'},
     'add_by_id': {
       'ru': 'Вставьте id пользователя',
       'tg': 'Идентификатори корбарро гузоред',
@@ -256,15 +203,8 @@ class L10n {
       'tg': 'Ҳанӯз касе нест. Ақаллан як нафарро илова кунед.',
       'en': 'Nobody yet. Add at least one person.',
     },
-    'owner_role': {'ru': 'Владелец', 'tg': 'Соҳиб', 'en': 'Owner'},
-    'admin_role': {'ru': 'Администратор', 'tg': 'Мудир', 'en': 'Admin'},
-    'leave_chat': {'ru': 'Выйти', 'tg': 'Баромадан', 'en': 'Leave'},
-    'left_chat': {'ru': 'Вы вышли', 'tg': 'Шумо баромадед', 'en': 'You left'},
-    'undo': {'ru': 'Отменить', 'tg': 'Бекор кардан', 'en': 'Undo'},
 
     'create': {'ru': 'Создать', 'tg': 'Сохтан', 'en': 'Create'},
-    'cancel': {'ru': 'Отмена', 'tg': 'Бекор', 'en': 'Cancel'},
-    'retry': {'ru': 'Повторить', 'tg': 'Такрор', 'en': 'Try again'},
 
     'read_only_channel': {
       'ru': 'Только администраторы могут писать здесь',
@@ -272,67 +212,497 @@ class L10n {
       'en': 'Only admins can post here',
     },
 
-    'attach': {'ru': 'Прикрепить', 'tg': 'Замима кардан', 'en': 'Attach'},
-    'a_photo': {'ru': 'Фото', 'tg': 'Сурат', 'en': 'Photo'},
-    'a_video': {'ru': 'Видео', 'tg': 'Видео', 'en': 'Video'},
-    'a_file': {'ru': 'Файл', 'tg': 'Файл', 'en': 'File'},
     'attachment': {'ru': 'Вложение', 'tg': 'Замима', 'en': 'Attachment'},
     'from_camera': {'ru': 'Камера', 'tg': 'Камера', 'en': 'Camera'},
     'from_gallery': {'ru': 'Галерея', 'tg': 'Галерея', 'en': 'Gallery'},
     'uploading': {'ru': 'Отправка…', 'tg': 'Фиристодан…', 'en': 'Uploading…'},
-    'upload_failed': {
-      'ru': 'Не удалось отправить',
-      'tg': 'Фиристодан нашуд',
-      'en': "Couldn't send that",
-    },
-    'file_too_large': {
-      'ru': 'Файл слишком большой',
-      'tg': 'Файл хеле калон аст',
-      'en': 'That file is too large',
-    },
-    'mobile_data_warning': {
-      'ru': 'Большой файл. Отправить по мобильному интернету?',
-      'tg': 'Файли калон. Тавассути интернети мобилӣ фиристода шавад?',
-      'en': 'Large file. Send over mobile data?',
-    },
-    'send_anyway': {'ru': 'Отправить', 'tg': 'Фиристодан', 'en': 'Send'},
     'system_event': {'ru': 'Событие', 'tg': 'Рӯйдод', 'en': 'Update'},
 
     'loading': {'ru': 'Загрузка…', 'tg': 'Боркунӣ…', 'en': 'Loading…'},
-    'nothing_here': {'ru': 'Пока пусто', 'tg': 'Ҳанӯз холӣ', 'en': 'Nothing here yet'},
 
     // Message actions and replies (backlog A7/A8).
-    'reply': {'ru': 'Ответить', 'tg': 'Ҷавоб додан', 'en': 'Reply'},
-    'copy': {'ru': 'Копировать', 'tg': 'Нусха бардоштан', 'en': 'Copy'},
-    'copied': {'ru': 'Скопировано', 'tg': 'Нусха бардошта шуд', 'en': 'Copied'},
     'message_unavailable': {
       'ru': 'Сообщение недоступно',
       'tg': 'Паём дастрас нест',
       'en': 'Message unavailable',
     },
-    'you': {'ru': 'Вы', 'tg': 'Шумо', 'en': 'You'},
     'someone': {'ru': 'Кто-то', 'tg': 'Касе', 'en': 'Someone'},
+
+    // ---------------------------------------------------------------------
+    // Sentences the approved design does not have. Keys begin with `app.`.
+    // No name is declined: a sentence is built round it.
+    // ---------------------------------------------------------------------
+    'app.not_sent_again': {
+      'ru': 'Не отправлено. Повторить',
+      'tg': 'Фиристода нашуд. Аз нав кӯшиш кардан',
+      'en': 'Not sent. Try again',
+    },
+    'app.file_failed': {
+      'ru': 'Файл не скачался. Нажмите, чтобы попробовать ещё раз.',
+      'tg': 'Файл боргирӣ нашуд. Барои аз нав кӯшиш кардан пахш кунед.',
+      'en': 'The file did not download. Tap to try again.',
+    },
+    'app.file_cannot_open': {
+      'ru': 'Нечем открыть файл «{name}»: в телефоне нет подходящего приложения.',
+      'tg': 'Файли «{name}» кушода намешавад: дар телефон барномаи мувофиқ нест.',
+      'en': 'No app on this phone can open “{name}”.',
+    },
+    'app.big_file': {
+      'ru': 'Большой файл, {size}. Отправить?',
+      'tg': 'Файли калон, {size}. Фиристода шавад?',
+      'en': 'A large file, {size}. Send it?',
+    },
+    'app.first_list_failed': {
+      'ru': 'Чаты не загрузились. Проверьте связь и попробуйте ещё раз.',
+      'tg': 'Сӯҳбатҳо бор нашуданд. Алоқаро санҷед ва аз нав кӯшиш кунед.',
+      'en': 'Your chats did not load. Check your connection and try again.',
+    },
+    'app.close_reply': {'ru': 'Убрать ответ', 'tg': 'Бекор кардани ҷавоб', 'en': 'Cancel reply'},
+    'app.reply_to': {'ru': 'Ответ: {name}', 'tg': 'Ҷавоб ба {name}', 'en': 'Reply to {name}'},
+    'app.photo_from': {'ru': '{name}: фото', 'tg': '{name}: акс', 'en': 'Photo from {name}'},
+    'app.video_from': {'ru': '{name}: видео', 'tg': '{name}: видео', 'en': 'Video from {name}'},
+    'app.file_from': {
+      'ru': '{name}: файл {file}',
+      'tg': '{name}: файли {file}',
+      'en': 'File from {name}: {file}',
+    },
+    'app.sys_group_created': {
+      'ru': '{by} создаёт группу',
+      'tg': '{by} гурӯҳро сохт',
+      'en': '{by} created the group',
+    },
+    'app.sys_channel_renamed': {
+      'ru': 'Теперь канал называется «{title}»',
+      'tg': 'Номи нави канал: «{title}»',
+      'en': 'The channel is now called “{title}”',
+    },
+    'app.sys_other': {
+      'ru': 'В чате что-то изменилось',
+      'tg': 'Дар сӯҳбат чизе тағйир ёфт',
+      'en': 'Something changed in the chat',
+    },
+    'app.push_channel': {'ru': 'Сообщения', 'tg': 'Паёмҳо', 'en': 'Messages'},
+    'app.push_channel_about': {
+      'ru': 'Уведомления о новых сообщениях',
+      'tg': 'Огоҳиномаҳо дар бораи паёмҳои нав',
+      'en': 'Notifications about new messages',
+    },
+
+    // ---------------------------------------------------------------------
+    // Errors: what happened and what to do. See l10n_problems.dart.
+    // ---------------------------------------------------------------------
+    'app.problem_unknown': {
+      'ru': 'Что-то пошло не так. Попробуйте ещё раз.',
+      'tg': 'Чизе нодуруст шуд. Аз нав кӯшиш кунед.',
+      'en': 'Something went wrong. Try again.',
+    },
+    'app.problem_network': {
+      'ru': 'Нет связи. Проверьте интернет и попробуйте ещё раз.',
+      'tg': 'Алоқа нест. Интернетро санҷед ва аз нав кӯшиш кунед.',
+      'en': 'No connection. Check your internet and try again.',
+    },
+    'app.problem_timeout': {
+      'ru': 'Ответ идёт слишком долго. Проверьте связь и попробуйте ещё раз.',
+      'tg': 'Ҷавоб хеле дер мекунад. Алоқаро санҷед ва аз нав кӯшиш кунед.',
+      'en': 'The answer is taking too long. Check your connection and try again.',
+    },
+    'app.problem_bad_request': {
+      'ru': 'Эти данные не приняты. Проверьте их и попробуйте ещё раз.',
+      'tg': 'Ин маълумот қабул нашуд. Онро санҷед ва аз нав кӯшиш кунед.',
+      'en': 'This was not accepted. Check what you entered and try again.',
+    },
+    'app.problem_bad_frame': {
+      'ru': 'Это не отправилось. Попробуйте ещё раз или обновите Сакину.',
+      'tg': 'Ин фиристода нашуд. Аз нав кӯшиш кунед ё Сакинаро навсозӣ кунед.',
+      'en': 'That did not go through. Try again, or update Sakina.',
+    },
+    'app.problem_forbidden': {
+      'ru': 'Сейчас это сделать нельзя. Попробуйте позже.',
+      'tg': 'Ҳоло ин корро кардан намешавад. Баъдтар кӯшиш кунед.',
+      'en': 'That cannot be done right now. Try again later.',
+    },
+    'app.problem_unblock_first': {
+      'ru': 'Сначала разблокируйте этого человека.',
+      'tg': 'Аввал манъи ин шахсро бардоред.',
+      'en': 'Unblock this person first.',
+    },
+    'app.problem_not_found': {
+      'ru': 'Ничего не нашлось. Проверьте и попробуйте ещё раз.',
+      'tg': 'Чизе ёфт нашуд. Санҷед ва аз нав кӯшиш кунед.',
+      'en': 'Nothing was found. Check it and try again.',
+    },
+    'app.problem_conflict': {
+      'ru': 'За это время что-то изменилось. Попробуйте ещё раз.',
+      'tg': 'Дар ин муддат чизе тағйир ёфт. Аз нав кӯшиш кунед.',
+      'en': 'Something changed in the meantime. Try again.',
+    },
+    'app.problem_taken': {
+      'ru': 'Это @имя уже занято. Выберите другое.',
+      'tg': 'Ин @ном банд аст. Номи дигар интихоб кунед.',
+      'en': 'This @name is taken. Choose another.',
+    },
+    'app.problem_name_refused': {
+      'ru': 'Это имя использовать нельзя. Напишите другое.',
+      'tg': 'Ин номро истифода бурдан мумкин нест. Номи дигар нависед.',
+      'en': 'This name cannot be used. Write a different one.',
+    },
+    'app.problem_group_full': {
+      'ru': 'В группе уже 1000 человек, это предел. Больше добавить нельзя.',
+      'tg': 'Дар гурӯҳ аллакай 1000 нафар аст, ин ҳадди охирин аст. Дигар касе илова намешавад.',
+      'en': 'The group already has 1000 people, the most it can hold.',
+    },
+    'app.problem_rate': {
+      'ru': 'Слишком много попыток. Попробуйте позже.',
+      'tg': 'Кӯшишҳо аз ҳад зиёд шуданд. Баъдтар кӯшиш кунед.',
+      'en': 'Too many tries. Try again later.',
+    },
+    'app.problem_rate_wait': {
+      'ru': 'Слишком часто. Попробуйте через {time}.',
+      'tg': 'Зуд-зуд шуд. Баъди {time} кӯшиш кунед.',
+      'en': 'Too often. Try again in {time}.',
+    },
+    'app.problem_new_people': {
+      'ru': 'Столько новых людей сразу нельзя. Сейчас можно ещё: {left}. Больше — через {time}.',
+      'tg': 'Ин қадар одами навро якбора илова кардан намешавад. Ҳоло боз {left} нафар мумкин. Зиёдтар баъди {time}.',
+      'en': 'That is too many new people at once. You can still reach {left} now, and more in {time}.',
+    },
+    'app.problem_new_people_none': {
+      'ru': 'Новых людей на сегодня больше нельзя. Попробуйте через {time}.',
+      'tg': 'Имрӯз дигар ба одамони нав навиштан намешавад. Баъди {time} кӯшиш кунед.',
+      'en': 'You cannot reach any more new people for now. Try again in {time}.',
+    },
+    'app.problem_too_large': {
+      'ru': 'Слишком большой объём. Выберите что-нибудь поменьше.',
+      'tg': 'Ҳаҷм хеле калон аст. Чизи хурдтарро интихоб кунед.',
+      'en': 'That is too large. Choose something smaller.',
+    },
+    'app.problem_file_big': {
+      'ru': 'Файл слишком большой. Выберите поменьше.',
+      'tg': 'Файл хеле калон аст. Файли хурдтарро интихоб кунед.',
+      'en': 'The file is too large. Choose a smaller one.',
+    },
+    'app.problem_too_late': {
+      'ru': 'Прошло больше 48 часов, это сообщение уже нельзя изменить. Напишите новое.',
+      'tg': 'Зиёда аз 48 соат гузашт, ин паёмро дигар тағйир додан мумкин нест. Паёми нав нависед.',
+      'en': 'More than 48 hours have passed, so this message cannot be changed. Write a new one.',
+    },
+    'app.problem_code_required': {
+      'ru': 'Нужен код из письма. Попросите его и введите.',
+      'tg': 'Рамз аз нома лозим аст. Онро пурсед ва ворид кунед.',
+      'en': 'A code from your email is needed. Ask for one and type it in.',
+    },
+    'app.problem_update': {
+      'ru': 'Эта версия Сакины устарела. Обновите приложение, чаты останутся на месте.',
+      'tg': 'Ин версияи Сакина кӯҳна шуд. Барномаро навсозӣ кунед, сӯҳбатҳо дар ҷояшон мемонанд.',
+      'en': 'This version of Sakina is too old. Update the app; your chats stay where they are.',
+    },
+    'app.problem_internal': {
+      'ru': 'На нашей стороне что-то сломалось. Попробуйте ещё раз через минуту.',
+      'tg': 'Дар тарафи мо хатогӣ шуд. Баъди як дақиқа аз нав кӯшиш кунед.',
+      'en': 'Something broke on our side. Try again in a minute.',
+    },
+    'app.problem_bad_answer': {
+      'ru': 'Ответ сервера не читается. Попробуйте ещё раз или обновите Сакину.',
+      'tg': 'Ҷавоби сервер хонда намешавад. Аз нав кӯшиш кунед ё Сакинаро навсозӣ кунед.',
+      'en': 'The server’s answer could not be read. Try again, or update Sakina.',
+    },
+    'app.problem_upload': {
+      'ru': 'Не удалось отправить. Проверьте связь и попробуйте ещё раз.',
+      'tg': 'Фиристодан нашуд. Алоқаро санҷед ва аз нав кӯшиш кунед.',
+      'en': 'That could not be sent. Check your connection and try again.',
+    },
+    'app.problem_download': {
+      'ru': 'Не скачалось. Проверьте связь и попробуйте ещё раз.',
+      'tg': 'Боргирӣ нашуд. Алоқаро санҷед ва аз нав кӯшиш кунед.',
+      'en': 'The download did not finish. Check your connection and try again.',
+    },
+
+    'app.ended_you': {
+      'ru': 'Вы вышли из аккаунта на этом телефоне.',
+      'tg': 'Шумо дар ин телефон аз ҳисоб баромадед.',
+      'en': 'You signed out on this phone.',
+    },
+    'app.ended_by_device': {
+      'ru': 'Этот телефон отключили с устройства «{device}».',
+      'tg': 'Ин телефонро аз дастгоҳи «{device}» аз ҳисоб бароварданд.',
+      'en': 'This phone was signed out from “{device}”.',
+    },
+    'app.ended_by_other': {
+      'ru': 'Этот телефон отключили с другого устройства.',
+      'tg': 'Ин телефонро аз дастгоҳи дигар аз ҳисоб бароварданд.',
+      'en': 'This phone was signed out from another device.',
+    },
+    'app.ended_when': {'ru': 'Это было {when}.', 'tg': 'Ин {when} буд.', 'en': 'That was {when}.'},
+    'app.when_today': {'ru': 'сегодня в {time}', 'tg': 'имрӯз соати {time}', 'en': 'today at {time}'},
+    'app.when_yesterday': {
+      'ru': 'вчера в {time}',
+      'tg': 'дирӯз соати {time}',
+      'en': 'yesterday at {time}',
+    },
+    'app.when_date': {'ru': '{date} в {time}', 'tg': '{date}, соати {time}', 'en': '{date} at {time}'},
+
+    // A length of time as it follows «через», «баъди», "in".
+    'app.span.seconds.one': {'ru': '{n} секунду', 'tg': '{n} сония', 'en': '{n} second'},
+    'app.span.seconds.few': {'ru': '{n} секунды', 'tg': '{n} сония', 'en': '{n} seconds'},
+    'app.span.seconds.many': {'ru': '{n} секунд', 'tg': '{n} сония', 'en': '{n} seconds'},
+    'app.span.minutes.one': {'ru': '{n} минуту', 'tg': '{n} дақиқа', 'en': '{n} minute'},
+    'app.span.minutes.few': {'ru': '{n} минуты', 'tg': '{n} дақиқа', 'en': '{n} minutes'},
+    'app.span.minutes.many': {'ru': '{n} минут', 'tg': '{n} дақиқа', 'en': '{n} minutes'},
+    'app.span.hours.one': {'ru': '{n} час', 'tg': '{n} соат', 'en': '{n} hour'},
+    'app.span.hours.few': {'ru': '{n} часа', 'tg': '{n} соат', 'en': '{n} hours'},
+    'app.span.hours.many': {'ru': '{n} часов', 'tg': '{n} соат', 'en': '{n} hours'},
   };
 
-  String t(String key) {
-    final entry = _strings[key];
-    if (entry == null) return key;
-    return entry[locale.languageCode] ?? entry[fallbackLanguage] ?? key;
+  /// The sentence for [key] in the reader's language, with each `{place}` filled
+  /// from [vars]. A key nobody has gives the key itself.
+  String t(String key, [Map<String, Object> vars = const {}]) =>
+      pick(_strings.containsKey(key) ? _strings : screenWords, key, vars);
+
+  /// The sentence about [count] things: `<key>.one`, `.few` or `.many`, with
+  /// `{n}` filled with the count.
+  String n(String key, int count, [Map<String, Object> vars = const {}]) {
+    final full = '$key.${_form(count)}';
+    final table = _strings.containsKey(full) ? _strings : screenWords;
+    if (!table.containsKey(full)) return key;
+    return _fill(_sentence(table, full), {...vars, 'n': _number(count)}, full, const {'n'});
   }
+
+  /// Like [t], from a table of one's own.
+  String pick(
+    Map<String, Map<String, String>> table,
+    String key, [
+    Map<String, Object> vars = const {},
+  ]) {
+    if (!table.containsKey(key)) return key;
+    return _fill(_sentence(table, key), vars, key);
+  }
+
+  /// 'ru', 'tg' or 'en': the language the words are taken in.
+  String get language => languageNames.containsKey(locale.languageCode)
+      ? locale.languageCode
+      : fallbackLanguage;
+
+  /// A size of a file: '3,1 МБ', in English '3.1 MB'. The number and its unit
+  /// are held together by a no-break space.
+  String size(int bytes) {
+    final units = language == 'en' ? const ['B', 'KB', 'MB', 'GB'] : const ['Б', 'КБ', 'МБ', 'ГБ'];
+    final held = bytes < 0 ? 0 : bytes;
+    if (held < 1024) return '$held\u00a0${units[0]}';
+
+    var value = held / 1024;
+    var unit = 1;
+    // What would be written as 1024 of one unit is 1 of the next.
+    while (unit < units.length - 1 && value >= 1023.5) {
+      value /= 1024;
+      unit += 1;
+    }
+    var number = unit == 1 || value >= 99.95
+        ? value.round().toString()
+        : value.toStringAsFixed(1);
+    if (number.endsWith('.0')) number = number.substring(0, number.length - 2);
+    if (language != 'en') number = number.replaceFirst('.', ',');
+    return '$number\u00a0${units[unit]}';
+  }
+
+  String _sentence(Map<String, Map<String, String>> table, String key) =>
+      table[key]![language] ?? table[key]![fallbackLanguage] ?? key;
+
+  /// Which of the three forms a count takes. Russian has all three; in Tajik and
+  /// English one is one and every other count reads the same.
+  String _form(int count) {
+    final c = count.abs();
+    if (language != 'ru') return c == 1 ? 'one' : 'many';
+    final last = c % 10;
+    final two = c % 100;
+    if (last == 1 && two != 11) return 'one';
+    if (last >= 2 && last <= 4 && (two < 12 || two > 14)) return 'few';
+    return 'many';
+  }
+
+  /// Thousands are held apart by a no-break space from 10 000.
+  static String _number(int count) {
+    final digits = count.abs().toString();
+    final sign = count < 0 ? '-' : '';
+    if (digits.length < 5) return '$sign$digits';
+    final grouped = digits.replaceAllMapped(
+      RegExp(r'\B(?=(\d{3})+$)'),
+      (_) => '\u00a0',
+    );
+    return '$sign$grouped';
+  }
+
+  static final _place = RegExp(r'\{([a-zA-Z_][a-zA-Z0-9_]*)\}');
+
+  /// [sentence] with its places filled, in one pass, so that braces inside a
+  /// value stay as they are. Debug builds assert that places and values match;
+  /// see [fillPlaces] for what a release build shows.
+  static String _fill(
+    String sentence,
+    Map<String, Object> vars,
+    String key, [
+    Set<String> optional = const {},
+  ]) {
+    assert(() {
+      final places = {for (final match in _place.allMatches(sentence)) match[1]!};
+      final missing = places.difference(vars.keys.toSet());
+      final extra = vars.keys.toSet().difference(places).difference(optional);
+      return missing.isEmpty && extra.isEmpty;
+    }(), 'the places of "$key" and the values given do not match: ${vars.keys.toList()}');
+    return fillPlaces(sentence, vars);
+  }
+
+  /// The filling itself. A place without a value reads as an ellipsis, and a
+  /// value without a place is left out, so the line can still be read.
+  @visibleForTesting
+  static String fillPlaces(String sentence, Map<String, Object> vars) =>
+      sentence.replaceAllMapped(_place, (match) => vars[match[1]]?.toString() ?? '…');
 }
 
 /// Flutter ships no Tajik locale.
 ///
 /// `GlobalMaterialLocalizations` covers ~80 languages and `tg` is not one of
 /// them, so declaring `Locale('tg')` as supported trips an assertion at startup
-/// and, in release, leaves built-in widget strings ("Cancel", "Paste", the date
-/// picker) unlocalised. Every Tajik Flutter app hits this on day one.
+/// and, in release, leaves built-in widget strings ("Cancel", "Paste")
+/// unlocalised.
 ///
-/// These delegates claim `tg` and serve Russian for the framework's own strings
-/// — the pragmatic fallback, since Russian is already the second language of the
-/// audience. Sakina's own copy still comes from [L10n] in Tajik. The proper fix
-/// is contributing a Tajik ARB upstream to flutter_localizations; until then
-/// this keeps the framework honest instead of silently English.
+/// These delegates claim `tg`. The words the app can show (the text menu, close,
+/// back, search, and what a screen reader hears on a menu or a sheet) are
+/// Tajik; the rest, the date picker among them, is served in Russian, the second
+/// language of the audience. Contributing a Tajik ARB upstream to
+/// flutter_localizations would replace all of this.
+class _TajikMaterial extends MaterialLocalizationRu {
+  _TajikMaterial()
+      : super(
+          fullYearFormat: intl.DateFormat.y('ru'),
+          compactDateFormat: intl.DateFormat.yMd('ru'),
+          shortDateFormat: intl.DateFormat.yMMMd('ru'),
+          mediumDateFormat: intl.DateFormat.MMMEd('ru'),
+          longDateFormat: intl.DateFormat.yMMMMEEEEd('ru'),
+          yearMonthFormat: intl.DateFormat.yMMMM('ru'),
+          shortMonthDayFormat: intl.DateFormat.MMMd('ru'),
+          decimalFormat: intl.NumberFormat.decimalPattern('ru'),
+          twoDigitZeroPaddedFormat: intl.NumberFormat('00', 'ru'),
+        );
+
+  @override
+  String get copyButtonLabel => 'Нусха бардоштан';
+  @override
+  String get cutButtonLabel => 'Буридан';
+  @override
+  String get pasteButtonLabel => 'Гузоштан';
+  @override
+  String get selectAllButtonLabel => 'Ҳамаро интихоб кардан';
+  @override
+  String get lookUpButtonLabel => 'Маъно ҷустан';
+  @override
+  String get searchWebButtonLabel => 'Дар интернет ҷустан';
+  @override
+  String get shareButtonLabel => 'Мубодила кардан';
+  @override
+  String get scanTextButtonLabel => 'Матнро бо камера хондан';
+  @override
+  String get closeButtonLabel => 'Пӯшидан';
+  @override
+  String get closeButtonTooltip => 'Пӯшидан';
+  @override
+  String get backButtonTooltip => 'Бозгашт';
+  @override
+  String get cancelButtonLabel => 'Бекор кардан';
+  @override
+  String get okButtonLabel => 'Хуб';
+  @override
+  String get continueButtonLabel => 'Идома';
+  @override
+  String get deleteButtonTooltip => 'Нест кардан';
+  @override
+  String get clearButtonTooltip => 'Тоза кардан';
+  @override
+  String get moreButtonTooltip => 'Боз';
+  @override
+  String get showMenuTooltip => 'Кушодани меню';
+  @override
+  String get searchFieldLabel => 'Ҷустуҷӯ';
+  @override
+  String get modalBarrierDismissLabel => 'Пӯшидан';
+  @override
+  String get menuDismissLabel => 'Пӯшидани меню';
+  @override
+  String get popupMenuLabel => 'Меню';
+  @override
+  String get dialogLabel => 'Равзанаи муколама';
+  @override
+  String get alertDialogLabel => 'Огоҳӣ';
+  @override
+  String get scrimLabel => 'Парда';
+  @override
+  String get bottomSheetLabel => 'Равзанаи поён';
+}
+
+class _TajikCupertino extends CupertinoLocalizationRu {
+  _TajikCupertino()
+      : super(
+          fullYearFormat: intl.DateFormat.y('ru'),
+          dayFormat: intl.DateFormat.d('ru'),
+          weekdayFormat: intl.DateFormat.E('ru'),
+          mediumDateFormat: intl.DateFormat.MMMEd('ru'),
+          singleDigitHourFormat: intl.DateFormat('HH', 'ru'),
+          singleDigitMinuteFormat: intl.DateFormat.m('ru'),
+          doubleDigitMinuteFormat: intl.DateFormat('mm', 'ru'),
+          singleDigitSecondFormat: intl.DateFormat.s('ru'),
+          decimalFormat: intl.NumberFormat.decimalPattern('ru'),
+        );
+
+  @override
+  String get copyButtonLabel => 'Нусха бардоштан';
+  @override
+  String get cutButtonLabel => 'Буридан';
+  @override
+  String get pasteButtonLabel => 'Гузоштан';
+  @override
+  String get selectAllButtonLabel => 'Ҳамаро интихоб кардан';
+  @override
+  String get lookUpButtonLabel => 'Маъно ҷустан';
+  @override
+  String get searchWebButtonLabel => 'Дар интернет ҷустан';
+  @override
+  String get shareButtonLabel => 'Мубодила кардан';
+  @override
+  String get backButtonLabel => 'Бозгашт';
+  @override
+  String get cancelButtonLabel => 'Бекор кардан';
+  @override
+  String get clearButtonLabel => 'Тоза кардан';
+  @override
+  String get searchTextFieldPlaceholderLabel => 'Ҷустуҷӯ';
+  @override
+  String get modalBarrierDismissLabel => 'Пӯшидан';
+  @override
+  String get menuDismissLabel => 'Пӯшидани меню';
+  @override
+  String get alertDialogLabel => 'Огоҳӣ';
+  @override
+  String get noSpellCheckReplacementsLabel => 'Ивазкунӣ ёфт нашуд';
+}
+
+class _TajikWidgets extends WidgetsLocalizationRu {
+  const _TajikWidgets();
+
+  @override
+  String get copyButtonLabel => 'Нусха бардоштан';
+  @override
+  String get cutButtonLabel => 'Буридан';
+  @override
+  String get pasteButtonLabel => 'Гузоштан';
+  @override
+  String get selectAllButtonLabel => 'Ҳамаро интихоб кардан';
+  @override
+  String get lookUpButtonLabel => 'Маъно ҷустан';
+  @override
+  String get searchWebButtonLabel => 'Дар интернет ҷустан';
+  @override
+  String get shareButtonLabel => 'Мубодила кардан';
+}
+
 class _TajikMaterialDelegate extends LocalizationsDelegate<MaterialLocalizations> {
   const _TajikMaterialDelegate();
 
@@ -341,7 +711,10 @@ class _TajikMaterialDelegate extends LocalizationsDelegate<MaterialLocalizations
 
   @override
   Future<MaterialLocalizations> load(Locale locale) =>
-      GlobalMaterialLocalizations.delegate.load(const Locale('ru'));
+      // Loading Russian first brings in the date data the formats need.
+      GlobalMaterialLocalizations.delegate
+          .load(const Locale('ru'))
+          .then((_) => _TajikMaterial());
 
   @override
   bool shouldReload(_TajikMaterialDelegate old) => false;
@@ -355,7 +728,9 @@ class _TajikCupertinoDelegate extends LocalizationsDelegate<CupertinoLocalizatio
 
   @override
   Future<CupertinoLocalizations> load(Locale locale) =>
-      GlobalCupertinoLocalizations.delegate.load(const Locale('ru'));
+      GlobalCupertinoLocalizations.delegate
+          .load(const Locale('ru'))
+          .then((_) => _TajikCupertino());
 
   @override
   bool shouldReload(_TajikCupertinoDelegate old) => false;
@@ -369,7 +744,7 @@ class _TajikWidgetsDelegate extends LocalizationsDelegate<WidgetsLocalizations> 
 
   @override
   Future<WidgetsLocalizations> load(Locale locale) =>
-      GlobalWidgetsLocalizations.delegate.load(const Locale('ru'));
+      SynchronousFuture<WidgetsLocalizations>(const _TajikWidgets());
 
   @override
   bool shouldReload(_TajikWidgetsDelegate old) => false;

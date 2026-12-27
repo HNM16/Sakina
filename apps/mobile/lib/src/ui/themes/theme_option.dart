@@ -13,7 +13,8 @@ import 'package:flutter/material.dart';
 ///
 /// ## Adding a theme
 ///
-/// A file in this directory, a class here, and a line in `themes.dart`.
+/// One file in this directory, with the palette and the class, and a line in
+/// `themes.dart`.
 /// Nothing counts or names them anywhere else — not the picker, not the
 /// settings screen, not `main.dart`.
 @immutable
@@ -38,5 +39,6 @@ abstract class SakinaThemeOption {
   /// a dozen themes stays readable.
   Brightness get brightness;
 
-  ThemeData build();
+  /// The theme, for the phone's own platform unless one is named.
+  ThemeData build({TargetPlatform? platform});
 }

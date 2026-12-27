@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12 and later, where the system draws the launch screen itself.
+     Day and night differ only in the colours and the boolean they point at. -->
+<resources>
+    <!-- The window while the process starts: plain ground and the mark. -->
+    <style name="LaunchTheme" parent="@android:style/Theme.Light.NoTitleBar">
+        <item name="android:windowBackground">@drawable/launch_background</item>
+        <item name="android:windowSplashScreenBackground">@color/sakina_ground</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_mark</item>
+        <item name="android:windowLightStatusBar">@bool/sakina_dark_icons</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightNavigationBar">@bool/sakina_dark_icons</item>
+    </style>
+    <!-- The window behind the app once it runs. -->
+    <style name="NormalTheme" parent="@android:style/Theme.Light.NoTitleBar">
+        <item name="android:windowBackground">@color/sakina_ground</item>
+        <item name="android:windowLightStatusBar">@bool/sakina_dark_icons</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightNavigationBar">@bool/sakina_dark_icons</item>
+    </style>
+</resources>

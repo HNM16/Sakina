@@ -1,23 +1,20 @@
 // MOTION: НАФАС — a skeleton breathes while content is being read.
 import 'package:flutter/material.dart';
 
+import '../l10n.dart';
 import '../layout.dart';
 import '../motion.dart';
 import '../theme.dart';
 
-/// A shimmering placeholder block.
+/// A block in the place of something that is still being read.
 ///
-/// The shimmer is the part of a skeleton that usually gets accessibility wrong:
-/// it is a looping animation, so under reduce-motion it must stop entirely
-/// rather than slow down. Here that means a flat block in the same colour —
-/// still a skeleton, still communicating "something is coming", with nothing
-/// moving.
+/// It breathes, and under reduce-motion it stands still in the same colour. A
+/// screen of them then says "Loading" in words, since a still block does not:
+/// see [ChatListSkeleton] and [MessageListSkeleton].
 ///
-/// It is also the part that usually gets *performance* wrong. One
-/// [AnimationController] per skeleton block on a twelve-row list is twelve
-/// controllers ticking every frame on a phone that has better things to do, so
-/// [Skeleton] takes its animation from an inherited [SkeletonPulse] and the
-/// whole screen shares one.
+/// All of a screen breathe from one controller, [SkeletonPulse], and each only
+/// paints itself a little lighter: no block has a layer of its own and none is
+/// built again on the way.
 class Skeleton extends StatelessWidget {
   const Skeleton({
     super.key,
@@ -32,26 +29,85 @@ class Skeleton extends StatelessWidget {
   final double radius;
 
   @override
-  Widget build(BuildContext context) {
-    final palette = SakinaPalette.of(context);
-    final pulse = SkeletonPulse.maybeOf(context);
+  Widget build(BuildContext context) => SizedBox(
+        width: width,
+        height: height,
+        child: CustomPaint(
+          painter: _BlockPainter(
+            color: SakinaPalette.of(context).raised,
+            radius: radius,
+            pulse: SakinaMotion.reduced(context)
+                ? null
+                : SkeletonPulse.maybeOf(context),
+          ),
+        ),
+      );
+}
 
-    final block = Container(
-      width: width,
-      height: height,
-      decoration: BoxDecoration(
-        color: palette.line,
-        borderRadius: BorderRadius.circular(radius),
-      ),
+class _BlockPainter extends CustomPainter {
+  _BlockPainter({
+    required this.color,
+    required this.radius,
+    required this.pulse,
+  }) : super(repaint: pulse);
+
+  final Color color;
+  final double radius;
+  final Animation<double>? pulse;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    // Never to nothing: a block that comes and goes reads as flashing.
+    const floor = SakinaMotion.nafasFloor;
+    final strength = floor + (1 - floor) * (pulse?.value ?? 1);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(radius)),
+      Paint()..color = color.withValues(alpha: color.a * strength),
     );
+  }
 
-    if (pulse == null || SakinaMotion.reduced(context)) return block;
+  @override
+  bool shouldRepaint(_BlockPainter old) =>
+      old.color != color || old.radius != radius || old.pulse != pulse;
+}
 
-    return FadeTransition(
-      // Never fades to nothing. A block that disappears and reappears reads as
-      // flashing; one that breathes between 0.45 and 1 reads as loading.
-      opacity: pulse.drive(Tween(begin: 0.45, end: 1.0)),
-      child: block,
+/// Says that a screen is being read: to a screen reader always, and on the
+/// screen itself when nothing on it moves.
+class _Loading extends StatelessWidget {
+  const _Loading({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final words = L10n.of(context).t('kit.loading');
+    return Semantics(
+      container: true,
+      label: words,
+      excludeSemantics: true,
+      child: SkeletonPulse(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (SakinaMotion.reduced(context))
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  SakinaSpace.x16,
+                  SakinaSpace.x12,
+                  SakinaSpace.x16,
+                  SakinaSpace.x8,
+                ),
+                child: Text(
+                  words,
+                  textAlign: TextAlign.center,
+                  style: SakinaType.sub
+                      .copyWith(color: SakinaPalette.of(context).ink2),
+                ),
+              ),
+            Expanded(child: child),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -81,17 +137,17 @@ class _SkeletonPulseState extends State<SkeletonPulse> with SingleTickerProvider
   late final Animation<double> _animation =
       CurvedAnimation(parent: _controller, curve: SakinaMotion.both);
 
-  bool _started = false;
-
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_started) return;
-    _started = true;
-    // reverse: true rather than repeat(): a sawtooth pulse snaps back to dim at
-    // the top of each cycle, which is exactly the flashing this is meant to
-    // avoid.
-    if (!SakinaMotion.reduced(context)) _controller.repeat(reverse: true);
+    if (SakinaMotion.reduced(context)) {
+      _controller.stop();
+    } else if (!_controller.isAnimating) {
+      // reverse: true rather than repeat(): a sawtooth pulse snaps back to dim
+      // at the top of each cycle, which is exactly the flashing this is meant
+      // to avoid.
+      _controller.repeat(reverse: true);
+    }
   }
 
   @override
@@ -129,7 +185,7 @@ class ChatListSkeleton extends StatelessWidget {
   Widget build(BuildContext context) {
     final layout = SakinaLayout.of(context);
 
-    return SkeletonPulse(
+    return _Loading(
       child: ListView.builder(
         // Nothing here scrolls meaningfully; it exists for a few hundred
         // milliseconds and must not steal a fling that was meant for the real
@@ -137,12 +193,9 @@ class ChatListSkeleton extends StatelessWidget {
         physics: const NeverScrollableScrollPhysics(),
         itemCount: rows,
         itemBuilder: (context, index) => Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: layout.gutter,
-            vertical: 4,
-          ),
+          padding: EdgeInsets.symmetric(horizontal: layout.gutter),
           child: SizedBox(
-            height: SakinaLayout.tapTarget + 8,
+            height: 72,
             child: Row(
               children: [
                 Skeleton(
@@ -150,7 +203,7 @@ class ChatListSkeleton extends StatelessWidget {
                   height: layout.avatarSize,
                   radius: layout.avatarSize / 2,
                 ),
-                SizedBox(width: layout.gutter * 0.75),
+                const SizedBox(width: SakinaSpace.x12),
                 Expanded(
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
@@ -160,9 +213,9 @@ class ChatListSkeleton extends StatelessWidget {
                       // number: a skeleton that reshuffles on every rebuild is a
                       // distraction, and guardrail G17 rules out randomised
                       // jitter used to look human.
-                      Skeleton(width: 120 + (index % 3) * 34, height: 13),
-                      const SizedBox(height: 7),
-                      Skeleton(width: 180 + (index % 4) * 26, height: 11),
+                      Skeleton(width: 120 + (index % 3) * 34, height: 12),
+                      const SizedBox(height: 10),
+                      Skeleton(width: 180 + (index % 4) * 26, height: 10),
                     ],
                   ),
                 ),
@@ -202,7 +255,7 @@ class MessageListSkeleton extends StatelessWidget {
     final layout = SakinaLayout.of(context);
     final available = layout.detailPaneWidth - layout.gutter * 2;
 
-    return SkeletonPulse(
+    return _Loading(
       child: ListView.builder(
         physics: const NeverScrollableScrollPhysics(),
         padding: EdgeInsets.symmetric(vertical: layout.gap),
@@ -216,7 +269,7 @@ class MessageListSkeleton extends StatelessWidget {
               child: Skeleton(
                 width: (available * fraction).clamp(80.0, layout.bubbleMaxWidth(available)),
                 height: 38,
-                radius: 16,
+                radius: SakinaShape.of(context).bubble,
               ),
             ),
           );

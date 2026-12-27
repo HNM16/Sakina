@@ -22,8 +22,12 @@
       "",
       "narrow is ours, and it sits INSIDE compact: 344dp (Galaxy Z Fold outer",
       "screen) is 60dp tighter than a 404dp iPhone, and that gap is the",
-      "difference between a composer with room for a label and one without."
+      "difference between a composer with room for a label and one without.",
+      "",
+      "tight is the approved design's: at this width and under, the side",
+      "margins drop from 16 to 12 and the Android header from 64 to 56."
     ],
+    "tight": 343,
     "narrow": 375,
     "compact": 600,
     "medium": 840

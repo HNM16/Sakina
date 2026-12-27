@@ -66,6 +66,7 @@ check(
 );
 
 const expected = {
+  tightWidth: matrix.breakpoints.tight,
   narrowWidth: matrix.breakpoints.narrow,
   compactWidth: matrix.breakpoints.compact,
   mediumWidth: matrix.breakpoints.medium,
@@ -85,6 +86,7 @@ for (const [name, want] of Object.entries(expected)) {
 // The layout rules, ported. Kept to the exact shape of the Dart so a reader can
 // diff them by eye; pass 1 is what stops them silently disagreeing.
 // ---------------------------------------------------------------------------
+const TIGHT = constants.tightWidth;
 const NARROW = constants.narrowWidth;
 const COMPACT = constants.compactWidth;
 const MEDIUM = constants.mediumWidth;
@@ -98,7 +100,7 @@ function layoutFor(width) {
   const usesTwoPane = windowSize !== "compact";
   const listPaneWidth = usesTwoPane ? Math.min(Math.max(width * 0.36, 300), 400) : width;
   const detailPaneWidth = usesTwoPane ? width - listPaneWidth : width;
-  const gutter = isNarrow ? 12 : 16;
+  const gutter = width <= TIGHT ? 12 : 16;
   return {
     isNarrow,
     windowSize,
@@ -107,10 +109,10 @@ function layoutFor(width) {
     detailPaneWidth,
     gutter,
     gap: isNarrow ? 10 : 14,
-    avatarSize: isNarrow ? 40 : 48,
+    avatarSize: 52,
     contentMaxWidth: Math.min(detailPaneWidth, READABLE),
     bubbleMaxWidth: (available) =>
-      Math.min(available * (isNarrow ? 0.86 : 0.78), READABLE * 0.8),
+      Math.min(available * (isNarrow ? 0.86 : 0.82), READABLE * 0.8),
   };
 }
 
@@ -153,8 +155,8 @@ for (const device of matrix.devices) {
   }
 
   // The vertical budget: app bar, composer, and both safe-area insets must
-  // leave room for at least a few messages.
-  const chrome = 56 + 56 + device.safeTop + device.safeBottom;
+  // leave room for at least a few messages. The taller of the two bars.
+  const chrome = constants.tallBarHeight + 56 + device.safeTop + device.safeBottom;
   if (device.h - chrome < 240) {
     problems.push(`${device.name}: only ${device.h - chrome} vertical for messages`);
   }

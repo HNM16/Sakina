@@ -1,6 +1,7 @@
 // MOTION: GESTURE — the bubble follows the finger and settles when let go.
 import 'package:flutter/material.dart';
 
+import '../../../l10n.dart';
 import '../../../motion.dart';
 import '../../../theme.dart';
 
@@ -136,8 +137,9 @@ class _SwipeToReplyState extends State<SwipeToReply> with SingleTickerProviderSt
 
   @override
   Widget build(BuildContext context) {
-    if (!widget.enabled) return widget.child;
-
+    // The same tree when the gesture is off, so that a message keeps its state
+    // when it becomes one that can be answered.
+    final enabled = widget.enabled;
     final palette = SakinaPalette.of(context);
     final sign = Directionality.of(context) == TextDirection.rtl ? -1.0 : 1.0;
     final reveal = (_offset / SwipeToReply.threshold).clamp(0.0, 1.0);
@@ -145,15 +147,18 @@ class _SwipeToReplyState extends State<SwipeToReply> with SingleTickerProviderSt
     return GestureDetector(
       // Horizontal only, and the vertical drag falls through to the list, so
       // scrolling a conversation never accidentally arms a reply.
-      onHorizontalDragStart: _onStart,
-      onHorizontalDragUpdate: _onUpdate,
-      onHorizontalDragEnd: _onEnd,
-      onHorizontalDragCancel: () => setState(() {
-        _offset = 0;
-        _passed = false;
-        _fromBackEdge = false;
-      }),
-      behavior: HitTestBehavior.opaque,
+      onHorizontalDragStart: enabled ? _onStart : null,
+      onHorizontalDragUpdate: enabled ? _onUpdate : null,
+      onHorizontalDragEnd: enabled ? _onEnd : null,
+      onHorizontalDragCancel: enabled
+          ? () => setState(() {
+                _offset = 0;
+                _passed = false;
+                _fromBackEdge = false;
+              })
+          : null,
+      behavior:
+          enabled ? HitTestBehavior.opaque : HitTestBehavior.deferToChild,
       child: Stack(
         children: [
           // The arrow sits under the bubble and is revealed by the drag, rather
@@ -173,7 +178,7 @@ class _SwipeToReplyState extends State<SwipeToReply> with SingleTickerProviderSt
                     child: Icon(
                       Icons.reply,
                       size: 20,
-                      color: reveal >= 1 ? palette.saffron : palette.muted,
+                      color: reveal >= 1 ? palette.saffron : palette.ink2,
                     ),
                   ),
                 ),
@@ -210,13 +215,12 @@ class ReplyPreview extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = SakinaPalette.of(context);
-    final accent = Theme.of(context).colorScheme.primary;
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
       child: Row(
         children: [
-          Container(width: 2.5, height: 34, color: accent),
+          Container(width: 2.5, height: 34, color: palette.ink),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -227,10 +231,8 @@ class ReplyPreview extends StatelessWidget {
                   author,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context)
-                      .textTheme
-                      .labelMedium
-                      ?.copyWith(color: accent, fontWeight: FontWeight.w600),
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      color: palette.ink, fontWeight: FontWeight.w600),
                 ),
                 Text(
                   preview,
@@ -239,7 +241,7 @@ class ReplyPreview extends StatelessWidget {
                   style: Theme.of(context)
                       .textTheme
                       .bodySmall
-                      ?.copyWith(color: palette.muted),
+                      ?.copyWith(color: palette.ink2),
                 ),
               ],
             ),
@@ -247,8 +249,8 @@ class ReplyPreview extends StatelessWidget {
           IconButton(
             onPressed: onCancel,
             icon: const Icon(Icons.close, size: 18),
-            tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
-            constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+            tooltip: L10n.of(context).t('app.close_reply'),
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
             padding: EdgeInsets.zero,
           ),
         ],
@@ -264,6 +266,7 @@ class QuotedMessage extends StatelessWidget {
     required this.author,
     required this.preview,
     this.onTap,
+    this.mine = false,
   });
 
   final String author;
@@ -272,18 +275,23 @@ class QuotedMessage extends StatelessWidget {
   /// Jumps to the original. Null when it is not in the loaded history.
   final VoidCallback? onTap;
 
+  /// True inside my own bubble, which takes its own words' colours.
+  final bool mine;
+
   @override
   Widget build(BuildContext context) {
-    final accent = Theme.of(context).colorScheme.primary;
+    final palette = SakinaPalette.of(context);
+    final words = mine ? palette.mineInk : palette.ink;
+    final quiet = mine ? palette.mineInk2 : palette.theirsInk2;
 
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(6),
       child: Container(
         margin: const EdgeInsets.only(bottom: 5),
-        padding: const EdgeInsets.only(left: 8, top: 2, bottom: 2),
+        padding: const EdgeInsetsDirectional.only(start: 8, top: 2, bottom: 2),
         decoration: BoxDecoration(
-          border: BorderDirectional(start: BorderSide(color: accent, width: 2.5)),
+          border: BorderDirectional(start: BorderSide(color: words, width: 2.5)),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -296,14 +304,18 @@ class QuotedMessage extends StatelessWidget {
               style: Theme.of(context)
                   .textTheme
                   .labelSmall
-                  ?.copyWith(color: accent, fontWeight: FontWeight.w600),
+                  ?.copyWith(color: words, fontWeight: FontWeight.w600),
             ),
-            Text(
-              preview,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
+            if (preview.isNotEmpty)
+              Text(
+                preview,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context)
+                    .textTheme
+                    .bodySmall
+                    ?.copyWith(color: quiet),
+              ),
           ],
         ),
       ),

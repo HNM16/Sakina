@@ -2,6 +2,13 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+/// Whether this is drawn the iPhone way: corners, bar height, the way a finger
+/// is answered. Read from the theme, so that a test can choose.
+bool isApple(BuildContext context) {
+  final platform = Theme.of(context).platform;
+  return platform == TargetPlatform.iOS || platform == TargetPlatform.macOS;
+}
+
 /// One place that knows how wide the screen is and what that means.
 ///
 /// The device matrix this is built against lives in
@@ -11,7 +18,9 @@ import 'package:flutter/material.dart';
 ///
 /// Two rules govern everything in this file:
 ///
-///  1. **Nothing branches on a device.** There is no `isIPhone`, no model list.
+///  1. **Nothing branches on a device.** There is no model list, and no width or
+///     height that stands for one phone. [isApple] asks which system the app is
+///     drawn for, never which device.
 ///     The matrix exists to establish the *range* the layout has to survive —
 ///     320 to 834 logical units — and to give the verifier real widths to run
 ///     the rules at. A layout that needs to know it is on an iPhone 15 is a
@@ -43,6 +52,17 @@ class SakinaLayout {
   /// layout drops the least important thing instead of squeezing all four.
   static const double narrowWidth = 375;
 
+  /// At this width and under, the side margins drop to 12 and the Android bar
+  /// to 56, as the approved design has it.
+  static const double tightWidth = 343;
+
+  /// A turned phone this high or lower has the 56 bar on Android too.
+  static const double shortHeight = 480;
+
+  /// The header's height: 56, and 64 on an Android phone with room for it.
+  static const double barHeight = 56;
+  static const double tallBarHeight = 64;
+
   /// Material 3 compact/medium boundary. Below it, one pane.
   static const double compactWidth = 600;
 
@@ -67,7 +87,7 @@ class SakinaLayout {
 
   /// Beyond this a message column stops being readable and starts being a
   /// banner. Tablets get margins, not 800-unit-wide bubbles.
-  static const double readableColumnWidth = 720;
+  static const double readableColumnWidth = 600;
 
   final double width;
   final double height;
@@ -132,25 +152,33 @@ class SakinaLayout {
 
   double get detailPaneWidth => usesTwoPane ? width - listPaneWidth : width;
 
-  /// Horizontal breathing room. Twelve on a Fold outer screen is not stinginess
-  /// — at 344 units, 16-unit gutters cost 9% of the line.
-  double get gutter => isNarrow ? 12 : 16;
+  /// Horizontal breathing room: 16, and 12 only where the phone is 343 wide or
+  /// less.
+  double get gutter => width <= tightWidth ? 12 : 16;
+
+  /// The header's height for this screen; see [barHeightFor].
+  static double barHeightFor(Size size, {required bool apple}) {
+    final tight = size.width <= tightWidth;
+    final turned = size.width > size.height && size.height <= shortHeight;
+    return apple || tight || turned ? barHeight : tallBarHeight;
+  }
 
   /// Vertical rhythm between grouped things. Brand rule 4 is space instead of
   /// lines, which makes this token do the work a divider would.
   double get gap => isNarrow ? 10 : 14;
 
-  double get avatarSize => isNarrow ? 40 : 48;
+  /// The picture in a row of the chat list.
+  double get avatarSize => 52;
 
   /// How wide a message bubble may get.
   ///
   /// The fraction goes *up* on narrow screens, which looks backwards until you
-  /// run the numbers: 78% of a 344-unit Fold is 268 units, and a Tajik word
-  /// like "Хабарнигорӣ" plus a timestamp and a tick does not fit in 268 at an
+  /// run the numbers: 82% of a 344-unit Fold is 282 units, and a Tajik word
+  /// like "Хабарнигорӣ" plus a timestamp and a tick need every one of them at an
   /// accessibility text size. The cap at [readableColumnWidth] * 0.8 is what
   /// stops a tablet from rendering a two-word reply across 600 units.
   double bubbleMaxWidth(double availableWidth) {
-    final fraction = isNarrow ? 0.86 : 0.78;
+    final fraction = isNarrow ? 0.86 : 0.82;
     return math.min(availableWidth * fraction, readableColumnWidth * 0.8);
   }
 
