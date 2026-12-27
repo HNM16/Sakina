@@ -3,6 +3,7 @@
 // if a word is missing, ask. The kit's own words (kit.*) are used where they fit.
 (() => {
   const w = (ru, tg, en) => ({ ru, tg, en });
+  const calls = window.Sakina.open('calls'); // while they are closed, nothing speaks of them
   window.Sakina.strings({
     /* shared */
     'people.kind.group': w('Группа', 'Гурӯҳ', 'Group'),
@@ -66,7 +67,8 @@
     'people.person.not_same': w('Имя похоже, но это не {name}.', 'Номаш монанд аст, аммо ин {name} нест.', 'The name is similar, but this is not {name}.'),
     'people.person.block': w('Заблокировать', 'Манъ кардан', 'Block'),
     'people.person.unblock': w('Разблокировать', 'Манъро бардоштан', 'Unblock'),
-    'people.person.blocked_note': w('Этот человек не может вам писать и звонить. Ему об этом не сообщили.', 'Ин шахс ба шумо навишта ва занг зада наметавонад. Ба ӯ хабар нарафтааст.', 'This person cannot write to you or call you. They were not told.'),
+    'people.person.blocked_note': calls ? w('Этот человек не может вам писать и звонить. Ему об этом не сообщили.', 'Ин шахс ба шумо навишта ва занг зада наметавонад. Ба ӯ хабар нарафтааст.', 'This person cannot write to you or call you. They were not told.')
+      : w('Этот человек не может вам писать. Ему об этом не сообщили.', 'Ин шахс ба шумо навишта наметавонад. Ба ӯ хабар нарафтааст.', 'This person cannot write to you. They were not told.'),
     'people.person.blocked_snack': w('Человек заблокирован', 'Дигар ба шумо навишта наметавонад', 'They can no longer write to you'),
     'people.person.unblocked_snack': w('Снова может вам писать', 'Боз ба шумо навишта метавонад', 'They can write to you again'),
     'people.person.in_room': w('В группе «{room}»', 'Дар гурӯҳи «{room}»', 'In “{room}”'),

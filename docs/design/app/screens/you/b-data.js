@@ -36,7 +36,7 @@
   // Calls are not written down twice: they are added up from the list on the Calls
   // tab, so the list and the month cannot differ.
   const CALL_MB = 0.6; // a minute, sent and received
-  const callsMb = (since) => Math.round((S.people?.calls ?? []).reduce((n, x) => n + (dayOf(x.time) >= since ? x.min ?? 0 : 0), 0) * CALL_MB);
+  const callsMb = (since) => Math.round((S.open('calls') ? S.people?.calls ?? [] : []).reduce((n, x) => n + (dayOf(x.time) >= since ? x.min ?? 0 : 0), 0) * CALL_MB);
   // Two pictures of a heavy month, in MB without the calls. `price` is what loading by itself would have taken.
   const NEAR = { photos: 89, voice: 38, files: 27, price: { none: 0, voice: 38, photos: 214 } };
   const OVER = { photos: 101, voice: 42, files: 29, price: { none: 0, voice: 42, photos: 236 } };
@@ -113,7 +113,7 @@
         children: [
           `<div class="you-sum"><p class="t-large">${esc(B.mb(v.used))}${v.limit === '0' ? '' : ` <span class="you-of">${esc(t('you.of', { limit: B.amount(v.limit) }))}</span>`}</p>`,
           `<p class="t-body">${esc(sentence(v))}</p><p class="t-sub">${esc(t('you.data.since', { date: date(start) }))}</p></div>`,
-          `<dl class="you-bill t-body">${line(t('you.photos'), B.mb(v.month.photos))}${line(t('kit.video'), B.mb(v.month.videos))}${line(t('you.voice'), B.mb(v.month.voice))}${line(t('you.calls'), B.mb(v.month.calls))}${line(t('you.files'), B.mb(v.month.files))}${line(t('you.data.text'), t('you.data.text_size'))}</dl>`,
+          `<dl class="you-bill t-body">${line(t('you.photos'), B.mb(v.month.photos))}${line(t('kit.video'), B.mb(v.month.videos))}${line(t('you.voice'), B.mb(v.month.voice))}${S.open('calls') ? line(t('you.calls'), B.mb(v.month.calls)) : ''}${line(t('you.files'), B.mb(v.month.files))}${line(t('you.data.text'), t('you.data.text_size'))}</dl>`,
           `<div class="you-price" role="radiogroup" aria-labelledby="you-auto"><h2 class="you-ask t-row" id="you-auto">${esc(t('you.auto'))}</h2>`,
           kit.section({ children: radios, foot: esc(foot) }),
           '</div>',

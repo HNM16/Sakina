@@ -257,7 +257,7 @@
       const about = V.night(p, W.now) ? [clock, seen] : [seen, clock];
       sub = p.stranger || closed ? [p.handle && `@${p.handle}`] : about.some(Boolean) ? about : [p.handle && `@${p.handle}`];
       go = `people/person?id=${id}`;
-      if (!closed) action = { icon: 'call', label: t('conversations.call'), ...(state === 'offline' ? { act: 'no-call' } : { go: S.people.callRef(p) }) };
+      if (!closed && S.open('calls')) action = { icon: 'call', label: t('conversations.call'), ...(state === 'offline' ? { act: 'no-call' } : { go: S.people.callRef(p) }) };
     } else if (e.kind === 'group') {
       // Out of the group I am not one of those counted, and its page has nothing for me to do.
       const out = gone({ e, state });
@@ -344,7 +344,7 @@
   const clockTime = (v) => /^\d\d:\d\d$/.test(v ?? '');
   /** Puts each call with this person under its day, at its hour. The list of calls has the newest first. */
   const withCalls = (list, id) => {
-    const all = S.people?.calls ?? [];
+    const all = S.open('calls') ? S.people?.calls ?? [] : [];
     const out = [...list];
     for (let i = all.length - 1; i >= 0; i--) {
       const call = all[i];

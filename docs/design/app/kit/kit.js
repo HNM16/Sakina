@@ -262,7 +262,8 @@
     // Nothing to count while the list first loads, or for someone who has only just arrived.
     const none = c?.state === 'empty' || (active === 'chats' && c?.state === 'loading') || Array.isArray(S.arrival?.started);
     const waiting = none ? 0 : (S.world.chats ?? []).filter((x) => x.unread > 0 && !x.muted && !x.archived).length;
-    const items = TABS.map(([tab, icon]) => {
+    // A closed section, looked at in the gallery, is drawn as it will be: with all four.
+    const items = TABS.filter(([tab]) => S.open(tab) || !S.open(active)).map(([tab, icon]) => {
       const on = tab === active;
       const label = t(`kit.tab.${tab}`);
       const n = tab === 'chats' ? waiting : tab === 'calls' && !none ? missedCalls(active) : 0;

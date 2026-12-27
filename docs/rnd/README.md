@@ -10,6 +10,9 @@ Two jobs, and the first is not less important than the second.
 
 ## Who
 
+Round one had the six people below. From round two there are seventeen, with ten desks:
+[`docs/DEPARTMENTS.md`](../DEPARTMENTS.md).
+
 | Role | Model | Does |
 | --- | --- | --- |
 | R&D manager | Opus 5.6, extra high | Turns notes into a short list of proposals, defends them |

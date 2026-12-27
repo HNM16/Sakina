@@ -14,6 +14,9 @@ times and never produced one report. What changed:
 
 ## Who
 
+**The full roster since 27 December 2026 is in [`docs/DEPARTMENTS.md`](../DEPARTMENTS.md).** The table below
+is how the first rounds were staffed.
+
 Managers and seniors run on Opus 5.6 at extra-high effort. Employees run on
 Sonnet 5.6 at high effort. Managers write the brief and review pictures;
 employees build.

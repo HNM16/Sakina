@@ -4,6 +4,7 @@
 (() => {
 const S = window.Sakina;
 const w = (ru, tg, en) => ({ ru, tg, en });
+const calls = S.open('calls'); // while they are closed, nothing speaks of them
 S.strings({
   // data
   'you.date_1': w('{n}\u00a0января', '{n}\u00a0январ', '{n}\u00a0January'),
@@ -65,15 +66,18 @@ S.strings({
   'you.notify.groups': w('Группы', 'Гурӯҳҳо', 'Groups'),
   'you.notify.channels': w('Каналы', 'Каналҳо', 'Channels'),
   'you.notify.night': w('Ночью без звука', 'Шабона бе садо', 'Quiet at night'),
-  'you.notify.night_sub': w('С {from} до {to}, звонки слышно', 'Аз {from} то {to}, занг шунида мешавад', 'From {from} to {to}, calls still ring'),
+  'you.notify.night_sub': calls ? w('С {from} до {to}, звонки слышно', 'Аз {from} то {to}, занг шунида мешавад', 'From {from} to {to}, calls still ring')
+    : w('С {from} до {to}', 'Аз {from} то {to}', 'From {from} to {to}'),
   'you.notify.lock': w('Текст на заблокированном экране', 'Матн дар экрани қулф', 'Message text on the lock screen'),
   'you.notify.lock_sub': w('Если выключить, видно только имя', 'Агар хомӯш кунед, танҳо ном намоён аст', 'When off, only the name shows'),
   'you.notify.off_title': w('Уведомления выключены', 'Огоҳиномаҳо хомӯшанд', 'Notifications are off'),
-  'you.notify.off_body': w('О новых сообщениях и звонках вы узнаете, только когда откроете Сакину.', 'Аз паёмҳо ва зангҳои нав танҳо баъди кушодани Сакина хабардор мешавед.', 'You will find out about messages and calls only when you open Sakina.'),
+  'you.notify.off_body': calls ? w('О новых сообщениях и звонках вы узнаете, только когда откроете Сакину.', 'Аз паёмҳо ва зангҳои нав танҳо баъди кушодани Сакина хабардор мешавед.', 'You will find out about messages and calls only when you open Sakina.')
+    : w('О новых сообщениях вы узнаете, только когда откроете Сакину.', 'Аз паёмҳои нав танҳо баъди кушодани Сакина хабардор мешавед.', 'You will find out about messages only when you open Sakina.'),
   'you.notify.turn_on': w('Включить', 'Фаъол кардан', 'Turn on'),
   // the phone itself says no; the button has the words people/scan uses for the same thing
   'you.notify.denied_title': w('Телефон не пропускает уведомления', 'Телефон ба огоҳиномаҳо иҷозат намедиҳад', 'Your phone is blocking notifications'),
-  'you.notify.denied_body': w('Разрешите их в настройках телефона. Пока о новых сообщениях и звонках вы узнаете, только когда откроете Сакину.', 'Дар танзимоти телефон ба онҳо иҷозат диҳед. То он вақт аз паёмҳо ва зангҳои нав танҳо баъди кушодани Сакина хабардор мешавед.', 'Allow them in the phone’s settings. Until then you will find out about messages and calls only when you open Sakina.'),
+  'you.notify.denied_body': calls ? w('Разрешите их в настройках телефона. Пока о новых сообщениях и звонках вы узнаете, только когда откроете Сакину.', 'Дар танзимоти телефон ба онҳо иҷозат диҳед. То он вақт аз паёмҳо ва зангҳои нав танҳо баъди кушодани Сакина хабардор мешавед.', 'Allow them in the phone’s settings. Until then you will find out about messages and calls only when you open Sakina.')
+    : w('Разрешите их в настройках телефона. Пока о новых сообщениях вы узнаете, только когда откроете Сакину.', 'Дар танзимоти телефон ба онҳо иҷозат диҳед. То он вақт аз паёмҳои нав танҳо баъди кушодани Сакина хабардор мешавед.', 'Allow them in the phone’s settings. Until then you will find out about messages only when you open Sakina.'),
   'you.notify.settings': w('Открыть настройки', 'Танзимотро кушодан', 'Open settings'),
   // privacy
   'you.privacy.seen': w('Кто видит, когда я в сети', 'Кӣ дар шабака буданамро мебинад', 'Who can see when I am online'),
@@ -89,9 +93,11 @@ S.strings({
   'you.privacy.clock_sub': w('Если выключить, не будет видно, что у вас ночь', 'Агар хомӯш кунед, намебинанд, ки дар ҷойи шумо шаб аст', 'When off, people cannot see that it is night for you'),
   // blocked; "манъ" is the word on the person's page
   'you.blocked': w('Заблокированные', 'Манъшудагон', 'Blocked people'),
-  'you.blocked.foot': w('Они не могут писать вам и звонить.', 'Онҳо ба шумо навишта ва занг зада наметавонанд.', 'They cannot write to you or call you.'),
+  'you.blocked.foot': calls ? w('Они не могут писать вам и звонить.', 'Онҳо ба шумо навишта ва занг зада наметавонанд.', 'They cannot write to you or call you.')
+    : w('Они не могут вам писать.', 'Онҳо ба шумо навишта наметавонанд.', 'They cannot write to you.'),
   'you.blocked.empty_title': w('Здесь никого нет', 'Дар ин ҷо касе нест', 'Nobody here'),
-  'you.blocked.empty_body': w('Заблокировать человека можно на его странице. После этого он не сможет вам писать и звонить.', 'Одамро дар саҳифаи худаш манъ кардан мумкин. Баъд ӯ ба шумо навишта ва занг зада наметавонад.', 'You can block someone on their own page. After that they cannot write to you or call you.'),
+  'you.blocked.empty_body': calls ? w('Заблокировать человека можно на его странице. После этого он не сможет вам писать и звонить.', 'Одамро дар саҳифаи худаш манъ кардан мумкин. Баъд ӯ ба шумо навишта ва занг зада наметавонад.', 'You can block someone on their own page. After that they cannot write to you or call you.')
+    : w('Заблокировать человека можно на его странице. После этого он не сможет вам писать.', 'Одамро дар саҳифаи худаш манъ кардан мумкин. Баъд ӯ ба шумо навишта наметавонад.', 'You can block someone on their own page. After that they cannot write to you.'),
   // devices
   'you.city.moscow': w('Москва', 'Маскав', 'Moscow'),
   'you.city.khujand': w('Худжанд', 'Хуҷанд', 'Khujand'),

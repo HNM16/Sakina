@@ -89,7 +89,7 @@
         : [who,
           p.bio ? `<p class="people-pad air t-body">${c.esc(p.bio)}</p>` : '',
           // A button that cannot ring is not shown.
-          `<div class="people-pair">${write}${offline ? '' : k.button({ label: c.t('people.person.call'), go: P.callRef(p) })}</div>`,
+          `<div class="people-pair">${write}${offline || !S.open('calls') ? '' : k.button({ label: c.t('people.person.call'), go: P.callRef(p) })}</div>`,
           admin,
           media(c, p),
           shared.length ? k.section({ title: c.t('people.person.shared'), children: sharedRows }) : '',

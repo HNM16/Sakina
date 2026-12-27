@@ -97,11 +97,16 @@
   const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   /* ---- sections -------------------------------------------------------------
-   * The four sections lie side by side in the order of the tab bar, and changing
-   * section moves that strip: from Чаты to Профиль it runs through Звонки and Обзор.
+   * The open sections lie side by side in the order of the tab bar, and changing
+   * section moves that strip: with all four, from Чаты to Профиль it runs through Звонки and Обзор.
    * A tap during the run turns the strip from where it is, not from where it was going.
    */
-  const STRIP = ['chats', 'calls', 'explore', 'profile'];
+  // Closed for the first version: drawn and kept, but nothing in the app leads to them.
+  // Take a name out of this list and the section is back, with everything that opens it.
+  const CLOSED = ['calls', 'explore'];
+  /** Whether a section can be opened. The gallery still shows the closed ones by their address. */
+  S.open = (section) => !CLOSED.includes(section);
+  const STRIP = ['chats', 'calls', 'explore', 'profile'].filter(S.open);
   const RUN = { 1: 280, 2: 340, 3: 400 }; // ms, by how many sections it crosses
   const GLIDE = 'cubic-bezier(.32, .08, .12, 1)'; // off at once, long and soft at the end
   let shown = null; // the section on the screen, and
