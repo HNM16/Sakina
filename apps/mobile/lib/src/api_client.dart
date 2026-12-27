@@ -184,10 +184,20 @@ class ApiClient {
     if (response.statusCode >= 400) {
       final error = decoded is Map ? decoded['error'] : null;
       if (error is! Map || error['code'] is! String) {
+        // Something on the way answered instead of the server, or the server is
+        // not there. The number says as much as the words would have.
+        final wait = int.tryParse(response.headers['retry-after'] ?? '');
         throw ApiException(
-          'bad_answer',
+          switch (response.statusCode) {
+            413 => 'payload_too_large',
+            426 => 'update_required',
+            429 => 'rate_limited',
+            >= 500 => 'internal',
+            _ => 'bad_answer',
+          },
           'an answer that could not be read',
           status: response.statusCode,
+          details: {if (wait != null) 'retry_after': wait},
         );
       }
       final details = Map<String, dynamic>.from(error)
@@ -298,9 +308,10 @@ class ApiClient {
     return _shaped(() => AuthTokens.fromJson(res));
   }
 
-  /// Ends the sign-in of this phone at the server.
-  Future<void> logout() async {
-    final token = _refreshToken;
+  /// Tells the server that the sign-in of [refreshToken] is over, or the one of
+  /// this phone when nothing is given.
+  Future<void> logout([String? refreshToken]) async {
+    final token = refreshToken ?? _refreshToken;
     if (token == null) return;
     await call(
       'POST',

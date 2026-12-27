@@ -30,14 +30,24 @@ import 'phone.dart';
 /// [ApiException]: 'network', 'upload_failed', 'download_failed' or
 /// 'file_too_large'.
 class MediaService {
-  /// [cacheFolder] stands in for the phone's cache folder in tests.
-  MediaService(this._api, {Future<Directory> Function()? cacheFolder})
-      : _root = cacheFolder ?? getApplicationCacheDirectory;
+  /// The two folders stand in for the phone's own in tests: [cacheFolder] for
+  /// the one it may empty, [ownFolder] for the one it does not.
+  MediaService(
+    this._api, {
+    Future<Directory> Function()? cacheFolder,
+    Future<Directory> Function()? ownFolder,
+  })  : _root = cacheFolder ?? getApplicationCacheDirectory,
+        _own = ownFolder ?? cacheFolder ?? getApplicationSupportDirectory;
 
   final ApiClient _api;
   final Future<Directory> Function() _root;
+  final Future<Directory> Function() _own;
   final _picker = ImagePicker();
   Directory? _cacheDir;
+  Directory? _waitingDir;
+
+  /// What was taken to wait in this run. Its message may not be written yet.
+  final _taken = <String>{};
 
   /// Downloads in flight, so that two who ask for one key share one request.
   final _loading = <String, Future<File>>{};
@@ -138,6 +148,94 @@ class MediaService {
   }
 
   // -------------------------------------------------------------------------
+  // Waiting to be taken to storage
+  // -------------------------------------------------------------------------
+
+  Future<Directory> _waitingFolder() async {
+    final existing = _waitingDir;
+    if (existing != null && existing.existsSync()) return existing;
+    final dir = Directory(p.join((await _own()).path, 'outgoing'));
+    await dir.create(recursive: true);
+    await Phone.keepOutOfBackups(dir.path);
+    return _waitingDir = dir;
+  }
+
+  /// Takes what was chosen into a folder of our own, where it waits as long as
+  /// its message does, and gives the name it is found under. The phone's own
+  /// pickers leave a copy in a folder that may be emptied at any time; that copy
+  /// is moved, and anything else is copied.
+  Future<String> keep(PickedMedia media, {required String id}) async {
+    final name = _nameFor('$id${p.extension(media.name).toLowerCase()}');
+    _taken.add(name);
+    final path = p.join((await _waitingFolder()).path, name);
+    final passing = [(await _root()).path, Directory.systemTemp.path];
+    if (passing.any((folder) => p.isWithin(folder, media.file.path))) {
+      try {
+        await media.file.rename(path);
+        return name;
+      } on FileSystemException {
+        // On another disk, so it is copied.
+      }
+    }
+    await media.file.copy(path);
+    return name;
+  }
+
+  /// The file that waits under [name], or null when it is not here.
+  Future<File?> waiting(String name) async {
+    final file = File(p.join((await _waitingFolder()).path, _nameFor(name)));
+    return await file.exists() ? file : null;
+  }
+
+  /// [waiting] without waiting for the disk; null also when the folder was not
+  /// looked at in this run.
+  File? waitingNow(String name) {
+    final folder = _waitingDir;
+    if (folder == null) return null;
+    final file = File(p.join(folder.path, _nameFor(name)));
+    return file.existsSync() ? file : null;
+  }
+
+  /// The file under [name] is in storage as [key]: it is kept like one that was
+  /// downloaded.
+  Future<void> arrived(String name, {required String key}) async {
+    final file = await waiting(name);
+    if (file == null) return;
+    try {
+      final kept = _nameFor(key);
+      _known[kept] = await file.rename(p.join((await _cache()).path, kept));
+    } on FileSystemException {
+      await letGo(name);
+    }
+  }
+
+  Future<void> letGo(String name) async {
+    try {
+      await (await waiting(name))?.delete();
+    } on FileSystemException catch (err) {
+      debugPrint('a file that waited stayed (${err.runtimeType})');
+    }
+  }
+
+  /// Removes every file whose message is not here any more: all but [names], and
+  /// all of them when nothing is said.
+  Future<void> letGoOfOthers([Set<String>? names]) async {
+    final keep = {if (names != null) ...names.map(_nameFor).followedBy(_taken)};
+    await for (final entry in (await _waitingFolder()).list(followLinks: false)) {
+      if (!keep.contains(p.basename(entry.path))) {
+        await letGo(p.basename(entry.path));
+      }
+    }
+  }
+
+  /// What a file is called until the server has said it.
+  static String kindFor(String mime) => switch (mime.split('/').first) {
+        'image' => 'image',
+        'video' => 'video',
+        _ => 'file',
+      };
+
+  // -------------------------------------------------------------------------
   // Uploading
   // -------------------------------------------------------------------------
 
@@ -145,12 +243,14 @@ class MediaService {
   ///
   /// The server refuses a type or a size before any bytes move, so a refusal
   /// costs one small request rather than an upload. [onProgress] goes from 0 to
-  /// 1 as the file is read on its way out.
+  /// 1 as the file is read on its way out. When [givenUp] completes the transfer
+  /// stops.
   Future<Map<String, dynamic>> upload({
     required String chatId,
     required PickedMedia media,
     String? caption,
     void Function(double progress)? onProgress,
+    Future<void>? givenUp,
   }) async {
     final ticket = await _api.requestUpload(
       chatId: chatId,
@@ -170,7 +270,8 @@ class MediaService {
       Uri.parse(ticket.url),
       file: media.file,
       length: media.size,
-      abortTrigger: watch.expired,
+      abortTrigger:
+          givenUp == null ? watch.expired : Future.any([watch.expired, givenUp]),
       onBytes: (count) {
         sent += count;
         watch.moved();
@@ -348,10 +449,12 @@ class MediaService {
     }
   }
 
-  /// Empties the folder of downloaded files.
+  /// Empties the folder of downloaded files. What waits to be sent stays, and
+  /// from here on only for as long as its message does.
   Future<void> clearCache() async {
     _cleared += 1;
     _known.clear();
+    _taken.clear();
     final dir = await _cache();
     await for (final entry in dir.list(followLinks: false)) {
       try {

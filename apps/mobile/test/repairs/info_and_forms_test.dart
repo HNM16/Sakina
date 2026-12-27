@@ -4,7 +4,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:sakina/src/api_client.dart';
 import 'package:sakina/src/l10n_problems.dart';
+import 'package:sakina/src/models.dart';
 import 'package:sakina/src/motion.dart';
+import 'package:sakina/src/theme.dart';
+import 'package:sakina/src/ui/sections/chats/chat_avatar.dart';
 import 'package:sakina/src/ui/sections/chats/chat_info_screen.dart';
 import 'package:sakina/src/ui/sections/chats/chat_list_screen.dart';
 import 'package:sakina/src/ui/sections/chats/create_chat_screen.dart';
@@ -135,6 +138,92 @@ void main() {
     await openInfo(
         tester, FakeRepository(api: server([]), chats: [chat()]));
     expect(find.text(ru.n('people.n.members', 3)), findsOneWidget);
+  });
+
+  testWidgets('the page of a chat shows the picture of that chat', (tester) async {
+    await openInfo(tester, FakeRepository(api: server([]), chats: [chat()]));
+    final picture = tester.widget<ChatAvatar>(find.byType(ChatAvatar).first);
+    expect((picture.chat.id, picture.size), ('c1', 96));
+    expect(find.byType(ChorkhonaMark), findsNothing);
+  });
+
+  group('a group whose answer was lost', () {
+    late List<Map<String, dynamic>> chats;
+    late List<String> asked;
+    late int lost;
+
+    Map<String, dynamic> room(String id, {String role = 'owner'}) => {
+          'id': id,
+          'kind': 'channel',
+          'title': 'Ном',
+          'role': role,
+          'last_seq': 0,
+          'read_up_to_seq': 0,
+          'member_count': 1,
+          'members': const <Object>[],
+        };
+
+    ApiClient api() => apiWith((request) async {
+          asked.add('${request.method} ${request.url.path}');
+          if (request.method == 'GET') return answer({'chats': chats});
+          chats.add(room('c${chats.length}'));
+          if (lost-- > 0) throw http.ClientException('no road');
+          return answer(chats.last);
+        });
+
+    Future<List<ChatSummary?>> make(WidgetTester tester) async {
+      phone(tester, const Size(400, 900));
+      final made = <ChatSummary?>[];
+      final known = [ChatSummary.fromJson(room('c0'))];
+      await tester.pumpWidget(frame(Builder(
+        builder: (context) => TextButton(
+          onPressed: () async => made.add(await Navigator.of(context)
+              .push(SakinaPageRoute<ChatSummary>(
+                  builder: (_) => CreateChatScreen(
+                      api: api(), kind: 'channel', selfId: 'me', known: () => known)))),
+          child: const Text('open'),
+        ),
+      )));
+      await tester.tap(find.text('open'));
+      await settle(tester);
+      await tester.enterText(find.byType(TextField).first, 'Ном');
+      await settle(tester);
+      await tester.tap(find.text(ru.t('create')));
+      await settle(tester);
+      return made;
+    }
+
+    setUp(() {
+      asked = [];
+      chats = [room('c0')];
+    });
+
+    testWidgets('is found by the second try, and not made twice', (tester) async {
+      lost = 1;
+      final made = await make(tester);
+      expect(made, isEmpty);
+      await tester.tap(find.text(ru.t('create')));
+      await settle(tester);
+      expect(made.single!.id, 'c1');
+      expect(asked, ['POST /v1/chats', 'GET /v1/chats']);
+    });
+
+    testWidgets('is made when it was not there', (tester) async {
+      lost = 1;
+      final made = await make(tester);
+      chats.removeLast();
+      await tester.tap(find.text(ru.t('create')));
+      await settle(tester);
+      expect(made.single!.id, 'c1');
+      expect(asked, ['POST /v1/chats', 'GET /v1/chats', 'POST /v1/chats']);
+    });
+
+    testWidgets('is one request when the answer came', (tester) async {
+      lost = 0;
+      final made = await make(tester);
+      expect(made.single!.id, 'c1');
+      expect(asked, ['POST /v1/chats']);
+    });
   });
 
   testWidgets('30 a channel says it is private once', (tester) async {

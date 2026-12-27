@@ -217,12 +217,17 @@ class LocalStore {
   static const _owner = 'owner';
 
   /// Says who is signed in. What another person left here is removed; what this
-  /// one wrote and did not get out stays, and goes out.
+  /// one wrote and did not get out stays, and goes out under their name.
   Future<void> claim(String userId) async {
     final rows = await _db.query('facts', where: 'name = ?', whereArgs: [_owner]);
     final before = rows.isEmpty ? null : rows.first['value'] as String?;
     if (before == userId) return;
     if (before != null) await clear();
+    await _db.delete(
+      'messages',
+      where: "state <> 'sent' AND sender_id <> ?",
+      whereArgs: [userId],
+    );
     await _db.insert(
       'facts',
       {'name': _owner, 'value': userId},
@@ -788,6 +793,26 @@ class LocalStore {
         return rows.isEmpty ? null : Message.fromRow(rows.first);
       });
 
+  /// Gives a message that has not left another payload. Null when it left or is
+  /// not here.
+  Future<Message?> setPayload(
+    String chatId,
+    String clientId,
+    Map<String, dynamic> payload,
+  ) =>
+      _db.transaction((txn) async {
+        const where = 'chat_id = ? AND client_id = ? AND seq IS NULL';
+        final args = [chatId, clientId];
+        await txn.update(
+          'messages',
+          {'payload_json': jsonEncode(payload)},
+          where: where,
+          whereArgs: args,
+        );
+        final rows = await txn.query('messages', where: where, whereArgs: args);
+        return rows.isEmpty ? null : Message.fromRow(rows.first);
+      });
+
   /// Removes a message that never left. False when it did.
   Future<bool> discard(String chatId, String clientId) async {
     final removed = await _db.delete(
@@ -813,6 +838,21 @@ class LocalStore {
   /// How many messages never left, the failed ones too.
   Future<int> unsentCount() async =>
       _int(await _db.rawQuery("SELECT COUNT(*) AS n FROM messages WHERE state <> 'sent'")) ?? 0;
+
+  /// The chats they were written in, the one written in first at the front.
+  Future<List<String>> chatsWithUnsent() async => [
+        for (final row in await _db.rawQuery(
+          "SELECT chat_id FROM messages WHERE state <> 'sent'"
+          ' GROUP BY chat_id ORDER BY MIN(created_at)',
+        ))
+          row['chat_id'] as String,
+      ];
+
+  /// The files that messages here still wait to take to storage.
+  Future<Set<String>> filesWaiting() async {
+    final rows = await _db.query('messages', where: "state <> 'sent'");
+    return rows.map((row) => Message.fromRow(row).here).nonNulls.toSet();
+  }
 
   // ---------------------------------------------------------------- where we are
 

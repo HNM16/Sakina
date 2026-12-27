@@ -1,5 +1,5 @@
-// What a person is called and the circle that stands for them, wherever they
-// appear: in a list, in a header, on their own page.
+// What a person or a chat is called and the circle that stands for them, wherever
+// they appear: in a list, in a header, on their own page.
 import 'package:flutter/material.dart';
 
 import '../l10n.dart';
@@ -18,6 +18,26 @@ String personName(L10n l10n, {String? known, PublicUser? user}) {
   final username = user?.username;
   if (username != null && username.isNotEmpty) return '@$username';
   return l10n.t('profile_unnamed');
+}
+
+/// The last name known for a person, or null when there never was one.
+typedef NameOf = String? Function(String userId);
+
+/// What a chat is called: its title, the other person in a direct chat, or the
+/// saved messages.
+String chatTitle(
+  L10n l10n,
+  ChatSummary chat, {
+  required String selfId,
+  required NameOf nameOf,
+}) {
+  final title = chat.title;
+  if (title != null && title.trim().isNotEmpty) return title;
+  final others = chat.members.where((m) => m.id != selfId).toList();
+  if (others.isEmpty) return l10n.t('kit.saved');
+  return others
+      .map((m) => personName(l10n, known: nameOf(m.id), user: m))
+      .join(', ');
 }
 
 /// The letter in a picture circle: the first whole character of [name], never a

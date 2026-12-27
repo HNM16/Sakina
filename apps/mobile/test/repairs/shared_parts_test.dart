@@ -135,6 +135,58 @@ void main() {
     });
   }
 
+  for (final (platform, size, language, scale, up) in [
+    (TargetPlatform.android, const Size(320, 640), 'tg', 1.0, 320.0),
+    (TargetPlatform.android, const Size(320, 640), 'ru', 1.5, 320.0),
+    (TargetPlatform.iOS, const Size(375, 667), 'ru', 1.5, 336.0),
+    (TargetPlatform.iOS, const Size(320, 640), 'tg', 1.5, 336.0),
+    (TargetPlatform.android, const Size(393, 852), 'ru', 1.0, 320.0),
+  ]) {
+    testWidgets(
+        'why a chat was not started is read over the keyboard '
+        '(${size.width.round()}x${size.height.round()}, $language, $scale)',
+        (tester) async {
+      final l10n = words(language);
+      phone(tester, size);
+      final repository = FakeRepository(
+        api: apiWith((_) async => refusal('bad_request')),
+      );
+      await tester.pumpWidget(frame(
+        ChatListScreen(repository: repository, media: FakeMedia()),
+        language: language,
+        textScale: scale,
+        platform: platform,
+      ));
+      await settle(tester);
+      await tester.tap(find.byType(FloatingActionButton));
+      await settle(tester);
+      await tester.tap(find.widgetWithText(ListTile, l10n.t('conversations.new_chat')));
+      await settle(tester);
+      keyboard(tester, up);
+      await settle(tester);
+
+      final dialog = find.byType(SakinaDialog);
+      final go = find.descendant(of: dialog, matching: find.byType(FilledButton));
+      await tester.ensureVisible(go);
+      await settle(tester);
+      await tester.tap(go);
+      await settle(tester);
+
+      final why = find.byType(SakinaReason);
+      expect(why, findsOneWidget);
+      final at = tester.getRect(why);
+      final view = tester.getRect(
+          find.descendant(of: dialog, matching: find.byType(Scrollable)).first);
+      expect(at.top, greaterThanOrEqualTo(view.top));
+      expect(at.bottom, lessThanOrEqualTo(view.bottom));
+      expect(at.bottom, lessThanOrEqualTo(size.height - up));
+      expect(tester.takeException(), isNull);
+      if (go.hitTestable().evaluate().isEmpty) {
+        expect(tester.widget<Scrollbar>(find.byType(Scrollbar)).thumbVisibility, isTrue);
+      }
+    });
+  }
+
   testWidgets('a question takes the time it is given, and none with less movement',
       (tester) async {
     phone(tester);
@@ -203,7 +255,8 @@ void main() {
     ]) {
       await tester.pumpWidget(frame(page, textScale: 1.5));
       await settle(tester);
-      final circle = find.byType(PersonCircle);
+      // The circle of a chat has a sign and no letter.
+      final circle = find.byWidgetPredicate((w) => w is PersonCircle && w.glyph == null);
       expect(circle, findsOneWidget);
       expect(tester.getSize(circle), Size.square(side));
       final letter = find.descendant(of: circle, matching: find.byType(Text));

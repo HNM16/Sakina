@@ -1,4 +1,5 @@
 "CFBundleDisplayName" = "Sakina";
-"NSCameraUsageDescription" = "To take a photo or video and send it.";
+"NSCameraUsageDescription" = "To take a photo and send it.";
 "NSPhotoLibraryUsageDescription" = "To choose a photo or video and send it.";
-"NSMicrophoneUsageDescription" = "So that a video you record has sound.";
+"NSMicrophoneUsageDescription" = "To record sound when you start a recording yourself.";
+"NSAppleMusicUsageDescription" = "To choose music and send it.";

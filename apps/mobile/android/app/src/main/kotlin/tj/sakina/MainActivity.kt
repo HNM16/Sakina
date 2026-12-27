@@ -2,6 +2,7 @@ package tj.sakina
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -32,7 +33,22 @@ class MainActivity : FlutterActivity() {
         preferHighestRefreshRate()
     }
 
-    /** The display mode with the same resolution and the most frames. */
+    override fun onResume() {
+        super.onResume()
+        preferHighestRefreshRate()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        preferHighestRefreshRate()
+    }
+
+    /**
+     * The display mode with the same resolution and the most frames. Asked
+     * again when the app comes back and when the screen changes: the person may
+     * have set another resolution meanwhile, or unfolded the phone, and a mode
+     * belongs to one screen at one resolution.
+     */
     private fun preferHighestRefreshRate() {
         val screen: Display = if (Build.VERSION.SDK_INT >= 30) {
             display ?: return
@@ -47,6 +63,7 @@ class MainActivity : FlutterActivity() {
                     it.physicalHeight == current.physicalHeight
             }
             .maxByOrNull { it.refreshRate } ?: return
+        if (window.attributes.preferredDisplayModeId == fastest.modeId) return
         window.attributes = window.attributes.apply { preferredDisplayModeId = fastest.modeId }
     }
 

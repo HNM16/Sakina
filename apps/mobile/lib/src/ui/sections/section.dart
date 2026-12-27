@@ -27,6 +27,7 @@ class SectionScope {
     required this.repository,
     required this.media,
     required this.selfName,
+    this.selfEmail,
     required this.language,
     required this.onLanguageChanged,
     required this.themeId,
@@ -46,6 +47,9 @@ class SectionScope {
   /// What the server called this account at sign-in, or null for one that has
   /// never been named.
   final String? selfName;
+
+  /// The address the codes for this account go to, when it is known here.
+  final String? selfEmail;
 
   /// The language the user picked, or null to follow the phone.
   final String? language;

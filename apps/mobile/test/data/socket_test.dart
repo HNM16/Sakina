@@ -95,6 +95,26 @@ void main() {
     expect(socket.current, SocketStatus.connected);
   });
 
+  socketTest('an open connection that says nothing more is replaced by a new one',
+      (tester, server, socket) async {
+    await socket.connect(token: 'access', deviceId: 'device');
+    await settle(tester);
+    // Every ping is answered, and the connection stays.
+    for (var i = 0; i < 5; i++) {
+      await settle(tester, SocketClient.pingEvery);
+    }
+    expect(server.wires, hasLength(1));
+
+    server.onFrame = (wire, kind, data) => wire == server.wires.first;
+    await settle(tester, SocketClient.pingEvery);
+    expect(socket.current, SocketStatus.connected);
+    await settle(tester, SocketClient.pingEvery);
+    expect(socket.current, SocketStatus.disconnected);
+    await settle(tester, const Duration(milliseconds: 1400));
+    expect(server.wires, hasLength(2));
+    expect(socket.current, SocketStatus.connected);
+  });
+
   socketTest('a connection that is never opened is given up after twenty seconds',
       (tester, server, socket) async {
     server.silent = true;

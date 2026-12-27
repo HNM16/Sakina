@@ -41,4 +41,26 @@ void main() {
     await tester.pumpAndSettle();
     expect(sentence, findsNothing);
   });
+
+  testWidgets('one that ended with no reason says that it did, and that the chats are there',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({'language': 'ru'});
+    final session = await Session.load(vault: MemoryTokenVault());
+    phone(tester, const Size(400, 900));
+    await tester.pumpWidget(frame(AuthScreen(
+      api: apiWith((_) async => answer(const {'resend_after': 60})),
+      session: session,
+      onSignedIn: () {},
+      onLanguageChanged: session.setLanguage,
+      ended: const ApiException('unauthorized', '', status: 401),
+    )));
+    await tester.pumpAndSettle();
+    for (final key in [
+      'arrival.ended.title',
+      'arrival.ended.unknown',
+      'arrival.ended.kept',
+    ]) {
+      expect(find.text(ru.t(key)), findsOneWidget, reason: key);
+    }
+  });
 }

@@ -96,6 +96,12 @@ class Message {
 
   bool get isMedia => type == 'media';
 
+  /// The file of an attachment that still has to be taken to storage, by its
+  /// name in the folder of `MediaService`. It is a matter of this phone and is
+  /// never sent; when the file is in storage, [mediaKey] is in its place.
+  static const hereField = 'here';
+  String? get here => payload[hereField] as String?;
+
   /// The `seq` of the message this one answers, or null.
   ///
   /// seq rather than id because it is per-chat and gapless, so resolving a

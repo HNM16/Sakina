@@ -92,6 +92,31 @@ void main() {
     expect(gradle, contains(r'if (isDemo) "$sakinaId.demo" else sakinaId'));
   });
 
+  test('the bundle and the APK of each processor have one version code', () {
+    expect(read('android/gradle.properties'),
+        contains('\nforce-version-code-ignoring-abi=true\n'));
+    expect(read('android/app/build.gradle.kts'),
+        contains('versionCode = flutter.versionCode\n'));
+    expect(read('scripts/build-android.mjs'),
+        contains('"build", "appbundle", "--release"'));
+  });
+
+  test('the most frames a second are asked for whenever the app comes back', () {
+    final activity = Directory('$main/kotlin')
+        .listSync(recursive: true)
+        .whereType<File>()
+        .singleWhere((f) => f.path.endsWith('MainActivity.kt'))
+        .readAsStringSync();
+    for (final moment in ['onCreate', 'onResume', 'onConfigurationChanged']) {
+      expect(
+        RegExp('override fun $moment\\([^)]*\\) \\{[^}]*preferHighestRefreshRate\\(\\)')
+            .hasMatch(activity),
+        isTrue,
+        reason: moment,
+      );
+    }
+  });
+
   test('each kind of build has its name in three languages', () {
     String name(String kind, String values) =>
         RegExp(r'<string name="app_name">(.*)</string>')
@@ -183,19 +208,30 @@ void main() {
 
   test('each thing the iPhone asks for has its reason in three languages', () {
     const asked = [
+      // file_picker can open the music on the phone.
+      'NSAppleMusicUsageDescription',
       'NSCameraUsageDescription',
       'NSPhotoLibraryUsageDescription',
       'NSMicrophoneUsageDescription',
     ];
     final info = plist('$runner/Info.plist') as Map<String, Object>;
+    // The camera of the app takes photos, and its reason names nothing else.
+    final films = Directory('lib')
+        .listSync(recursive: true)
+        .whereType<File>()
+        .any((f) => f.readAsStringSync().contains('pickVideo(fromCamera: true)'));
     for (final language in languages) {
       final strings = {
         for (final line in RegExp(r'^"(\w+)" = "(.+)";$', multiLine: true)
             .allMatches(read('$runner/$language.lproj/InfoPlist.strings')))
           line[1]!: line[2]!,
       };
-      expect(strings.keys, containsAll([...asked, 'CFBundleDisplayName']),
+      expect(strings.keys, unorderedEquals([...asked, 'CFBundleDisplayName']),
           reason: language);
+      final video = RegExp('видео|video', caseSensitive: false);
+      for (final key in ['NSCameraUsageDescription', 'NSMicrophoneUsageDescription']) {
+        expect(strings[key]!.contains(video), films, reason: '$key in $language');
+      }
       // Info.plist carries the Russian, the development language.
       if (language == 'ru') {
         for (final key in asked) {

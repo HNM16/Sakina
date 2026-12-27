@@ -5,6 +5,7 @@ import '../../../api_client.dart';
 import '../../../l10n.dart';
 import '../../../l10n_problems.dart';
 import '../../../layout.dart';
+import '../../../models.dart';
 import '../../../theme.dart';
 
 
@@ -30,6 +31,7 @@ class CreateChatScreen extends StatefulWidget {
     required this.api,
     required this.kind,
     required this.selfId,
+    this.known = _none,
   });
 
   final ApiClient api;
@@ -37,6 +39,10 @@ class CreateChatScreen extends StatefulWidget {
   /// `group` or `channel`.
   final String kind;
   final String selfId;
+
+  /// The chats that are on this phone.
+  final List<ChatSummary> Function() known;
+  static List<ChatSummary> _none() => const [];
 
   @override
   State<CreateChatScreen> createState() => _CreateChatScreenState();
@@ -53,7 +59,26 @@ class _CreateChatScreenState extends State<CreateChatScreen> {
   String? _error;
   String? _handleError;
 
+  /// What was asked for when no answer came: its name, and the chats there were
+  /// before. The server may have made it all the same.
+  ({String title, Set<String> before})? _unanswered;
+
   bool get _isChannel => widget.kind == 'channel';
+
+  /// The room that was made although its answer did not come here.
+  Future<ChatSummary?> _madeAlready(String title) async {
+    final asked = _unanswered;
+    if (asked == null || asked.title != title) return null;
+    for (final chat in await widget.api.listChats()) {
+      if (chat.kind == widget.kind &&
+          chat.title == title &&
+          chat.role == 'owner' &&
+          !asked.before.contains(chat.id)) {
+        return chat;
+      }
+    }
+    return null;
+  }
 
   @override
   void initState() {
@@ -123,10 +148,14 @@ class _CreateChatScreenState extends State<CreateChatScreen> {
       _error = null;
     });
 
+    final title = _titleController.text.trim();
+    final before = _unanswered?.before ?? {for (final chat in widget.known()) chat.id};
+
     try {
-      final title = _titleController.text.trim();
       final description = _descriptionController.text.trim();
-      final chat = _isChannel
+      final made = await _madeAlready(title);
+      _unanswered = null;
+      final chat = made ?? (_isChannel
           ? await widget.api.createChannel(
               title: title,
               username: _handleController.text.trim().toLowerCase(),
@@ -137,11 +166,14 @@ class _CreateChatScreenState extends State<CreateChatScreen> {
               title: title,
               memberIds: _memberIds,
               description: description,
-            );
+            ));
 
       if (!mounted) return;
       Navigator.of(context).pop(chat);
     } catch (err) {
+      if (err is ApiException && (err.isNetwork || err.code == 'bad_answer')) {
+        _unanswered = (title: title, before: before);
+      }
       if (!mounted) return;
       final sentence = L10n.of(context).problem(err);
       setState(() => _error = sentence);
@@ -251,7 +283,10 @@ class _CreateChatScreenState extends State<CreateChatScreen> {
                     autocorrect: false,
                     textInputAction: TextInputAction.done,
                     onSubmitted: (_) => _addMember(),
-                    decoration: InputDecoration(hintText: l10n.t('add_by_id')),
+                    decoration: InputDecoration(
+                      hintText: l10n.t('add_by_id'),
+                      hintMaxLines: 3,
+                    ),
                   ),
                 ),
                 SizedBox(width: layout.gap / 2),

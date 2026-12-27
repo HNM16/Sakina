@@ -30,6 +30,15 @@ Future<void> settle(WidgetTester tester) async {
   }
 }
 
+/// What stands in an empty field is there to its last word.
+void isWhole(WidgetTester tester, String hint) {
+  final words = tester.renderObject<RenderParagraph>(find.descendant(
+    of: find.text(hint),
+    matching: find.byType(RichText),
+  ));
+  expect(words.didExceedMaxLines, isFalse, reason: hint);
+}
+
 /// Every control on the screen that a finger or a screen reader can press.
 void everyControlIsHighEnough(WidgetTester tester, String where) {
   final screenOf =
@@ -153,6 +162,7 @@ void main() {
       await tester.tap(find.widgetWithText(ListTile, tg.t('conversations.new_chat')));
       await settle(tester);
       everyControlIsHighEnough(tester, 'direct chat dialog');
+      isWhole(tester, tg.t('peer_id_hint'));
       await tester.tap(find.text(tg.t('kit.cancel')));
       await settle(tester);
       await tester.tap(find.byType(FloatingActionButton));
@@ -221,12 +231,6 @@ void main() {
       await settle(tester);
       // The newest message, which is at the foot of the list.
       final newest = find.textContaining('Нарафт', findRichText: true);
-      await tester.scrollUntilVisible(newest, 300,
-          scrollable: find
-              .descendant(
-                  of: find.byType(ListView), matching: find.byType(Scrollable))
-              .first,
-          maxScrolls: 100);
       await settle(tester);
       await tester.longPress(newest.first);
       await settle(tester);
@@ -306,6 +310,9 @@ void main() {
             selfId: 'me')));
         await settle(tester);
         everyControlIsHighEnough(tester, kind);
+        await tester.scrollUntilVisible(find.text(tg.t('add_by_id')), 100,
+            scrollable: find.byType(Scrollable).first);
+        isWhole(tester, tg.t('add_by_id'));
         await tester.enterText(find.byType(TextField).first, longName);
         await settle(tester);
         await tester.scrollUntilVisible(find.byType(FilledButton), 200,

@@ -1,12 +1,17 @@
 import 'dart:io';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sakina/src/api_client.dart';
 import 'package:sakina/src/chat_repository.dart';
+import 'package:sakina/src/l10n_problems.dart';
 import 'package:sakina/src/media_service.dart';
 import 'package:sakina/src/models.dart';
+import 'package:sakina/src/socket_client.dart';
 import 'package:sakina/src/ui/motion_primitives.dart';
 import 'package:sakina/src/ui/sections/chats/chat_screen.dart';
+import 'package:sakina/src/ui/sections/chats/swipe_to_reply.dart';
 
 import 'support.dart';
 
@@ -35,6 +40,63 @@ Finder said(String words) => find.textContaining(words, findRichText: true);
 void main() {
   final ru = words('ru');
   setUpAll(loadFonts);
+
+  group('what stands in a chat about sending', () {
+    testWidgets('words that could not be kept are back in the field, with the answer',
+        (tester) async {
+      final repository = FakeRepository(messages: [text('як')])..full = true;
+      await open(tester, repository);
+      await tester.drag(said('як'), const Offset(-90, 0));
+      await settle(tester);
+      expect(find.byTooltip(ru.t('app.close_reply')), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'ҷавоб');
+      await tester.pump();
+      await tester.tap(find.byTooltip(ru.t('kit.send')));
+      await settle(tester);
+
+      expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, 'ҷавоб');
+      expect(find.byTooltip(ru.t('app.close_reply')), findsOneWidget);
+      // Over the conversation, not over the words.
+      expect(tester.getRect(find.text(ru.t('app.not_kept'))).bottom,
+          lessThan(tester.getRect(find.byType(TextField)).top));
+
+      repository.full = false;
+      await tester.tap(find.byTooltip(ru.t('kit.send')));
+      await settle(tester);
+      expect(repository.sent.single['text'], 'ҷавоб');
+      expect(repository.sent.single['reply_to_seq'], isNotNull);
+    });
+
+    testWidgets('a lost connection and a new version are said there too',
+        (tester) async {
+      final repository = FakeRepository(messages: [text('як')]);
+      await open(tester, repository);
+      expect(find.text(ru.t('offline')), findsNothing);
+      repository.connection = SocketStatus.disconnected;
+      await settle(tester);
+      expect(find.text(ru.t('offline')), findsOneWidget);
+      repository.connection = SocketStatus.connecting;
+      await settle(tester);
+      expect(find.text(ru.t('connecting')), findsOneWidget);
+      repository
+        ..mustUpdate = true
+        ..connection = SocketStatus.mustUpdate;
+      await settle(tester);
+      expect(find.text(ru.t('connecting')), findsNothing);
+      expect(find.text(ru.t('arrival.update.title')), findsOneWidget);
+      expect(find.text(ru.t('arrival.update.body')), findsOneWidget);
+    });
+
+    testWidgets('a message that was refused says why under it', (tester) async {
+      const refusal = ApiException('payload_too_large', '');
+      final failed = text('дароз', from: 'me', state: MessageState.failed);
+      final repository = FakeRepository(messages: [failed])
+        ..refusals[failed.clientId] = refusal;
+      await open(tester, repository);
+      expect(find.textContaining(ru.problem(refusal)), findsOneWidget);
+      expect(find.textContaining(ru.t('app.not_sent_again')), findsOneWidget);
+    });
+  });
 
   group('2 the author in a group', () {
     testWidgets('stands above the first message of each run', (tester) async {
@@ -136,21 +198,102 @@ void main() {
     expect(tester.getCenter(line).dx, moreOrLessEquals(200, epsilon: 1));
   });
 
-  testWidgets('5 the lifted copy of a message looks as it does in the chat',
-      (tester) async {
-    await open(tester, FakeRepository(messages: [text('Салом')]));
-    TextStyle styleAt(int index) =>
-        DefaultTextStyle.of(tester.element(said('Салом').at(index))).style;
+  group('the menu of a message', () {
+    testWidgets('says whose it is, what it says, when and whether it went',
+        (tester) async {
+      final repository = FakeRepository(messages: [
+        text('Салом', at: DateTime(2026, 3, 8, 9, 5)),
+        text('Ва алейкум', from: 'me', at: DateTime(2026, 3, 8, 9, 7)),
+        text('Ҳозир меоям', from: 'me', clientId: 'w', state: MessageState.pending),
+      ]);
+      await open(tester, repository);
+      Finder menu(String words) => find.descendant(
+          of: find.ancestor(
+              of: find.byType(ListTile).first, matching: find.byType(SafeArea)),
+          matching: find.text(words));
 
-    final inChat = styleAt(0);
-    await tester.longPress(said('Салом'));
-    await settle(tester);
+      await tester.longPress(said('Салом'));
+      await settle(tester);
+      expect(menu(nozanin.displayName), findsOneWidget);
+      expect(menu('Салом'), findsOneWidget);
+      expect(menu('08.03.2026, 09:05'), findsOneWidget);
+      await tester.tapAt(const Offset(10, 10));
+      await settle(tester);
 
-    expect(said('Салом'), findsNWidgets(2));
-    final lifted = styleAt(1);
-    expect(lifted.decoration, inChat.decoration);
-    expect(lifted.fontFamily, inChat.fontFamily);
-    expect(lifted.fontSize, inChat.fontSize);
+      await tester.longPress(said('Ва алейкум'));
+      await settle(tester);
+      expect(menu(ru.t('conversations.your_message')), findsOneWidget);
+      expect(menu('08.03.2026, 09:07. ${ru.t('kit.tick.sent')}'), findsOneWidget);
+      await tester.tapAt(const Offset(10, 10));
+      await settle(tester);
+
+      repository.connection = SocketStatus.disconnected;
+      await settle(tester);
+      await tester.longPress(said('Ҳозир меоям'));
+      await settle(tester);
+      expect(
+        find.textContaining(ru.t('conversations.waits_network')),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('is a sheet: named for a screen reader, no wider than a page, '
+        'and only put somewhere else on its way', (tester) async {
+      final handle = tester.ensureSemantics();
+      await open(tester, FakeRepository(messages: [text('Салом')]));
+      tester.view.physicalSize = const Size(834, 1112);
+      await settle(tester);
+
+      final press = await tester.startGesture(tester.getCenter(said('Салом')));
+      await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+      await tester.pump();
+      final built = await builds(() async {
+        for (var frame = 0; frame < 20; frame += 1) {
+          await tester.pump(const Duration(milliseconds: 8));
+          expect(find.byType(BackdropFilter), findsNothing);
+        }
+      });
+      await press.up();
+      expect(built[ListTile], isNull);
+      expect(built[Text], isNull);
+      expect(built[ChatBubble], isNull);
+
+      await settle(tester);
+      expect(tester.getSize(find.byType(ListTile).first).width,
+          lessThanOrEqualTo(600));
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+      handle.dispose();
+    });
+  });
+
+  group('a message pulled', () {
+    testWidgets('to the left is answered', (tester) async {
+      await open(tester, FakeRepository(messages: [text('Салом')]));
+      final at = tester.getTopLeft(said('Салом')).dx;
+      final finger = await tester.startGesture(tester.getCenter(said('Салом')));
+      await finger.moveBy(const Offset(-30, 0));
+      await finger.moveBy(const Offset(-60, 0));
+      await tester.pump();
+      expect(tester.getTopLeft(said('Салом')).dx, lessThan(at - 40));
+      await finger.up();
+      await settle(tester);
+      expect(find.byType(ReplyPreview), findsOneWidget);
+      expect(tester.getTopLeft(said('Салом').first).dx, at);
+    });
+
+    testWidgets('to the right stays where it is', (tester) async {
+      await open(tester, FakeRepository(messages: [text('Салом')]));
+      final at = tester.getTopLeft(said('Салом')).dx;
+      final finger = await tester.startGesture(tester.getCenter(said('Салом')));
+      await finger.moveBy(const Offset(30, 0));
+      await finger.moveBy(const Offset(90, 0));
+      await tester.pump();
+      expect(tester.getTopLeft(said('Салом')).dx, at);
+      await finger.up();
+      await settle(tester);
+      expect(find.byType(ReplyPreview), findsNothing);
+    });
   });
 
   group('8 a message that did not go', () {
@@ -335,9 +478,13 @@ void main() {
       ]);
       await open(tester, repository);
       List<bool> passed() => [
-            for (final pass
-                in tester.widgetList<LightPass>(find.byType(LightPass)))
-              pass.passed,
+            for (final id in ['old', 'new'])
+              tester
+                  .widget<LightPass>(find.descendant(
+                    of: find.byKey(ValueKey(id)),
+                    matching: find.byType(LightPass),
+                  ))
+                  .passed,
           ];
       expect(passed(), [false, false]);
 

@@ -215,7 +215,6 @@ class L10n {
     'attachment': {'ru': 'Вложение', 'tg': 'Замима', 'en': 'Attachment'},
     'from_camera': {'ru': 'Камера', 'tg': 'Камера', 'en': 'Camera'},
     'from_gallery': {'ru': 'Галерея', 'tg': 'Галерея', 'en': 'Gallery'},
-    'uploading': {'ru': 'Отправка…', 'tg': 'Фиристодан…', 'en': 'Uploading…'},
     'system_event': {'ru': 'Событие', 'tg': 'Рӯйдод', 'en': 'Update'},
 
     'loading': {'ru': 'Загрузка…', 'tg': 'Боркунӣ…', 'en': 'Loading…'},
@@ -236,6 +235,11 @@ class L10n {
       'ru': 'Не отправлено. Повторить',
       'tg': 'Фиристода нашуд. Аз нав кӯшиш кардан',
       'en': 'Not sent. Try again',
+    },
+    'app.not_kept': {
+      'ru': 'Сообщение не сохранилось. Возможно, на телефоне нет места: освободите его и попробуйте ещё раз.',
+      'tg': 'Паём нигоҳ дошта нашуд. Шояд дар телефон ҷой нест: ҷой холӣ кунед ва аз нав кӯшиш кунед.',
+      'en': 'The message was not saved. The phone may be out of space: free some up and try again.',
     },
     'app.file_failed': {
       'ru': 'Файл не скачался. Нажмите, чтобы попробовать ещё раз.',
@@ -400,6 +404,11 @@ class L10n {
       'ru': 'На нашей стороне что-то сломалось. Попробуйте ещё раз через минуту.',
       'tg': 'Дар тарафи мо хатогӣ шуд. Баъди як дақиқа аз нав кӯшиш кунед.',
       'en': 'Something broke on our side. Try again in a minute.',
+    },
+    'app.problem_code_gone': {
+      'ru': 'Этот код больше не подойдёт. Попросите новый.',
+      'tg': 'Ин рамз дигар кор намекунад. Рамзи нав пурсед.',
+      'en': 'This code no longer works. Ask for a new one.',
     },
     'app.problem_bad_answer': {
       'ru': 'Ответ сервера не читается. Попробуйте ещё раз или обновите Сакину.',

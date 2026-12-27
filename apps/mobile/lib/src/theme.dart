@@ -1474,9 +1474,10 @@ class _RingPainter extends CustomPainter {
 ///
 /// Four straight-edged shapes cost almost nothing to paint and need no asset.
 /// They are *not* legible at every size, though: below roughly 32 logical
-/// pixels the strokes fall under a pixel and the tiers merge into a blob. The
-/// launcher icon, the favicon and the notification icon all still need a
-/// solid-fill variant, which does not exist yet — see `docs/DESIGN-AUDIT.md`.
+/// pixels the strokes fall under a pixel and the tiers merge into a blob, and a
+/// solid-fill variant for those sizes does not exist yet — see
+/// `docs/DESIGN-AUDIT.md`. `tools/android/make-icons.mjs` draws the launcher and
+/// notification icons from this same geometry: change both together.
 class ChorkhonaMark extends StatelessWidget {
   const ChorkhonaMark({super.key, this.size = 40, this.color, this.coreColor});
 

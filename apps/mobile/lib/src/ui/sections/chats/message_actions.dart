@@ -1,13 +1,15 @@
-import 'dart:math' as math;
-import 'dart:ui' show ImageFilter;
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:intl/intl.dart';
 
 import '../../../l10n.dart';
 import '../../../layout.dart';
+import '../../../models.dart';
 import '../../../motion.dart';
 import '../../../theme.dart';
+import '../../sheet.dart';
 
 /// What a long press on a message can offer.
 ///
@@ -15,329 +17,192 @@ import '../../../theme.dart';
 /// there are words, a message that did not go can be sent again or deleted.
 /// Forward and reactions are D2 and D5 in `docs/BACKLOG.md` and will slot in
 /// beside these — the menu is built as a list so another entry costs nothing.
-enum MessageAction { reply, copy, retry, delete }
+enum MessageAction { retry, reply, copy, delete }
 
-/// A long-press menu that lifts the message off a blurred page.
+/// The menu of a message: whose it is, what it says, when it was written and
+/// whether it went, and under that what can be done with it. The message is
+/// said again because the conversation goes on behind the sheet, and the one
+/// that was pressed may not be in view any more.
 ///
-/// The pattern is iOS's context menu and Telegram's message menu, and it is
-/// worth copying precisely because it solves a real problem: it shows *which*
-/// message the actions apply to. A plain bottom sheet loses that — you long-
-/// press one bubble in a fast-moving group, the list scrolls, and the sheet is
-/// now about a message you cannot see.
-///
-/// So the pressed bubble is redrawn in place over the blur, and everything else
-/// recedes. With nothing to offer, nothing opens.
+/// With nothing to offer, nothing opens.
 Future<MessageAction?> showMessageActions(
   BuildContext context, {
-  required Widget bubble,
-  required Rect anchor,
-  required bool canReply,
-  bool canCopy = true,
-  bool canRetry = false,
-  bool canDelete = false,
+  required Message message,
+  required String title,
+  required String facts,
+  required List<MessageAction> actions,
 }) {
-  final actions = [
-    if (canReply) MessageAction.reply,
-    if (canCopy) MessageAction.copy,
-    if (canRetry) MessageAction.retry,
-    if (canDelete) MessageAction.delete,
-  ];
   if (actions.isEmpty) return Future.value();
-
   SakinaHaptics.pressed(context);
 
-  return Navigator.of(context, rootNavigator: true).push<MessageAction>(
-    _MessageActionsRoute(
-      bubble: bubble,
-      anchor: anchor,
-      actions: actions,
-      // Captured here: the route builds outside the caller's subtree, so
-      // Theme, Directionality and L10n have to be carried across rather than
-      // looked up on the other side.
-      theme: Theme.of(context),
-      l10n: L10n.of(context),
-      reduced: SakinaMotion.reduced(context),
-    ),
+  return showSakinaSheet<MessageAction>(
+    context,
+    builder: (sheetContext) {
+      final l10n = L10n.of(sheetContext);
+      final layout = SakinaLayout.of(sheetContext);
+      final palette = SakinaPalette.of(sheetContext);
+      final text = Theme.of(sheetContext).textTheme;
+
+      final icon = !message.isMedia
+          ? null
+          : switch (message.mediaKind) {
+              'image' => Icons.image_outlined,
+              'video' => Icons.play_circle_outline,
+              _ => Icons.insert_drive_file_outlined,
+            };
+
+      Widget row(MessageAction action) {
+        final (sign, words) = switch (action) {
+          MessageAction.retry => (Icons.refresh, l10n.t('kit.retry')),
+          MessageAction.reply => (Icons.reply, l10n.t('kit.reply')),
+          MessageAction.copy => (
+              Icons.copy_outlined,
+              l10n.t('conversations.copy')
+            ),
+          MessageAction.delete => (
+              Icons.delete_outline,
+              l10n.t('conversations.delete')
+            ),
+        };
+        final loss = action == MessageAction.delete ? palette.lossInk : null;
+        return ListTile(
+          leading: Icon(sign, color: loss),
+          title: Text(words, style: TextStyle(color: loss)),
+          minTileHeight: SakinaLayout.tapTarget,
+          onTap: () => Navigator.of(sheetContext).pop(action),
+        );
+      }
+
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: EdgeInsets.fromLTRB(layout.gutter, 0, layout.gutter, 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Semantics(
+                  header: true,
+                  child: Text(title, style: text.titleMedium),
+                ),
+                const SizedBox(height: SakinaSpace.x8),
+                Row(
+                  children: [
+                    if (icon != null) ...[
+                      Icon(icon, size: 20, color: palette.ink2),
+                      const SizedBox(width: SakinaSpace.x8),
+                    ],
+                    Expanded(
+                      child: Text(
+                        message.previewText(l10n.t),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: text.bodyMedium,
+                      ),
+                    ),
+                  ],
+                ),
+                Text(facts, style: text.bodySmall?.copyWith(color: palette.ink2)),
+              ],
+            ),
+          ),
+          for (final action in actions) row(action),
+          SizedBox(height: layout.gap),
+        ],
+      );
+    },
   );
 }
 
-class _MessageActionsRoute extends PopupRoute<MessageAction> {
-  _MessageActionsRoute({
-    required this.bubble,
-    required this.anchor,
-    required this.actions,
-    required this.theme,
-    required this.l10n,
-    required this.reduced,
-  });
+final _time = DateFormat.Hm();
+final _date = DateFormat('dd.MM.yyyy');
 
-  final Widget bubble;
-  final Rect anchor;
-  final List<MessageAction> actions;
-  final ThemeData theme;
-  final L10n l10n;
-  final bool reduced;
-
-  @override
-  Color? get barrierColor => null; // the blur is the barrier
-
-  @override
-  bool get barrierDismissible => true;
-
-  @override
-  String? get barrierLabel => l10n.t('kit.close');
-
-  @override
-  Duration get transitionDuration =>
-      reduced ? Duration.zero : SakinaMotion.travel;
-
-  @override
-  Widget buildPage(BuildContext context, Animation<double> animation,
-      Animation<double> _) {
-    return Theme(
-      data: theme,
-      child: _MessageActionsLayer(
-        bubble: bubble,
-        anchor: anchor,
-        actions: actions,
-        l10n: l10n,
-        animation: animation,
-      ),
-    );
-  }
+/// When a message was written: the day and the time.
+String writtenAt(L10n l10n, DateTime at, {DateTime? now}) {
+  final today = now ?? DateTime.now();
+  final days = DateTime.utc(today.year, today.month, today.day)
+      .difference(DateTime.utc(at.year, at.month, at.day))
+      .inDays;
+  final day = switch (days) {
+    0 => l10n.t('kit.today'),
+    1 => _capital(l10n.t('kit.yesterday')),
+    _ => _date.format(at),
+  };
+  return '$day, ${_time.format(at)}';
 }
 
-class _MessageActionsLayer extends StatelessWidget {
-  const _MessageActionsLayer({
-    required this.bubble,
-    required this.anchor,
-    required this.actions,
-    required this.l10n,
-    required this.animation,
-  });
+String _capital(String word) => word[0].toUpperCase() + word.substring(1);
 
-  final Widget bubble;
-  final Rect anchor;
-  final List<MessageAction> actions;
-  final L10n l10n;
-  final Animation<double> animation;
-
-  (IconData, String) _face(MessageAction action) => switch (action) {
-        MessageAction.reply => (Icons.reply, l10n.t('kit.reply')),
-        MessageAction.copy => (Icons.copy_outlined, l10n.t('conversations.copy')),
-        MessageAction.retry => (Icons.refresh, l10n.t('kit.retry')),
-        MessageAction.delete => (
-            Icons.delete_outline,
-            l10n.t('conversations.delete')
-          ),
-      };
-
-  @override
-  Widget build(BuildContext context) {
-    final layout = SakinaLayout.of(context);
-    final palette = SakinaPalette.of(context);
-    final shape = SakinaShape.of(context);
-    final screen = MediaQuery.of(context).size;
-    final curved =
-        CurvedAnimation(parent: animation, curve: SakinaMotion.settle);
-
-    // The menu goes below the bubble when there is room and above when there is
-    // not, so a message near the bottom of the screen does not push its own
-    // menu off it.
-    final rowHeight = math.max(SakinaLayout.tapTarget,
-        MediaQuery.textScalerOf(context).scale(16) * 1.5 + 16);
-    final menuHeight = actions.length * rowHeight;
-    final below = anchor.bottom + 10;
-    final fitsBelow =
-        below + menuHeight < screen.height - layout.safeArea.bottom;
-    final menuTop = fitsBelow ? below : anchor.top - menuHeight - 10;
-    final highest = layout.safeArea.top + 8;
-    final lowest = math.max(highest, screen.height - menuHeight - 8);
-
-    return AnimatedBuilder(
-      animation: curved,
-      builder: (context, _) => Stack(
-        children: [
-          Positioned.fill(
-            child: GestureDetector(
-              onTap: () => Navigator.of(context).pop(),
-              child: BackdropFilter(
-                filter: ImageFilter.blur(
-                  sigmaX: 14 * curved.value,
-                  sigmaY: 14 * curved.value,
-                ),
-                child: ColoredBox(
-                  // A tint under the blur. Blur alone does not separate a light
-                  // bubble from a light page, and this menu has to work in both
-                  // themes.
-                  color: palette.scrim.withValues(
-                      alpha: palette.scrim.a * curved.value.clamp(0.0, 1.0)),
-                ),
-              ),
-            ),
-          ),
-
-          // The message itself, redrawn where it already was and lifted very
-          // slightly. Any more scale and it stops being the same object.
-          Positioned(
-            left: anchor.left,
-            top: anchor.top,
-            width: anchor.width,
-            child: Transform.scale(
-              scale: 1 + 0.03 * curved.value,
-              alignment: Alignment.center,
-              // The chat's own text styles, with nothing painted behind.
-              child: Material(
-                type: MaterialType.transparency,
-                child: IgnorePointer(child: bubble),
-              ),
-            ),
-          ),
-
-          Positioned(
-            left: layout.gutter,
-            right: layout.gutter,
-            top: menuTop.clamp(highest, lowest),
-            child: Opacity(
-              opacity: curved.value.clamp(0.0, 1.0),
-              child: Transform.scale(
-                scale: 0.94 + 0.06 * curved.value,
-                alignment:
-                    fitsBelow ? Alignment.topCenter : Alignment.bottomCenter,
-                child: Material(
-                  color: palette.menu,
-                  borderRadius: BorderRadius.circular(shape.control),
-                  clipBehavior: Clip.antiAlias,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      for (final action in actions)
-                        InkWell(
-                          onTap: () => Navigator.of(context).pop(action),
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(
-                                minHeight: SakinaLayout.tapTarget),
-                            child: Padding(
-                              padding: EdgeInsets.symmetric(
-                                  horizontal: layout.gutter, vertical: 8),
-                              child: Row(
-                                children: [
-                                  Icon(
-                                    _face(action).$1,
-                                    size: 20,
-                                    color: action == MessageAction.delete
-                                        ? palette.lossInk
-                                        : palette.ink2,
-                                  ),
-                                  SizedBox(width: layout.gutter * 0.75),
-                                  Expanded(
-                                    child: Text(
-                                      _face(action).$2,
-                                      style: action == MessageAction.delete
-                                          ? TextStyle(color: palette.lossInk)
-                                          : null,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Wraps a message so a long press opens [showMessageActions].
-///
-/// Measures its own position at press time rather than caching it, because in a
-/// live conversation the list has almost certainly moved since it was built.
-class LongPressActions extends StatefulWidget {
+/// Opens the menu of a message with a long press, and does what is chosen.
+class LongPressActions extends StatelessWidget {
   const LongPressActions({
     super.key,
+    required this.message,
+    required this.title,
+    required this.state,
     required this.child,
-    required this.canReply,
     required this.onReply,
-    required this.copyText,
     this.onRetry,
     this.onDelete,
   });
 
-  final Widget child;
-  final bool canReply;
-  final VoidCallback onReply;
+  final Message message;
 
-  /// Null when there is nothing to copy — a photo with no caption.
-  final String? copyText;
+  /// Whose message it is.
+  final String title;
+
+  /// Whether it went. Null for a message of somebody else.
+  final String? state;
+  final Widget child;
+
+  /// Null where nothing can be answered.
+  final VoidCallback? onReply;
 
   /// Set for a message of mine that did not go.
   final VoidCallback? onRetry;
   final VoidCallback? onDelete;
 
-  @override
-  State<LongPressActions> createState() => _LongPressActionsState();
-}
+  /// The words there are to copy. A photo may have none.
+  String? get _words => message.type == 'text' ? message.text : message.caption;
 
-class _LongPressActionsState extends State<LongPressActions> {
-  bool get _canCopy => widget.copyText?.isNotEmpty ?? false;
+  List<MessageAction> get _actions => [
+        if (onRetry != null) MessageAction.retry,
+        if (onReply != null) MessageAction.reply,
+        if (_words?.isNotEmpty ?? false) MessageAction.copy,
+        if (onDelete != null) MessageAction.delete,
+      ];
 
-  bool get _offersSomething =>
-      widget.canReply ||
-      _canCopy ||
-      widget.onRetry != null ||
-      widget.onDelete != null;
-
-  Future<void> _open() async {
-    final box = context.findRenderObject() as RenderBox?;
-    if (box == null || !box.hasSize) return;
-
-    final origin = box.localToGlobal(Offset.zero);
-    final anchor = origin & box.size;
-
+  Future<void> _open(BuildContext context) async {
+    final l10n = L10n.of(context);
+    final messenger = ScaffoldMessenger.of(context);
     final action = await showMessageActions(
       context,
-      bubble: widget.child,
-      anchor: anchor,
-      canReply: widget.canReply,
-      canCopy: _canCopy,
-      canRetry: widget.onRetry != null,
-      canDelete: widget.onDelete != null,
+      message: message,
+      title: title,
+      facts: [writtenAt(l10n, message.createdAt), state].nonNulls.join('. '),
+      actions: _actions,
     );
-    if (!mounted || action == null) return;
-
     switch (action) {
       case MessageAction.reply:
-        widget.onReply();
+        onReply?.call();
       case MessageAction.retry:
-        widget.onRetry?.call();
+        onRetry?.call();
       case MessageAction.delete:
-        widget.onDelete?.call();
+        onDelete?.call();
       case MessageAction.copy:
-        final text = widget.copyText;
-        if (text != null && text.isNotEmpty) {
-          await Clipboard.setData(ClipboardData(text: text));
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text(L10n.of(context).t('conversations.copied'))),
-            );
-          }
-        }
+        await Clipboard.setData(ClipboardData(text: _words ?? ''));
+        messenger.showSnackBar(
+          SnackBar(content: Text(l10n.t('conversations.copied'))),
+        );
+      case null:
     }
   }
 
   @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onLongPress: _offersSomething ? _open : null,
-      behavior: HitTestBehavior.opaque,
-      child: widget.child,
-    );
-  }
+  Widget build(BuildContext context) => GestureDetector(
+        onLongPress: _actions.isEmpty ? null : () => unawaited(_open(context)),
+        behavior: HitTestBehavior.opaque,
+        child: child,
+      );
 }

@@ -27,6 +27,11 @@ class ApiException implements Exception {
   /// Seconds until the same request may be made again.
   int? get retryAfter => _number('retry_after');
 
+  /// A code went to this address a moment ago and is still good. The server has
+  /// no code of its own for it, so it is told by the words.
+  bool get codeIsOnItsWay =>
+      code == 'rate_limited' && message.toLowerCase().contains('code was already sent');
+
   /// How many new people can still be reached today.
   int? get left => _number('left');
 

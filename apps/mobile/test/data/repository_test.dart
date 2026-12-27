@@ -8,7 +8,7 @@ import 'package:sakina/src/chat_repository.dart';
 import 'package:sakina/src/l10n.dart';
 import 'package:sakina/src/models.dart';
 import 'package:sakina/src/socket_client.dart';
-import 'package:sakina/src/ui/sections/chats/chat_words.dart';
+import 'package:sakina/src/ui/person.dart';
 
 import 'support.dart';
 
@@ -134,6 +134,96 @@ void main() {
         {for (final m in own) m.text: m.state},
         {'one': MessageState.failed, 'two': MessageState.sent},
       );
+    });
+
+    dataTest('why a message was refused is known until it is sent again', (tester) async {
+      final server = withOneChat();
+      final phone = await TestPhone.start(tester, server);
+      await phone.repository.openChat('c1');
+      server.onFrame = (wire, kind, data) {
+        if (kind != 'send') return false;
+        wire.say('error',
+            {'code': 'forbidden', 'message': 'only admins can post', 'ref': data['client_id']});
+        return true;
+      };
+      await phone.repository.sendText('c1', 'one');
+      await settle(tester);
+      final id = phone.sent('c1').clientId;
+      expect(phone.repository.refusalOf(id)?.code, 'forbidden');
+      server.onFrame = null;
+      await phone.repository.retrySend('c1', id);
+      await settle(tester);
+      expect(phone.sent('c1').state, MessageState.sent);
+      expect(phone.repository.refusalOf(id), isNull);
+    });
+
+    dataTest('while the server is in trouble a message waits, and goes again by itself',
+        (tester) async {
+      final server = withOneChat();
+      final phone = await TestPhone.start(tester, server);
+      await phone.repository.openChat('c1');
+      var troubles = 2;
+      server.onFrame = (wire, kind, data) {
+        if (kind != 'send' || troubles-- <= 0) return false;
+        wire.say('error', {'code': 'internal', 'message': '', 'ref': data['client_id']});
+        return true;
+      };
+      await phone.repository.sendText('c1', 'one');
+      await settle(tester);
+      expect(phone.sent('c1').state, MessageState.pending);
+      await settle(tester, const Duration(seconds: 2));
+      expect(phone.sent('c1').state, MessageState.pending);
+      await settle(tester, const Duration(seconds: 4));
+      expect(phone.sent('c1').state, MessageState.sent);
+      expect({for (final send in server.frames('send')) send['client_id']}, hasLength(1));
+    });
+
+    dataTest('one that is in trouble for long lets the next ones by, and goes later',
+        (tester) async {
+      final server = withOneChat();
+      final phone = await TestPhone.start(tester, server);
+      await phone.repository.openChat('c1');
+      var trouble = true;
+      server.onFrame = (wire, kind, data) {
+        if (kind != 'send' || !trouble || (data['payload'] as Map)['text'] != 'one') {
+          return false;
+        }
+        wire.say('error', {'code': 'internal', 'message': '', 'ref': data['client_id']});
+        return true;
+      };
+      await phone.repository.sendText('c1', 'one');
+      await phone.repository.sendText('c1', 'two');
+      for (var i = 0; i < 10; i += 1) {
+        await settle(tester, const Duration(seconds: 2));
+      }
+      Map<String, MessageState> states() => {
+            for (final m in phone.repository.messagesFor('c1'))
+              if (m.senderId == me) m.text: m.state,
+          };
+      expect(states(), {'one': MessageState.pending, 'two': MessageState.sent});
+      trouble = false;
+      for (var i = 0; i < 40; i += 1) {
+        await settle(tester, const Duration(seconds: 2));
+      }
+      expect(states(), {'one': MessageState.sent, 'two': MessageState.sent});
+    });
+
+    dataTest('what is written now is the newest, whatever the clock of the phone says',
+        (tester) async {
+      final server = FakeServer();
+      final ahead = DateTime.now().add(const Duration(days: 3)).millisecondsSinceEpoch;
+      server.chats = [
+        chat('c1', lastSeq: 1, last: {...message(1), 'created_at': ahead - 1000}),
+        chat('c2', lastSeq: 1, last: {...message(1, chat: 'c2'), 'created_at': ahead}),
+      ];
+      final phone = await TestPhone.start(tester, server);
+      expect([for (final c in phone.repository.chats) c.id], ['c2', 'c1']);
+      server.wire.drop();
+      server.unreachable = true;
+      await settle(tester);
+      await phone.repository.sendText('c1', 'one');
+      await settle(tester);
+      expect([for (final c in phone.repository.chats) c.id], ['c1', 'c2']);
     });
 
     dataTest('a failed message stays until it is sent again, under the same id',

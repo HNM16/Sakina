@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../../../l10n.dart';
 import '../../../layout.dart';
+import '../../../models.dart';
 import '../../../motion.dart';
 import '../../../theme.dart';
 import '../../dialog.dart';
@@ -18,25 +19,28 @@ import 'theme_sheet.dart';
 ///
 /// ## Where the work goes
 ///
-/// Everything below is additive — a row, or a section of rows:
+/// Everything below is additive — a row, or a section of rows. The calls are
+/// there, the screens are not:
 ///
-///  - **Editing the name and the avatar.** Needs a `PATCH /v1/users/me` that
-///    does not exist yet, and avatar upload can reuse `MediaService`.
-///  - **A username**, so people can be found by handle rather than by id.
+///  - **Name, photo and @name** — `changeMe`, `uploadPhoto` and `setMyPhoto` in
+///    `api_account.dart`.
+///  - **The phones signed in, invitations and one's own link** — the same file.
+///  - **Blocked people and reports** — `api_people.dart`.
 ///  - **Notification settings**, once there is more than one thing to notify.
-///  - **Privacy, sessions, blocked users** — each its own pushed screen on this
-///    section's navigator.
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({
     super.key,
     required this.selfId,
     required this.selfName,
+    this.selfEmail,
     required this.language,
     required this.onLanguageChanged,
     required this.themeId,
     required this.onThemeChanged,
     required this.onSignOut,
     this.unsentCount,
+    this.chatsWithUnsent,
+    this.nameOf,
   });
 
   final String selfId;
@@ -44,6 +48,9 @@ class ProfileScreen extends StatelessWidget {
   /// What the server called this account at sign-in. Null on an account that
   /// has never been given a name, which is most of them right now.
   final String? selfName;
+
+  /// The address a code for this account goes to, when it is known here.
+  final String? selfEmail;
 
   final String? language;
   final Future<void> Function(String? code) onLanguageChanged;
@@ -56,27 +63,46 @@ class ProfileScreen extends StatelessWidget {
   /// How many messages written here have not left the phone.
   final Future<int> Function()? unsentCount;
 
-  /// Sign-out asks first. With messages still waiting the question names how
-  /// many.
+  /// The chats they were written in, and what the people in them are called.
+  final Future<List<ChatSummary>> Function()? chatsWithUnsent;
+  final NameOf? nameOf;
+
+  /// Sign-out asks first, and says what is needed to come back. With messages
+  /// still waiting it says how many, to whom, and what becomes of them.
   Future<void> _askToSignOut(BuildContext context) async {
     var unsent = 0;
+    var chats = const <ChatSummary>[];
     try {
       unsent = await unsentCount?.call() ?? 0;
+      if (unsent > 0) chats = await chatsWithUnsent?.call() ?? const [];
     } catch (err) {
       debugPrint('could not count the unsent messages (${err.runtimeType})');
     }
     if (!context.mounted) return;
 
     final l10n = L10n.of(context);
+    final to = [
+      for (final chat in chats)
+        chatTitle(l10n, chat, selfId: selfId, nameOf: nameOf ?? (_) => null),
+    ];
+    final email = selfEmail;
     final out = await showSakinaDialog<bool>(
       context,
       builder: (dialogContext) => SakinaDialog(
         title: unsent > 0
             ? l10n.t('you.out.unsent_title', {'n': unsent})
             : l10n.t('you.out.title'),
-        content: Text(unsent > 0
-            ? l10n.t('you.out.title')
-            : l10n.t('you.out.body_none')),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: SakinaSpace.x8,
+          children: [
+            Text(unsent > 0
+                ? l10n.t('you.out.unsent_body', {'chat': to.join(', ')})
+                : l10n.t('you.out.body_none')),
+            if (email != null) Text(l10n.t('you.out.back', {'email': email})),
+          ],
+        ),
         actions: [
           OutlinedButton(
             onPressed: () => Navigator.of(dialogContext).pop(true),

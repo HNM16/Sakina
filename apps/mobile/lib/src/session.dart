@@ -23,6 +23,7 @@ class Session {
   static const _kDeviceId = 'device_id';
   static const _kUserId = 'user_id';
   static const _kDisplayName = 'display_name';
+  static const _kEmail = 'email';
   static const _kLanguage = 'language';
   static const _kTheme = 'theme';
   static const _kTextSize = 'text_size';
@@ -41,11 +42,20 @@ class Session {
     return session;
   }
 
+  /// Before the second and the third try to read the vault. A key store can be
+  /// busy for a moment, just after the phone was started say.
+  static const _patience = [Duration(milliseconds: 150), Duration(milliseconds: 600)];
+
   Future<void> _readVault() async {
-    try {
-      _tokens = await _vault.read();
-    } catch (err) {
-      debugPrint('the vault could not be read (${err.runtimeType})');
+    for (var tries = 0;; tries += 1) {
+      try {
+        _tokens = await _vault.read();
+        break;
+      } catch (err) {
+        debugPrint('the vault could not be read (${err.runtimeType})');
+        if (tries == _patience.length) break;
+        await Future<void>.delayed(_patience[tries]);
+      }
     }
 
     final access = _prefs.getString(_kAccessToken);
@@ -90,6 +100,9 @@ class Session {
   String? get refreshToken => _tokens?.refresh;
   String? get userId => _prefs.getString(_kUserId);
   String? get displayName => _prefs.getString(_kDisplayName);
+
+  /// The address the codes for this account go to.
+  String? get email => _prefs.getString(_kEmail);
 
   bool get isAuthenticated => accessToken != null && userId != null;
 
@@ -139,6 +152,26 @@ class Session {
 
   Future<void> setDisplayName(String name) => _prefs.setString(_kDisplayName, name);
 
+  Future<void> setEmail(String email) => _prefs.setString(_kEmail, email);
+
+  /// The refresh token of a sign-out the server has not heard of yet.
+  Future<String?> goodbye() async {
+    try {
+      return await _vault.readGoodbye();
+    } catch (err) {
+      debugPrint('the vault could not be read (${err.runtimeType})');
+      return null;
+    }
+  }
+
+  Future<void> keepGoodbye(String? token) async {
+    try {
+      await _vault.writeGoodbye(token);
+    } catch (err) {
+      debugPrint('the vault could not be written (${err.runtimeType})');
+    }
+  }
+
   Future<void> save({
     required String accessToken,
     required String refreshToken,
@@ -146,6 +179,8 @@ class Session {
   }) async {
     _tokens = (access: accessToken, refresh: refreshToken);
     await _keep(_tokens!);
+    // To the server this phone has one sign-in, and this is it now.
+    await keepGoodbye(null);
     await _prefs.setString(_kUserId, user.id);
     await _prefs.setString(_kDisplayName, user.displayName);
   }
@@ -161,7 +196,7 @@ class Session {
     // person holding it.
     _tokens = null;
     await _empty();
-    for (final key in [_kAccessToken, _kRefreshToken, _kUserId, _kDisplayName]) {
+    for (final key in [_kAccessToken, _kRefreshToken, _kUserId, _kDisplayName, _kEmail]) {
       await _prefs.remove(key);
     }
   }

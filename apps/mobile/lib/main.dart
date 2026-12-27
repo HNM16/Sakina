@@ -100,10 +100,16 @@ class _SakinaAppState extends State<SakinaApp> {
     _themeId = widget.session.theme;
 
     // Back in front, a connection that waits is tried now.
-    _lifecycle = AppLifecycleListener(onResume: () => _socket?.wake());
+    _lifecycle = AppLifecycleListener(onResume: () {
+      _socket?.wake();
+      unawaited(_sayGoodbye());
+    });
 
     if (widget.session.isAuthenticated) _begin(widget.known);
-    WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_startPush()));
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_startPush());
+      unawaited(_sayGoodbye());
+    });
   }
 
   @override
@@ -193,6 +199,8 @@ class _SakinaAppState extends State<SakinaApp> {
       selfId: widget.session.userId!,
       known: known,
       onMyself: _onMyself,
+      onEmail: _onEmail,
+      media: _media,
     );
 
     _socket = socket;
@@ -218,6 +226,13 @@ class _SakinaAppState extends State<SakinaApp> {
   void _onMyself(PublicUser me) {
     if (me.displayName == widget.session.displayName) return;
     unawaited(widget.session.setDisplayName(me.displayName).then((_) {
+      if (mounted) setState(() {});
+    }));
+  }
+
+  void _onEmail(String email) {
+    if (email == widget.session.email) return;
+    unawaited(widget.session.setEmail(email).then((_) {
       if (mounted) setState(() {});
     }));
   }
@@ -260,10 +275,39 @@ class _SakinaAppState extends State<SakinaApp> {
     _leaving = true;
     try {
       await _attempt(_api.clearPushToken);
-      await _attempt(_api.logout);
+      // Kept until the server has heard it.
+      await _attempt(() => widget.session.keepGoodbye(widget.session.refreshToken));
+      await _attempt(_sayGoodbye);
       await (_takenDown = _takeDown(keepUnsent: false));
     } finally {
       _leaving = false;
+    }
+  }
+
+  bool _saying = false;
+
+  /// Tells the server of a sign-out it has not heard of: at once when there is a
+  /// connection, else the next time the app is opened or comes to the front.
+  /// Somebody who signs in meanwhile takes the place of the old sign-in, and
+  /// then there is nothing left to say.
+  Future<void> _sayGoodbye() async {
+    if (_saying || (_repository != null && !_leaving)) return;
+    _saying = true;
+    try {
+      final token = await widget.session.goodbye();
+      if (token == null) return;
+      try {
+        await _api.logout(token);
+      } on ApiException catch (err) {
+        // This sign-in is over already. Any other answer is not about it, and
+        // it is said once more later.
+        if (err.code != 'unauthorized') rethrow;
+      }
+      await widget.session.keepGoodbye(null);
+    } catch (err) {
+      debugPrint('the server was not told of the sign-out (${err.runtimeType})');
+    } finally {
+      _saying = false;
     }
   }
 
@@ -312,6 +356,7 @@ class _SakinaAppState extends State<SakinaApp> {
     await _attempt(widget.session.clear);
     await _attempt(keepUnsent ? widget.store.keepOnlyUnsent : widget.store.clear);
     await _attempt(_media.clearCache);
+    if (!keepUnsent) await _attempt(() => _media.letGoOfOthers());
     await _attempt(_photos.clear);
   }
 
@@ -340,6 +385,7 @@ class _SakinaAppState extends State<SakinaApp> {
                 media: _media,
                 photos: _photos,
                 selfName: widget.session.displayName,
+                selfEmail: widget.session.email,
                 language: widget.session.language,
                 onLanguageChanged: _setLanguage,
                 themeId: _themeId,

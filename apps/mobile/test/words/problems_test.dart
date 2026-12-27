@@ -209,7 +209,7 @@ void main() {
     const cases = <(String, String, String)>[
       ('unauthorized', 'invalid code', 'arrival.code.error.wrong'),
       ('unauthorized', 'code expired', 'arrival.code.error.expired'),
-      ('unauthorized', 'no pending code for this address', 'arrival.code.error.expired'),
+      ('unauthorized', 'no pending code for this address', 'app.problem_code_gone'),
       ('unauthorized', 'invalid or expired token', 'arrival.ended.unknown'),
       ('code_required', 'enter the code from the email to sign out that phone',
           'app.problem_code_required'),

@@ -1,4 +1,5 @@
 "CFBundleDisplayName" = "Сакина";
-"NSCameraUsageDescription" = "Барои акс ё видео гирифтан ва фиристодани он.";
+"NSCameraUsageDescription" = "Барои акс гирифтан ва фиристодани он.";
 "NSPhotoLibraryUsageDescription" = "Барои интихоби акс ё видео ва фиристодани он.";
-"NSMicrophoneUsageDescription" = "Барои он ки видеои гирифтаатон садо дошта бошад.";
+"NSMicrophoneUsageDescription" = "Барои сабти овоз, вақте ки худатон сабтро оғоз мекунед.";
+"NSAppleMusicUsageDescription" = "Барои интихоби мусиқӣ ва фиристодани он.";

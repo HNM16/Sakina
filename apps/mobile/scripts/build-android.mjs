@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 /**
- * The APKs: a release split per processor.
+ * The release for Android: an APK per processor, or the bundle for Google Play.
  *
  *   pnpm build:demo                  the trial app (lib/main_demo.dart)
  *   pnpm build:android               the real app; needs API_URL and WS_URL,
  *                                    and the signing key
+ *     --bundle                       the bundle Google Play takes, not the APKs
  *     --throwaway-key                sign with this machine's debug key
- *     --check                        read the built APKs back and compare them
- *                                    with what the shops and we ask for
+ *     --check                        read what was built back and compare it with
+ *                                    what the shops and we ask for
  *
  * ANDROID_HOME must point at an Android SDK; tools/android/setup.sh makes one.
  */
@@ -23,11 +24,13 @@ const app = resolve(here, "..");
 const BUILD_TOOLS = "36.0.0";
 const TARGET_SDK = "36";
 const PAGE = 16384;
+const ID = "tj.sakina.app";
 
 const args = process.argv.slice(2).filter((a) => a !== "--");
-const known = ["--demo", "--throwaway-key", "--check"];
+const known = ["--demo", "--bundle", "--throwaway-key", "--check"];
 const unknown = args.filter((a) => !known.includes(a));
 const demo = args.includes("--demo");
+const bundle = args.includes("--bundle");
 const throwaway = args.includes("--throwaway-key");
 const check = args.includes("--check");
 
@@ -37,6 +40,13 @@ function stop(sentence) {
 }
 
 if (unknown.length) stop(`I do not know ${unknown.join(" ")}. I know ${known.join(", ")}.`);
+if (demo && bundle) stop("The trial app is not in a shop, so it has no bundle.");
+
+let failures = 0;
+const expect = (what, ok, detail = "") => {
+  console.log(`  ${ok ? "✓" : "✗"} ${what}${detail ? `: ${detail}` : ""}`);
+  if (!ok) failures++;
+};
 
 // ------------------------------------------------------------- what is needed --
 const env = { ...process.env, FLUTTER_SUPPRESS_ANALYTICS: "true" };
@@ -93,27 +103,45 @@ const flutter = findFlutter();
 if (!flutter) stop("No Flutter SDK here. The pinned version is in .claude/hooks/session-start.sh.");
 
 // ---------------------------------------------------------------------- build --
-const built = join(app, "build", "app", "outputs", "flutter-apk");
+const outputs = join(app, "build", "app", "outputs");
+const built = bundle ? join(outputs, "bundle", "release") : join(outputs, "flutter-apk");
 // So that nothing left from the other entry point is taken for this one.
 if (existsSync(built)) {
   for (const file of readdirSync(built)) {
-    if (file.startsWith("app-") && file.includes("release.apk")) rmSync(join(built, file));
+    if (file.startsWith("app-") && /release\.(apk|aab)/.test(file)) rmSync(join(built, file));
   }
 }
 
-const command = ["build", "apk", "--release", "--split-per-abi", ...defines];
+const command = bundle
+  ? ["build", "appbundle", "--release", ...defines]
+  : ["build", "apk", "--release", "--split-per-abi", ...defines];
 if (demo) command.push("--target=lib/main_demo.dart");
 
 console.log(`\nSakina: ${demo ? "the trial app" : "the real app"}\n`);
 const run = spawnSync(flutter, command, { cwd: app, env, stdio: "inherit" });
 if (run.status !== 0) stop("The build failed; Flutter's own words are above.");
 
-const version = /^version:\s*([^\s+]+)/m.exec(readFileSync(join(app, "pubspec.yaml"), "utf8"))?.[1] ?? "0";
+const [, version = "0", code = "1"] =
+  /^version:\s*([^\s+]+)(?:\+(\d+))?/m.exec(readFileSync(join(app, "pubspec.yaml"), "utf8")) ?? [];
 const outDir = join(app, "build", "apk");
 mkdirSync(outDir, { recursive: true });
 const prefix = demo ? "sakina-trial-" : "sakina-";
 for (const file of readdirSync(outDir)) {
-  if (file.startsWith(prefix) && (demo || !file.startsWith("sakina-trial-"))) rmSync(join(outDir, file));
+  if (file.endsWith(".aab") === bundle && file.startsWith(prefix) && (demo || !file.startsWith("sakina-trial-"))) {
+    rmSync(join(outDir, file));
+  }
+}
+
+if (bundle) {
+  const path = join(outDir, `${prefix}${version}.aab`);
+  if (!existsSync(join(built, "app-release.aab"))) {
+    stop(`Flutter reported success and left no bundle in ${built}.`);
+  }
+  copyFileSync(join(built, "app-release.aab"), path);
+  console.log(`\n  ${(statSync(path).size / 1e6).toFixed(1).padStart(5)} MB  ${path}\n`);
+  if (throwaway) console.log("  Signed with this machine's debug key. Google Play does not take it like this.\n");
+  if (check) checkBundle(path);
+  process.exit(0);
 }
 
 const apks = readdirSync(built)
@@ -152,8 +180,8 @@ const say = (tool, list) => {
   return { ok: result.status === 0, text: `${result.stdout ?? ""}${result.stderr ?? ""}` };
 };
 
-/** The native libraries inside an APK, read from its zip directory. */
-function libraries(path) {
+/** The files inside an APK or a bundle that [wanted] says yes to. */
+function filesIn(path, wanted) {
   const zip = readFileSync(path);
   let end = zip.length - 22;
   while (end >= 0 && zip.readUInt32LE(end) !== 0x06054b50) end--;
@@ -166,7 +194,7 @@ function libraries(path) {
     const nameLength = zip.readUInt16LE(at + 28);
     const local = zip.readUInt32LE(at + 42);
     const name = zip.toString("utf8", at + 46, at + 46 + nameLength);
-    if (name.startsWith("lib/") && name.endsWith(".so")) {
+    if (wanted(name)) {
       const start = local + 30 + zip.readUInt16LE(local + 26) + zip.readUInt16LE(local + 28);
       const data = zip.subarray(start, start + size);
       out.push({ name, data: method === 8 ? inflateRawSync(data) : data });
@@ -174,6 +202,11 @@ function libraries(path) {
     at += 46 + nameLength + zip.readUInt16LE(at + 30) + zip.readUInt16LE(at + 32);
   }
   return out;
+}
+
+/** The native libraries inside an APK or a bundle. */
+function libraries(path) {
+  return filesIn(path, (name) => /^(base\/)?lib\/.+\.so$/.test(name));
 }
 
 /** The smallest alignment of the loaded parts of an ELF file. */
@@ -192,7 +225,34 @@ function alignment(elf) {
   return smallest;
 }
 
-const id = demo ? "tj.sakina.app.demo" : "tj.sakina.app";
+/** What a bundle must have. Its manifest is a protobuf, so aapt2 cannot read it. */
+function checkBundle(path) {
+  const manifest = filesIn(path, (name) => name === "base/manifest/AndroidManifest.xml")[0].data;
+  // An attribute: its name is field 2, its value field 3.
+  const said = (name) => {
+    const at = manifest.indexOf(Buffer.concat([Buffer.from([0x12, name.length]), Buffer.from(name), Buffer.from([0x1a])]));
+    if (at < 0) return undefined;
+    const start = at + name.length + 4;
+    return manifest.toString("utf8", start, start + manifest[start - 1]);
+  };
+  console.log(path.slice(outDir.length + 1));
+  expect("id", said("package") === ID, said("package"));
+  expect("version code, the same as in every APK", said("versionCode") === code, said("versionCode"));
+  expect("target SDK", said("targetSdkVersion") === TARGET_SDK, said("targetSdkVersion"));
+  const libs = libraries(path);
+  for (const abi of ["arm64-v8a", "armeabi-v7a", "x86_64"]) {
+    expect(`${abi} is in it`, libs.some((lib) => lib.name.startsWith(`base/lib/${abi}/`)));
+  }
+  for (const lib of libs) {
+    const align = alignment(lib.data);
+    expect(`${lib.name} loads at 16 KB`, align >= PAGE, `${align}`);
+  }
+  console.log("");
+  if (failures) stop(`${failures} of the checks failed.`);
+  console.log("All checks passed.\n");
+}
+
+const id = demo ? `${ID}.demo` : ID;
 const names = demo
   ? { "": "Сакина: проба", "-tg": "Сакина: санҷиш", "-en": "Sakina: trial" }
   : { "": "Сакина", "-tg": "Сакина", "-en": "Sakina" };
@@ -208,17 +268,13 @@ const permissions = [
   `${id}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`,
 ].sort();
 
-let failures = 0;
-const expect = (what, ok, detail = "") => {
-  console.log(`  ${ok ? "✓" : "✗"} ${what}${detail ? `: ${detail}` : ""}`);
-  if (!ok) failures++;
-};
-
 for (const { abi, path } of apks) {
   console.log(`\n${path.slice(outDir.length + 1)}`);
   const badging = say(aapt2, ["dump", "badging", path]).text;
   const found = /^package: name='([^']+)'/m.exec(badging)?.[1];
   expect("id", found === id, found);
+  const number = /^package:.* versionCode='(\d+)'/m.exec(badging)?.[1];
+  expect("version code, the same as in the bundle", number === code, number);
   for (const [locale, name] of Object.entries(names)) {
     const label = new RegExp(`^application-label${locale}:'(.*)'$`, "m").exec(badging)?.[1];
     expect(`name${locale || " (Russian, the default)"}`, label === name, label);

@@ -185,6 +185,15 @@ class _AuthScreenState extends State<AuthScreen> with WidgetsBindingObserver {
     } catch (err) {
       if (!mounted) return;
       setState(() {
+        // The code is on its way to this address already: what is left to do is
+        // to type it.
+        if (err is ApiException && err.codeIsOnItsWay) {
+          _sentTo = email;
+          _step = _Step.code;
+          _endedRead = true;
+          _countDown(err.retryAfter, email);
+          return;
+        }
         _error = l10n.problem(err);
         if (err is ApiException && err.retryAfter != null) {
           _countDown(err.retryAfter, email);
@@ -218,6 +227,7 @@ class _AuthScreenState extends State<AuthScreen> with WidgetsBindingObserver {
         refreshToken: result.tokens.refreshToken,
         user: result.user,
       );
+      await widget.session.setEmail(_email);
 
       widget.api.accessToken = result.tokens.accessToken;
       widget.onSignedIn();
@@ -377,7 +387,20 @@ class _AuthScreenState extends State<AuthScreen> with WidgetsBindingObserver {
 
     return [
       if (ended != null && !_endedRead) ...[
-        _note(l10n.problem(ended)),
+        if (ended.reason == null) ...[
+          // Nobody said why. What is known is said: that it is over, and that
+          // the chats are where they were.
+          Text(
+            l10n.t('arrival.ended.title'),
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 8),
+          _note(l10n.problem(ended)),
+          const SizedBox(height: 8),
+          _note(l10n.t('arrival.ended.kept')),
+        ] else
+          _note(l10n.problem(ended)),
         const SizedBox(height: 24),
       ],
       const Center(child: ChorkhonaMark(size: 64)),
@@ -392,6 +415,7 @@ class _AuthScreenState extends State<AuthScreen> with WidgetsBindingObserver {
       const SizedBox(height: 32),
       TextField(
         controller: _emailController,
+        scrollPadding: _withTheButton,
         keyboardType: TextInputType.emailAddress,
         autocorrect: false,
         autofillHints: const [AutofillHints.email],
@@ -403,6 +427,7 @@ class _AuthScreenState extends State<AuthScreen> with WidgetsBindingObserver {
         decoration: InputDecoration(
           labelText: l10n.t('email_title'),
           hintText: l10n.t('email_hint'),
+          hintMaxLines: 3,
           errorText: _error,
           errorMaxLines: 6,
         ),
@@ -419,6 +444,17 @@ class _AuthScreenState extends State<AuthScreen> with WidgetsBindingObserver {
     ];
   }
 
+  /// How far around the caret the page comes into sight over the keyboard: down
+  /// to the button that follows. A phone on its side has room for the field only.
+  EdgeInsets get _withTheButton => EdgeInsets.fromLTRB(
+        20,
+        20,
+        20,
+        MediaQuery.sizeOf(context).height <= SakinaLayout.shortHeight
+            ? 20
+            : 88 + MediaQuery.textScalerOf(context).scale(48),
+      );
+
   List<Widget> _codeStep(L10n l10n) => [
         // Recognition, not recall: the address is on screen, not in memory.
         _note(l10n.t('code_sent_to')),
@@ -433,6 +469,7 @@ class _AuthScreenState extends State<AuthScreen> with WidgetsBindingObserver {
         const SizedBox(height: 24),
         TextField(
           controller: _codeController,
+          scrollPadding: _withTheButton,
           keyboardType: TextInputType.number,
           autofocus: true,
           maxLength: 6,

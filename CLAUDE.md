@@ -87,9 +87,11 @@ to loosen the rule.
   never have resolved. `pnpm test:dart` still exists and still runs everywhere
   without an SDK, but it is not a compiler and never was.
 - **Be precise about what "verified" means for `apps/mobile`.** It analyzes
-  clean and its dependencies resolve. It has never been built for Android or
-  iOS — no Android SDK or Xcode here — and no human has ever watched it run. Say
-  which of those you mean.
+  clean, its tests pass on a computer, and it has been built for Android: APKs
+  and the bundle for Google Play. `tools/android/setup.sh` installs the Android
+  SDK; a new session does not have it until then. It has never been built for
+  iOS — no Xcode here — and it has never run on a phone. Say which of those you
+  mean.
 
 ## Language
 

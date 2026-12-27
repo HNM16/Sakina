@@ -169,7 +169,7 @@ void main() {
     await _pumpFor(tester, const Duration(seconds: 2));
     await _write(tester, 'Привет из дома');
     await _pumpFor(tester, const Duration(seconds: 3));
-    final again = find.text(_russian.t('app.not_sent_again'));
+    final again = find.textContaining(_russian.t('app.not_sent_again'));
     expect(again, findsOneWidget);
 
     await tester.tap(again);

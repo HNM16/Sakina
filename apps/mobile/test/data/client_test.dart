@@ -57,13 +57,22 @@ void main() {
     expect(failure?.isNetwork, isTrue);
   });
 
-  test('an answer that is not JSON is bad_answer', () async {
-    for (final status in [200, 502]) {
+  test('an answer that is not JSON is told by its number', () async {
+    for (final (status, code) in [
+      (200, 'bad_answer'),
+      (404, 'bad_answer'),
+      (413, 'payload_too_large'),
+      (426, 'update_required'),
+      (429, 'rate_limited'),
+      (502, 'internal'),
+    ]) {
       final failure = await failureOf(
-        clientOf((_) => http.Response('<html>hello</html>', status)).call('GET', '/v1/me'),
+        clientOf((_) => http.Response('<html>hello</html>', status,
+            headers: {'retry-after': '30'})).call('GET', '/v1/me'),
       );
-      expect(failure.code, 'bad_answer');
+      expect(failure.code, code);
       expect(failure.status, status);
+      if (status == 429) expect(failure.retryAfter, 30);
     }
   });
 

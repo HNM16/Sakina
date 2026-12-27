@@ -405,10 +405,15 @@ class SakinaArrival extends SakinaRun {
 /// Used for staggered list entry. Deliberately a one-shot: it animates when the
 /// widget is created and never again, so a list that rebuilds because a message
 /// arrived does not re-run the whole entrance.
+///
+/// Whether it moves at all is decided when it first appears and then kept:
+/// taking the wrapper away later would rebuild what is inside, and lose a
+/// gesture in progress or the light on its way across a bubble.
 class EntranceFade extends StatefulWidget {
   const EntranceFade({
     super.key,
     required this.child,
+    this.enters = true,
     this.delay = Duration.zero,
     this.offset = 0.06,
     this.scaleFrom = 1.0,
@@ -416,6 +421,10 @@ class EntranceFade extends StatefulWidget {
   });
 
   final Widget child;
+
+  /// False for what does not arrive but is only scrolled to: it is there.
+  final bool enters;
+
   final Duration delay;
 
   /// How far it travels, as a fraction of its own height.
@@ -435,10 +444,8 @@ class EntranceFade extends StatefulWidget {
 }
 
 class _EntranceFadeState extends State<EntranceFade> with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: widget.duration,
-  );
+  /// Null when it does not move.
+  AnimationController? _controller;
 
   bool _started = false;
 
@@ -450,28 +457,29 @@ class _EntranceFadeState extends State<EntranceFade> with SingleTickerProviderSt
 
     // Read reduce-motion here rather than in initState: MediaQuery is not
     // available until dependencies resolve, and asking too early throws.
-    if (SakinaMotion.reduced(context)) {
-      _controller.value = 1;
-      return;
-    }
+    if (!widget.enters || SakinaMotion.reduced(context)) return;
+    final controller = AnimationController(vsync: this, duration: widget.duration);
+    _controller = controller;
     if (widget.delay == Duration.zero) {
-      _controller.forward();
+      controller.forward();
     } else {
       Future<void>.delayed(widget.delay, () {
-        if (mounted) _controller.forward();
+        if (mounted) controller.forward();
       });
     }
   }
 
   @override
   void dispose() {
-    _controller.dispose();
+    _controller?.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final curved = CurvedAnimation(parent: _controller, curve: SakinaMotion.settle);
+    final controller = _controller;
+    if (controller == null) return widget.child;
+    final curved = CurvedAnimation(parent: controller, curve: SakinaMotion.settle);
     Widget child = SlideTransition(
       position: Tween(begin: Offset(0, widget.offset), end: Offset.zero).animate(curved),
       child: widget.child,

@@ -8,6 +8,7 @@ import 'package:uuid/uuid.dart';
 
 import 'api_client.dart';
 import 'local_store.dart';
+import 'media_service.dart';
 import 'models.dart';
 import 'socket_client.dart';
 
@@ -26,7 +27,9 @@ enum HistoryState { idle, loading, failed, ready }
 /// reads.
 class ChatRepository extends ChangeNotifier {
   /// [known] is the list when it was read from the phone already.
-  /// [onMyself] hears of this person's own name and photo as the server has them.
+  /// [onMyself] hears of this person's own name and photo as the server has them,
+  /// and [onEmail] of the address they sign in with.
+  /// [media] takes attachments to storage.
   ChatRepository({
     required this.api,
     required this.store,
@@ -34,6 +37,8 @@ class ChatRepository extends ChangeNotifier {
     required this.selfId,
     List<ChatSummary> known = const [],
     this.onMyself,
+    this.onEmail,
+    this.media,
   })  : _chats = known,
         _loading = known.isEmpty {
     for (final chat in known) {
@@ -50,6 +55,8 @@ class ChatRepository extends ChangeNotifier {
   final SocketClient socket;
   final String selfId;
   final void Function(PublicUser me)? onMyself;
+  final void Function(String email)? onEmail;
+  final MediaService? media;
 
   static const _uuid = Uuid();
 
@@ -121,6 +128,11 @@ class ChatRepository extends ChangeNotifier {
       _note('the list could not be read from the phone', err);
     }
     if (!_disposed) notifyListeners();
+    try {
+      await media?.letGoOfOthers(await store.filesWaiting());
+    } catch (err) {
+      _note('the files that wait were not looked through', err);
+    }
   }
 
   /// Keeps a chat as an HTTP answer gives it: a new one, or one whose settings
@@ -203,7 +215,14 @@ class ChatRepository extends ChangeNotifier {
       if (_disposed) return;
       final me = PublicUser.fromJson(Map<String, dynamic>.from(res['user'] as Map));
       if (await _learn([me])) _scheduleNotify();
-      if (!_disposed) onMyself?.call(me);
+      if (_disposed) return;
+      onMyself?.call(me);
+      for (final identity in (res['identities'] as List?) ?? const []) {
+        if (identity case {'kind': 'email', 'value': final String email}) {
+          onEmail?.call(email);
+          break;
+        }
+      }
     } catch (err) {
       _note('own profile not read', err);
     }
@@ -569,7 +588,9 @@ class ChatRepository extends ChangeNotifier {
 
     await _sync();
     _unanswered.clear();
+    _uploadLater.clear();
     unawaited(_pump());
+    unawaited(_upload());
 
     // The page that did not come before.
     final active = _activeChatId;
@@ -845,9 +866,11 @@ class ChatRepository extends ChangeNotifier {
       chatId: chatId,
       senderId: selfId,
       payload: payload,
-      createdAt: DateTime.now(),
+      createdAt: _now(),
       state: MessageState.pending,
     );
+    // Nobody is signed in here any more.
+    if (_disposed) return message.clientId;
 
     await store.putOutgoing(message);
     if (_disposed) return message.clientId;
@@ -857,11 +880,69 @@ class ChatRepository extends ChangeNotifier {
     return message.clientId;
   }
 
+  /// Sends a file. It is a message from this moment on: it waits on the phone
+  /// with its words and what it answers, its file is taken to storage when there
+  /// is a connection, and then it goes out like any other.
+  Future<String> sendAttachment(
+    String chatId,
+    PickedMedia picked, {
+    String? caption,
+    int? replyToSeq,
+    String? clientId,
+  }) async {
+    final id = clientId ?? _uuid.v4();
+    final here = await media!.keep(picked, id: id);
+    if (_disposed) {
+      await media!.letGo(here);
+      return id;
+    }
+    try {
+      await sendPayload(
+        chatId,
+        {
+          'type': 'media',
+          'kind': MediaService.kindFor(picked.mime),
+          'mime': picked.mime,
+          'size': picked.size,
+          'name': picked.name,
+          if (caption != null && caption.isNotEmpty) 'caption': caption,
+          if (replyToSeq != null) 'reply_to_seq': replyToSeq,
+          Message.hereField: here,
+        },
+        clientId: id,
+      );
+    } catch (_) {
+      await media!.letGo(here);
+      rethrow;
+    }
+    return id;
+  }
+
+  /// The time of something written now. A phone's clock may be behind, and what
+  /// was written last is the last there is.
+  DateTime _now() {
+    final now = DateTime.now();
+    var newest = now;
+    for (final chat in _chats) {
+      final last = chat.lastMessage?.createdAt;
+      if (last != null && !last.isBefore(newest)) {
+        newest = last.add(const Duration(milliseconds: 1));
+      }
+    }
+    return newest;
+  }
+
+  /// Why the server did not take a message, when it said so in this run.
+  ApiException? refusalOf(String clientId) => _refusals[clientId];
+  final Map<String, ApiException> _refusals = {};
+
   /// Sends a message that failed once more, under the same id.
   Future<void> retrySend(String chatId, String clientId) async {
     final waiting = await store.setUnsent(clientId, MessageState.pending, chatId: chatId);
     if (waiting == null || _disposed) return;
     _unanswered.remove(clientId);
+    _uploadLater.remove(clientId);
+    _refusals.remove(clientId);
     _fold(chatId, [waiting]);
     _sendNow();
   }
@@ -869,18 +950,130 @@ class ChatRepository extends ChangeNotifier {
   /// Takes away a message that never left.
   Future<void> discard(String chatId, String clientId) async {
     if (!await store.discard(chatId, clientId) || _disposed) return;
-    _rooms[chatId]?.drop(clientId);
+    final here = _rooms[chatId]?.drop(clientId)?.here;
+    _refusals.remove(clientId);
     _listDirty = true;
     _scheduleNotify();
+    if (_uploading?.id == clientId) _uploading!.stop();
+    if (here != null) await media?.letGo(here);
   }
 
   /// How many messages never left this phone.
   Future<int> unsentCount() => store.unsentCount();
 
+  /// The chats they were written in.
+  Future<List<ChatSummary>> chatsWithUnsent() async => [
+        for (final id in await store.chatsWithUnsent())
+          ..._chats.where((chat) => chat.id == id),
+      ];
+
   void _sendNow() {
     // Somebody is waiting for this one, so the connection does not.
     if (socket.current == SocketStatus.disconnected) socket.wake();
     unawaited(_pump());
+    unawaited(_upload());
+  }
+
+  // ------------------------------------------------------- files on their way
+
+  /// The file that is being taken to storage. One at a time: two would only
+  /// share the same slow line.
+  _Upload? _uploading;
+
+  /// Messages whose file could not be taken now, and how often that was tried.
+  /// Each goes again when its time is up, and all of them with the next
+  /// connection.
+  final Map<String, int> _uploadLater = {};
+  final Map<String, int> _uploadTries = {};
+
+  /// Takes the files that wait to storage, the oldest first. Messages without a
+  /// file do not wait for them.
+  Future<void> _upload() async {
+    final media = this.media;
+    if (media == null || _uploading != null) return;
+    final upload = _uploading = _Upload();
+    try {
+      while (_connected && !_disposed) {
+        final next = (await store.pendingMessages())
+            .where((m) => m.here != null && !_uploadLater.containsKey(m.clientId))
+            .firstOrNull;
+        if (next == null || _disposed) return;
+        upload.next(next.clientId);
+        await _uploadOne(media, next, upload.stopped);
+      }
+    } catch (err) {
+      _note('the files that wait could not be read', err);
+    } finally {
+      _uploading = null;
+    }
+  }
+
+  Future<void> _uploadOne(
+    MediaService media,
+    Message message,
+    Future<void> stopped,
+  ) async {
+    final Message(:chatId, :clientId, here: here!) = message;
+    try {
+      final file = await media.waiting(here);
+      if (file == null) throw const ApiException('upload_failed', 'the file is gone');
+      final payload = await media.upload(
+        chatId: chatId,
+        media: PickedMedia(
+          file: file,
+          name: message.mediaName ?? here,
+          mime: message.payload['mime'] as String,
+          size: message.mediaSize,
+        ),
+        caption: message.caption,
+        givenUp: stopped,
+      );
+      if (_disposed) return;
+      final replyTo = message.replyToSeq;
+      final ready = await store.setPayload(chatId, clientId, {
+        ...payload,
+        if (replyTo != null) 'reply_to_seq': replyTo,
+      });
+      if (_disposed || ready == null) return;
+      await media.arrived(here, key: ready.mediaKey!);
+      _uploadTries.remove(clientId);
+      _fold(chatId, [ready]);
+      unawaited(_pump());
+    } catch (err) {
+      if (_disposed) return;
+      _note('a file was not taken to storage', err);
+      final said = err is ApiException ? err : null;
+      if (said != null && !_mayPass(said)) return _refused(clientId, said);
+      // The ones after it do not wait for it.
+      final tries = _uploadTries[clientId] = (_uploadTries[clientId] ?? 0) + 1;
+      _uploadLater[clientId] = tries;
+      unawaited(_pause(_waitBefore(tries, said?.retryAfter)).then((_) {
+        if (_disposed || _uploadLater[clientId] != tries) return;
+        _uploadLater.remove(clientId);
+        unawaited(_upload());
+      }));
+    }
+  }
+
+  /// Whether the same may go through a little later.
+  static bool _mayPass(ApiException err) =>
+      const {
+        'network',
+        'timeout',
+        'rate_limited',
+        'internal',
+        'unauthorized',
+        'update_required',
+      }.contains(err.code) ||
+      err.status >= 500;
+
+  /// The server does not take this message. It stays here with the reason, until
+  /// the person who wrote it sends it again or takes it away.
+  Future<void> _refused(String clientId, ApiException why) async {
+    final failed = await store.setUnsent(clientId, MessageState.failed);
+    if (_disposed || failed == null) return;
+    _refusals[clientId] = why;
+    _fold(failed.chatId, [failed]);
   }
 
   bool _pumping = false;
@@ -937,7 +1130,7 @@ class ChatRepository extends ChangeNotifier {
 
   Future<List<Message>> _waiting() async => [
         for (final message in await store.pendingMessages())
-          if (!_unanswered.contains(message.clientId)) message,
+          if (message.here == null && !_unanswered.contains(message.clientId)) message,
       ];
 
   /// Sends what waits in one chat, each message after the one before it was
@@ -953,6 +1146,9 @@ class ChatRepository extends ChangeNotifier {
       gone.add(next.clientId);
     }
   }
+
+  /// How often a message goes again at once when the server is in trouble.
+  static const _triesInARow = 3;
 
   /// How long the server has to say that it took a message.
   static const _ackWithin = Duration(seconds: 10);
@@ -1015,6 +1211,17 @@ class ChatRepository extends ChangeNotifier {
           if (identical(_quiet, quiet)) _quiet = null;
           // Taken away while it waited.
           if (!(await _waiting()).any((m) => m.clientId == clientId)) return true;
+        case _NotNow():
+          // The next ones go before it when it takes long.
+          if (tries == _triesInARow) {
+            _unanswered.add(clientId);
+            unawaited(_pause(_longestWait).then((_) {
+              if (!_disposed && _unanswered.remove(clientId)) unawaited(_pump());
+            }));
+            return true;
+          }
+          await _pause(_waitBefore(tries, null));
+          if (!(await _waiting()).any((m) => m.clientId == clientId)) return true;
       }
     }
     return false;
@@ -1055,9 +1262,15 @@ class ChatRepository extends ChangeNotifier {
         _answer(ref, _SlowDown(retryAfter));
         return;
       }
-      final failed = await store.setUnsent(ref, MessageState.failed);
+      if (data['code'] == 'internal') {
+        _answer(ref, const _NotNow());
+        return;
+      }
+      await _refused(
+        ref,
+        ApiException('${data['code']}', '${data['message'] ?? ''}'),
+      );
       if (_disposed) return;
-      if (failed != null) _fold(failed.chatId, [failed]);
       _answer(ref, const _Settled());
     } else if (slowDown && _connected) {
       // It does not say of what. A sync is the one that would be missed.
@@ -1074,8 +1287,9 @@ class ChatRepository extends ChangeNotifier {
   /// How far each chat was read in this run.
   final Map<String, int> _readUpTo = {};
 
-  /// Called with the newest message somebody can see. Said to the server only
-  /// when it moves; without a connection it is said at the next one.
+  /// The chat was read up to [upToSeq]: an open conversation says it of its
+  /// newest message. Said to the server only when it moves; without a connection
+  /// it is said at the next one.
   void markRead(String chatId, int upToSeq) {
     if (upToSeq <= (_readUpTo[chatId] ?? 0)) return;
     _readUpTo[chatId] = upToSeq;
@@ -1214,6 +1428,7 @@ class ChatRepository extends ChangeNotifier {
     for (final pause in _pauses.toList()) {
       pause.end();
     }
+    _uploading?.stop();
     _answerAll(const _Lost());
     _notices.close();
     super.dispose();
@@ -1347,10 +1562,13 @@ class _Room {
     }
   }
 
-  void drop(String clientId) {
+  /// Takes out a message that never left, and gives it.
+  Message? drop(String clientId) {
     touched += 1;
-    _all.removeWhere((m) => m.clientId == clientId && m.seq == null);
+    final at = _all.lastIndexWhere((m) => m.clientId == clientId && m.seq == null);
+    if (at == -1) return null;
     _view = null;
+    return _all.removeAt(at);
   }
 
   /// Lets go of what was read far up, once nobody is looking.
@@ -1385,6 +1603,28 @@ class _Silence extends _Answer {
 class _SlowDown extends _Answer {
   const _SlowDown(this.retryAfter);
   final int? retryAfter;
+}
+
+/// Something is wrong with the server for the moment, not with the message.
+class _NotNow extends _Answer {
+  const _NotNow();
+}
+
+/// The files on their way to storage, one after another. [stop] ends the one
+/// that is under way.
+class _Upload {
+  String? id;
+  Completer<void> _stopped = Completer();
+  Future<void> get stopped => _stopped.future;
+
+  void next(String clientId) {
+    id = clientId;
+    if (_stopped.isCompleted) _stopped = Completer();
+  }
+
+  void stop() {
+    if (!_stopped.isCompleted) _stopped.complete();
+  }
 }
 
 /// A wait that can be cut short.

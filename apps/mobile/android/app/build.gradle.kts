@@ -59,8 +59,8 @@ android {
         applicationId = if (isDemo) "$sakinaId.demo" else sakinaId
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
-        // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
-        // is added automatically by Flutter.
+        // From pubspec.yaml, the same for the bundle and for each APK: see
+        // force-version-code-ignoring-abi in gradle.properties.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
     }

@@ -5,7 +5,7 @@ import '../../../l10n.dart';
 import '../../../motion.dart';
 import '../../../theme.dart';
 
-/// Drag a bubble sideways to reply to it.
+/// Pull a message to the left to answer it. To the right is the way back.
 ///
 /// The most-used gesture in modern messengers, and a textbook Nielsen #7 win:
 /// an expert shortcut that costs beginners nothing, because a bubble that does
@@ -34,7 +34,7 @@ class SwipeToReply extends StatefulWidget {
   final bool enabled;
 
   /// How far to drag before releasing triggers a reply.
-  static const double threshold = 56;
+  static const double threshold = 48;
 
   @override
   State<SwipeToReply> createState() => _SwipeToReplyState();
@@ -49,15 +49,9 @@ class _SwipeToReplyState extends State<SwipeToReply> with SingleTickerProviderSt
   double _offset = 0;
   bool _passed = false;
 
-  /// True when this drag began in the strip the back gesture owns.
-  ///
-  /// The two gestures are the same gesture — a horizontal drag on a bubble —
-  /// and in the leftmost 20px they both want it. Telegram resolves this the
-  /// same way: the edge belongs to navigation, and a reply started there is
-  /// not started at all. Leaving it to the arena would resolve it by tree
-  /// depth, which means this widget wins and the user swipes at the edge to
-  /// go back and gets a reply arrow instead.
-  bool _fromBackEdge = false;
+  /// Which way is "to the left" for this reader: against the way back, which is
+  /// the other way round where the writing goes from right to left.
+  double get _sign => Directionality.of(context) == TextDirection.rtl ? 1 : -1;
 
   @override
   void dispose() {
@@ -65,23 +59,8 @@ class _SwipeToReplyState extends State<SwipeToReply> with SingleTickerProviderSt
     super.dispose();
   }
 
-  void _onStart(DragStartDetails details) {
-    final width = MediaQuery.of(context).size.width;
-    final x = details.globalPosition.dx;
-    // The back edge is the leading one, which is the right-hand side of the
-    // screen in an RTL layout.
-    _fromBackEdge = Directionality.of(context) == TextDirection.rtl
-        ? x >= width - SakinaPageTransitions.edgeWidth
-        : x <= SakinaPageTransitions.edgeWidth;
-  }
-
   void _onUpdate(DragUpdateDetails details) {
-    if (_fromBackEdge) return;
-
-    // Direction-aware: in an RTL layout the reply gesture pulls the other way,
-    // and hardcoding "drag right" would make it feel backwards.
-    final sign = Directionality.of(context) == TextDirection.rtl ? -1.0 : 1.0;
-    var next = _offset + details.delta.dx * sign;
+    var next = _offset + details.delta.dx * _sign;
 
     if (next < 0) {
       next = 0;
@@ -103,11 +82,6 @@ class _SwipeToReplyState extends State<SwipeToReply> with SingleTickerProviderSt
   }
 
   void _onEnd(DragEndDetails details) {
-    if (_fromBackEdge) {
-      _fromBackEdge = false;
-      return;
-    }
-
     final fire = _passed;
     final from = _offset;
 
@@ -141,20 +115,17 @@ class _SwipeToReplyState extends State<SwipeToReply> with SingleTickerProviderSt
     // when it becomes one that can be answered.
     final enabled = widget.enabled;
     final palette = SakinaPalette.of(context);
-    final sign = Directionality.of(context) == TextDirection.rtl ? -1.0 : 1.0;
     final reveal = (_offset / SwipeToReply.threshold).clamp(0.0, 1.0);
 
     return GestureDetector(
       // Horizontal only, and the vertical drag falls through to the list, so
       // scrolling a conversation never accidentally arms a reply.
-      onHorizontalDragStart: enabled ? _onStart : null,
       onHorizontalDragUpdate: enabled ? _onUpdate : null,
       onHorizontalDragEnd: enabled ? _onEnd : null,
       onHorizontalDragCancel: enabled
           ? () => setState(() {
                 _offset = 0;
                 _passed = false;
-                _fromBackEdge = false;
               })
           : null,
       behavior:
@@ -166,9 +137,7 @@ class _SwipeToReplyState extends State<SwipeToReply> with SingleTickerProviderSt
           // threshold, so the visual and the haptic agree.
           Positioned.fill(
             child: Align(
-              alignment: sign > 0
-                  ? AlignmentDirectional.centerStart
-                  : AlignmentDirectional.centerEnd,
+              alignment: AlignmentDirectional.centerEnd,
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 14),
                 child: Opacity(
@@ -186,7 +155,7 @@ class _SwipeToReplyState extends State<SwipeToReply> with SingleTickerProviderSt
             ),
           ),
           Transform.translate(
-            offset: Offset(_offset * sign, 0),
+            offset: Offset(_offset * _sign, 0),
             child: widget.child,
           ),
         ],

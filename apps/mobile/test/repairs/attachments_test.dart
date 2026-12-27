@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sakina/src/media_service.dart';
+import 'package:sakina/src/theme.dart';
 import 'package:sakina/src/ui/sections/chats/chat_screen.dart';
+import 'package:sakina/src/ui/sections/chats/media_bubble.dart';
 
 import 'support.dart';
 
@@ -100,6 +102,52 @@ void main() {
       });
     }
   });
+
+  for (final kind in ['image', 'video']) {
+    testWidgets('a full-screen $kind is the same by day and by night',
+        (tester) async {
+      phone(tester, const Size(400, 800));
+      final message = attachment(kind);
+      final media = FakeMedia()..onDisk.add(message.mediaKey!);
+      await tester.pumpWidget(frame(
+        brightness: Brightness.light,
+        ChatScreen(
+          repository: FakeRepository(messages: [message]),
+          chatId: 'c1',
+          media: media,
+        ),
+      ));
+      await settle(tester);
+      await tester.tap(find.byType(MediaAttachment));
+      // The file is not there, which takes the disk a moment to say.
+      for (var i = 0; i < 5; i++) {
+        await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 5)));
+        await settle(tester);
+      }
+
+      final cross = find.byTooltip(ru.t('kit.close'));
+      final palette = SakinaPalette.of(tester.element(cross));
+      expect(palette.accent, SakinaPalette.night.accent);
+      final bar = tester.widget<AnnotatedRegion<SystemUiOverlayStyle>>(
+        find.ancestor(
+          of: cross,
+          matching: find.byType(AnnotatedRegion<SystemUiOverlayStyle>),
+        ).first,
+      );
+      expect(bar.value.statusBarIconBrightness, Brightness.light);
+      expect(
+        kind == 'image'
+            ? find.byIcon(Icons.broken_image_outlined)
+            : find.text(ru.t('conversations.video_failed')),
+        findsOneWidget,
+      );
+
+      await tester.tap(cross);
+      await settle(tester);
+      expect(cross, findsNothing);
+    });
+  }
 
   testWidgets('22 a large file is asked about by its size, naming no network',
       (tester) async {

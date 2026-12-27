@@ -2,7 +2,9 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:sakina/src/api_client.dart';
+import 'package:sakina/src/l10n_problems.dart';
 import 'package:sakina/src/session.dart';
 import 'package:sakina/src/token_vault.dart';
 import 'package:sakina/src/ui/auth/auth_screen.dart';
@@ -47,11 +49,13 @@ Future<Session> openSignIn(
   String? language = 'ru',
   String shown = 'ru',
   VoidCallback? onSignedIn,
+  Size size = const Size(400, 900),
+  double textSize = 1,
 }) async {
   SharedPreferences.setMockInitialValues(
       {if (language != null) 'language': language});
   final session = await Session.load(vault: MemoryTokenVault());
-  phone(tester, const Size(400, 900));
+  phone(tester, size);
   await tester.pumpWidget(frame(
     AuthScreen(
       api: api,
@@ -60,6 +64,7 @@ Future<Session> openSignIn(
       onLanguageChanged: session.setLanguage,
     ),
     language: shown,
+    textScale: textSize,
   ));
   await settle(tester);
   return session;
@@ -158,6 +163,79 @@ void main() {
       expect(tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
           isNull);
     });
+  });
+
+  testWidgets('a code that is on its way already leads to the page for it',
+      (tester) async {
+    await openSignIn(
+        tester,
+        apiWith((request) async {
+          codesAsked += 1;
+          if (codesAsked == 1) throw http.ClientException('no road');
+          return answer({
+            'error': {
+              'code': 'rate_limited',
+              'message': 'a code was already sent',
+              'retry_after': 45,
+            },
+          }, 429);
+        }));
+    await askForCode(tester);
+    expect(find.text(ru.problem(const ApiException('network', ''))), findsOneWidget);
+
+    await askForCode(tester);
+    expect(find.text(ru.t('code_sent_to')), findsOneWidget);
+    expect(find.text('nozanin@example.tj'), findsOneWidget);
+    // The wait is said once.
+    expect(find.textContaining('0:4'), findsOneWidget);
+  });
+
+  testWidgets('a code whose first answer was lost is not called an old one',
+      (tester) async {
+    await openSignIn(
+        tester,
+        apiWith((request) async => request.url.path.endsWith('/request')
+            ? answer({'resend_after': 60})
+            : answer({
+                'error': {
+                  'code': 'unauthorized',
+                  'message': 'no pending code for this address',
+                },
+              }, 401)));
+    await askForCode(tester);
+    await tester.enterText(find.byType(TextField), '123456');
+    await tester.tap(find.byType(FilledButton));
+    await settle(tester);
+    expect(find.text(ru.t('app.problem_code_gone')), findsOneWidget);
+    expect(find.text(ru.t('arrival.code.error.expired')), findsNothing);
+  });
+
+  testWidgets('the button stands over the keyboard on the smallest phone, with large text',
+      (tester) async {
+    Future<void> rise() async {
+      for (final height in [80.0, 160.0, 240.0, 320.0]) {
+        keyboard(tester, height);
+        await tester.pump(const Duration(milliseconds: 30));
+      }
+      await settle(tester);
+    }
+
+    bool stands() {
+      final button = tester.getRect(find.byType(FilledButton));
+      final field = tester.getRect(find.byType(TextField));
+      return button.bottom <= 640 - 320 && field.bottom > 80;
+    }
+
+    await openSignIn(tester, server(), size: narrow, textSize: 1.5);
+    await tester.showKeyboard(find.byType(TextField));
+    await rise();
+    expect(stands(), isTrue);
+    await tester.enterText(find.byType(TextField), 'nozanin@example.tj');
+    await tester.tap(find.byType(FilledButton));
+    await settle(tester);
+    await rise();
+    expect(find.text(ru.t('code_sent_to')), findsOneWidget);
+    expect(stands(), isTrue);
   });
 
   testWidgets('29 the way back is named in Tajik', (tester) async {

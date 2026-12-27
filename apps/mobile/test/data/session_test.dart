@@ -12,7 +12,33 @@ class _FullVault extends MemoryTokenVault {
   Future<void> write(VaultTokens tokens) async => throw StateError('full');
 }
 
+/// A vault that cannot be read the first [failures] times.
+class _BusyVault extends MemoryTokenVault {
+  _BusyVault(this.failures) : super((access: 'access', refresh: 'refresh'));
+
+  int failures;
+
+  @override
+  Future<VaultTokens?> read() async =>
+      failures-- > 0 ? throw StateError('busy') : super.read();
+}
+
 void main() {
+  test('a vault that is busy for a moment is asked again', () async {
+    SharedPreferences.setMockInitialValues({'user_id': 'u1'});
+    final session = await Session.load(vault: _BusyVault(2));
+    expect(session.isAuthenticated, isTrue);
+    expect(session.accessToken, 'access');
+  });
+
+  test('a vault that cannot be read keeps its tokens for the next start', () async {
+    SharedPreferences.setMockInitialValues({'user_id': 'u1'});
+    final vault = _BusyVault(3);
+    final session = await Session.load(vault: vault);
+    expect(session.isAuthenticated, isFalse);
+    expect((await Session.load(vault: vault)).isAuthenticated, isTrue);
+  });
+
   test('tokens found in the preferences are moved to the vault', () async {
     SharedPreferences.setMockInitialValues({
       'device_id': 'device',

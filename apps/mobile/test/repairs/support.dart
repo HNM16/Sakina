@@ -28,13 +28,14 @@ Widget frame(
   String language = 'ru',
   Brightness brightness = Brightness.dark,
   double textScale = 1,
+  TargetPlatform platform = TargetPlatform.android,
   Widget Function(Widget child)? around,
 }) {
   return MaterialApp(
     debugShowCheckedModeBanner: false,
     theme: brightness == Brightness.dark
-        ? SakinaTheme.night(platform: TargetPlatform.android)
-        : SakinaTheme.day(platform: TargetPlatform.android),
+        ? SakinaTheme.night(platform: platform)
+        : SakinaTheme.day(platform: platform),
     locale: Locale(language),
     supportedLocales: L10n.supportedLocales,
     localizationsDelegates: localizationDelegates,
@@ -51,6 +52,25 @@ void phone(WidgetTester tester, [Size size = narrow]) {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;
   addTearDown(tester.view.reset);
+}
+
+/// The keyboard, so high.
+void keyboard(WidgetTester tester, double height) =>
+    tester.view.viewInsets = FakeViewPadding(bottom: height);
+
+/// How often each kind of widget is built while [body] runs.
+Future<Map<Type, int>> builds(Future<void> Function() body) async {
+  final built = <Type, int>{};
+  debugOnRebuildDirtyWidget = (element, _) {
+    final kind = element.widget.runtimeType;
+    built[kind] = (built[kind] ?? 0) + 1;
+  };
+  try {
+    await body();
+  } finally {
+    debugOnRebuildDirtyWidget = null;
+  }
+  return built;
 }
 
 /// A client whose server is [answer].
@@ -209,8 +229,18 @@ class FakeRepository extends ChangeNotifier implements ChatRepository {
   HistoryState historyState(String chatId) => history;
   @override
   bool historyLoading(String chatId) => history == HistoryState.loading;
+
+  /// What the next call for older messages brings.
+  List<Message>? older;
   @override
-  bool hasMoreHistory(String chatId) => false;
+  bool hasMoreHistory(String chatId) => older != null;
+  @override
+  Future<void> loadOlderMessages(String chatId) async {
+    final page = older;
+    if (page == null) return;
+    older = null;
+    messages = [...page, ..._messages];
+  }
 
   @override
   bool loading = false;
@@ -218,8 +248,13 @@ class FakeRepository extends ChangeNotifier implements ChatRepository {
   bool firstLoadFailed = false;
   @override
   bool mustUpdate = false;
+  SocketStatus _connection = SocketStatus.connected;
   @override
-  SocketStatus connection = SocketStatus.connected;
+  SocketStatus get connection => _connection;
+  set connection(SocketStatus status) {
+    _connection = status;
+    notifyListeners();
+  }
 
   final names = <String, String>{
     'u1': nozanin.displayName,
@@ -242,15 +277,46 @@ class FakeRepository extends ChangeNotifier implements ChatRepository {
   void markRead(String chatId, int upToSeq) => read.add(upToSeq);
 
   final sent = <Map<String, dynamic>>[];
+
+  /// Nothing more can be written on this phone.
+  bool full = false;
+
+  /// Does what a real one does with what was written.
+  void Function(Map<String, dynamic> payload, String clientId)? onSend;
+
   @override
   Future<String> sendPayload(
     String chatId,
     Map<String, dynamic> payload, {
     String? clientId,
   }) async {
+    if (full) throw StateError('database or disk is full');
     sent.add(payload);
+    onSend?.call(payload, clientId ?? 'sent');
     return clientId ?? 'sent';
   }
+
+  @override
+  Future<String> sendAttachment(
+    String chatId,
+    PickedMedia picked, {
+    String? caption,
+    int? replyToSeq,
+    String? clientId,
+  }) =>
+      sendPayload(
+        chatId,
+        {
+          'type': 'media',
+          'name': picked.name,
+          if (replyToSeq != null) 'reply_to_seq': replyToSeq,
+        },
+        clientId: clientId,
+      );
+
+  final refusals = <String, ApiException>{};
+  @override
+  ApiException? refusalOf(String clientId) => refusals[clientId];
 
   final retried = <String>[];
   @override
@@ -283,6 +349,10 @@ class FakeRepository extends ChangeNotifier implements ChatRepository {
   @override
   Future<int> unsentCount() async => unsent;
 
+  List<ChatSummary> unsentIn = const [];
+  @override
+  Future<List<ChatSummary>> chatsWithUnsent() async => unsentIn;
+
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -303,6 +373,15 @@ class FakeMedia implements MediaService {
 
   @override
   Future<bool> isCached(String key) async => onDisk.contains(key);
+
+  /// The files that wait to be sent, by the name their message has for them.
+  final waits = <String, File>{};
+
+  @override
+  File? waitingNow(String name) => waits[name];
+
+  @override
+  Future<File?> waiting(String name) async => waits[name];
 
   @override
   Future<File> localFile({
@@ -325,6 +404,7 @@ class FakeMedia implements MediaService {
     required PickedMedia media,
     String? caption,
     void Function(double progress)? onProgress,
+    Future<void>? givenUp,
   }) async =>
       {'type': 'media', 'kind': 'image', 'key': 'k', 'size': media.size};
 

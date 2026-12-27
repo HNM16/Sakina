@@ -485,7 +485,7 @@ class DemoServer {
     final peer = _peer(chat);
     if (peer == demoPerson('umed').id && !_umedRefused) {
       _umedRefused = true;
-      return refuse('internal', 'internal error');
+      return refuse('not_now', 'the first one does not go');
     }
 
     final message = _append(chat, demoMe, payload, clientId: clientId);

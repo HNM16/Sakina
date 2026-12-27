@@ -101,7 +101,7 @@ abstract final class Phone {
     try {
       return await _channel.invokeMethod<T>(method, arguments);
     } catch (err) {
-      debugPrint('phone: $method: $err');
+      debugPrint('phone: $method was not answered (${err.runtimeType})');
       return null;
     }
   }

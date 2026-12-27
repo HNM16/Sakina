@@ -249,43 +249,38 @@ void main() {
     }
   });
 
-  testWidgets('no section is built or laid out while the strip moves, and none '
-      'has a layer that fades or filters it', (tester) async {
-    await _shell(tester);
-    await tester.tap(_tab('Профиль'));
+  for (final platform in [android, iPhone]) {
+    testWidgets('nothing is built or laid out while the strip moves, and no section '
+        'has a layer that fades or filters it, ${platform.name}', (tester) async {
+      await _shell(tester, platform: platform);
+      await tester.tap(_tab('Профиль'));
 
-    final built = <String>[];
-    final laidOut = <String>[];
-    final print = debugPrint;
-    // The frame of the tap: the bar has another current tab, the strip has not
-    // moved.
-    await tester.pump();
-    debugOnRebuildDirtyWidget = (element, _) {
-      var inside = false;
-      element.visitAncestorElements((above) {
-        inside = above.widget is ChatListScreen || above.widget is ProfileScreen;
-        return !inside;
-      });
-      if (inside) built.add('${element.widget}');
-    };
-    debugPrintLayouts = true;
-    debugPrint = (message, {wrapWidth}) => laidOut.add('$message');
-    try {
-      for (var time = 0; time < 280; time += 8) {
-        await tester.pump(ms(8));
-        for (final section in [_chats, _profile]) {
-          expect(layersOver(tester, section), isEmpty);
+      final built = <String>[];
+      final laidOut = <String>[];
+      final print = debugPrint;
+      // The frame of the tap: the bar has another current tab, the strip has not
+      // moved.
+      await tester.pump();
+      debugOnRebuildDirtyWidget = (element, _) => built.add('${element.widget}');
+      debugPrintLayouts = true;
+      debugPrint = (message, {wrapWidth}) => laidOut.add('$message');
+      try {
+        for (var time = 0; time < 280; time += 8) {
+          await tester.pump(ms(8));
+          for (final section in [_chats, _profile]) {
+            expect(layersOver(tester, section), isEmpty);
+          }
         }
+      } finally {
+        debugPrint = print;
+        debugPrintLayouts = false;
+        debugOnRebuildDirtyWidget = null;
       }
-    } finally {
-      debugPrint = print;
-      debugPrintLayouts = false;
-      debugOnRebuildDirtyWidget = null;
-    }
-    expect(_x(tester, _profile), 0);
-    expect(built, isEmpty);
-    expect(laidOut, isEmpty);
-  });
+      expect(_x(tester, _profile), 0);
+      expect(built, isEmpty);
+      expect(laidOut, isEmpty);
+    });
+  }
 
   group('the iPhone bar makes room', () {
     ValueNotifier<bool> small(WidgetTester tester) =>

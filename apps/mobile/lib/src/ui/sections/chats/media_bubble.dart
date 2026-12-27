@@ -1,9 +1,11 @@
 // MOTION: ЧАРХ — the mark turns while the full-screen viewer opens a video.
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 
+import '../../../api_exception.dart';
 import '../../../l10n.dart';
 import '../../../layout.dart';
 import '../../../media_service.dart';
@@ -13,6 +15,7 @@ import '../../../phone.dart';
 import '../../../theme.dart';
 
 import '../../motion_primitives.dart';
+import 'picture.dart';
 
 /// An attachment inside a message bubble.
 ///
@@ -53,13 +56,30 @@ class _MediaAttachmentState extends State<MediaAttachment> {
   @override
   void initState() {
     super.initState();
+    _look();
+  }
+
+  @override
+  void didUpdateWidget(MediaAttachment old) {
+    super.didUpdateWidget(old);
+    // In storage now, and kept here under its key.
+    if (old.message.mediaKey != widget.message.mediaKey) _look();
+  }
+
+  /// What is on the phone already shows itself at once.
+  void _look() {
     final key = widget.message.mediaKey;
-    final known = key == null ? null : widget.media.known(key);
+    final here = widget.message.here;
+    final known = key != null
+        ? widget.media.known(key)
+        : here == null
+            ? null
+            : widget.media.waitingNow(here);
     if (known != null) {
       _file = known;
       _stage = _Stage.ready;
     } else {
-      _showIfOnDisk();
+      unawaited(_showIfOnDisk());
     }
   }
 
@@ -70,7 +90,16 @@ class _MediaAttachmentState extends State<MediaAttachment> {
   /// month's data on a family group full of photos.
   Future<void> _showIfOnDisk() async {
     final key = widget.message.mediaKey;
-    if (key == null) return;
+    final here = widget.message.here;
+    if (key == null) {
+      final file = here == null ? null : await widget.media.waiting(here);
+      if (file == null || !mounted || widget.message.here != here) return;
+      setState(() {
+        _file = file;
+        _stage = _Stage.ready;
+      });
+      return;
+    }
     if (!await widget.media.isCached(key)) return;
     if (!mounted) return;
     await _load(quietly: true);
@@ -95,10 +124,10 @@ class _MediaAttachmentState extends State<MediaAttachment> {
         _stage = _Stage.ready;
       });
     } catch (err) {
-      // The user gets a translated sentence and a retry; the exception goes to
-      // the log, because "ClientException: Connection closed" in a chat bubble
-      // helps nobody who is not us.
-      debugPrint('attachment download failed: $err');
+      // The reader gets a sentence and a way to try again; the log gets the kind
+      // of failure.
+      debugPrint('an attachment was not downloaded '
+          '(${err is ApiException ? err.code : err.runtimeType})');
       if (!mounted) return;
       setState(() => _stage = _Stage.failed);
     }
@@ -109,7 +138,8 @@ class _MediaAttachmentState extends State<MediaAttachment> {
   /// Hands a downloaded document to whatever on the phone opens its kind.
   Future<void> _openDocument() async {
     final file = _file;
-    if (file == null) return;
+    // One that is still on its way out is not handed on.
+    if (file == null || widget.message.mediaKey == null) return;
     final l10n = L10n.of(context);
     final messenger = ScaffoldMessenger.of(context);
     final name = _name(l10n);
@@ -235,16 +265,16 @@ class _MediaAttachmentState extends State<MediaAttachment> {
 
         if (kind == 'image') {
           return frame(
-            // Decoded at the width it is drawn, not at the camera's.
             LayoutBuilder(
-              builder: (context, constraints) => Image.file(
-                file,
+              builder: (context, constraints) => Image(
+                image: SizedPicture.covering(
+                  file,
+                  Size(constraints.maxWidth, tileHeight) *
+                      MediaQuery.devicePixelRatioOf(context),
+                ),
                 fit: BoxFit.cover,
                 width: constraints.maxWidth,
                 height: tileHeight,
-                cacheWidth: (constraints.maxWidth *
-                        MediaQuery.devicePixelRatioOf(context))
-                    .round(),
                 errorBuilder: (context, error, stack) =>
                     Icon(Icons.broken_image_outlined, color: quiet),
               ),
@@ -373,11 +403,13 @@ class _MediaAttachmentState extends State<MediaAttachment> {
   void _openFullScreen(BuildContext context, File file, String kind) {
     Navigator.of(context).push(
       SakinaPageRoute<void>(
-        // A viewer is not somewhere you navigated to, so it rises from the
-        // bottom and has no back-swipe — the transition builder branches on
-        // this flag, and dismissing is the close button's job.
+        // A cross and not an arrow; see SakinaPageRoute for how it moves.
         fullscreenDialog: true,
-        builder: (_) => _MediaViewer(file: file, isVideo: kind == 'video'),
+        // Black in every theme, so whatever stands on it is the night's.
+        builder: (context) => Theme(
+          data: SakinaTheme.night(platform: Theme.of(context).platform),
+          child: _MediaViewer(file: file, isVideo: kind == 'video'),
+        ),
       ),
     );
   }
@@ -427,8 +459,8 @@ class _MediaViewerState extends State<_MediaViewer> {
 
   Widget _video(BuildContext context, VideoPlayerController? controller) {
     final l10n = L10n.of(context);
-    final words =
-        TextStyle(color: SakinaPalette.of(context).onViewer, fontSize: 15);
+    final palette = SakinaPalette.of(context);
+    final words = SakinaType.body.copyWith(color: palette.onViewer);
     if (_failed) {
       return Padding(
         padding: const EdgeInsets.all(24),
@@ -448,7 +480,15 @@ class _MediaViewerState extends State<_MediaViewer> {
         alignment: Alignment.bottomCenter,
         children: [
           VideoPlayer(controller),
-          VideoProgressIndicator(controller, allowScrubbing: true),
+          VideoProgressIndicator(
+            controller,
+            allowScrubbing: true,
+            colors: VideoProgressColors(
+              playedColor: palette.accent,
+              bufferedColor: palette.mountain,
+              backgroundColor: palette.pressed,
+            ),
+          ),
         ],
       ),
     );
@@ -479,7 +519,15 @@ class _MediaViewerState extends State<_MediaViewer> {
             ? _video(context, controller)
             : InteractiveViewer(
                 maxScale: 5,
-                child: Image.file(widget.file, fit: BoxFit.contain),
+                child: Image(
+                  image: SizedPicture.whole(widget.file),
+                  fit: BoxFit.contain,
+                  errorBuilder: (context, error, stack) => Icon(
+                    Icons.broken_image_outlined,
+                    size: 48,
+                    color: palette.onViewer,
+                  ),
+                ),
               ),
       ),
       floatingActionButton: widget.isVideo && controller != null && !_failed

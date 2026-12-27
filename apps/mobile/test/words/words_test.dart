@@ -17,13 +17,14 @@ profile_unnamed profile_copy_id profile_id_copied no_chats message_hint connecti
 typing peer_id_hint push_new_message join_channel group_name channel_name channel_name_hint
 chat_description chat_description_hint channel_handle channel_handle_help
 channel_handle_invalid channel_private_note members subscribers add_by_id no_one_yet create
-read_only_channel attachment from_camera from_gallery uploading system_event loading
+read_only_channel attachment from_camera from_gallery system_event loading
 message_unavailable someone
 ''';
 
 /// The keys of the seams that are not in the prototype, with their places.
 const newKeys = <String, Set<String>>{
   'app.not_sent_again': {},
+  'app.not_kept': {},
   'app.file_failed': {},
   'app.file_cannot_open': {'name'},
   'app.big_file': {'size'},
@@ -146,7 +147,7 @@ void main() {
 
   test('every word of our own has its three languages', () {
     final keys = ownKeys.split(RegExp(r'\s+')).where((k) => k.isNotEmpty).toList();
-    expect(keys, hasLength(47));
+    expect(keys, hasLength(46));
     for (final key in keys) {
       for (final l in all) {
         expect(l.t(key), isNot(key), reason: '$key in ${l.language}');

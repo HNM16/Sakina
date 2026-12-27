@@ -37,7 +37,6 @@ class SakinaLayout {
     required this.width,
     required this.height,
     required this.safeArea,
-    required this.keyboardInset,
     required this.textScale,
     required this.animationsDisabled,
   });
@@ -93,9 +92,6 @@ class SakinaLayout {
   final double height;
   final EdgeInsets safeArea;
 
-  /// How far the keyboard intrudes. The composer sits on top of this.
-  final double keyboardInset;
-
   /// Already clamped — see [maxTextScale].
   final double textScale;
 
@@ -103,18 +99,19 @@ class SakinaLayout {
   /// that disables it is a defect, not a preference.
   final bool animationsDisabled;
 
+  /// Asks for the four things it holds and for nothing else, so that a screen
+  /// which is on its way with the keyboard is not built for every step of it.
   static SakinaLayout of(BuildContext context) {
-    final media = MediaQuery.of(context);
+    final size = MediaQuery.sizeOf(context);
     return SakinaLayout._(
-      width: media.size.width,
-      height: media.size.height,
+      width: size.width,
+      height: size.height,
       // viewPadding rather than padding: padding goes to zero when the keyboard
       // is up, and the home indicator does not stop existing because someone is
       // typing.
-      safeArea: media.viewPadding,
-      keyboardInset: media.viewInsets.bottom,
-      textScale: clampTextScale(media.textScaler.scale(1)),
-      animationsDisabled: media.disableAnimations,
+      safeArea: MediaQuery.viewPaddingOf(context),
+      textScale: clampTextScale(MediaQuery.textScalerOf(context).scale(1)),
+      animationsDisabled: MediaQuery.disableAnimationsOf(context),
     );
   }
 
@@ -217,13 +214,12 @@ class SakinaLayout {
       other.width == width &&
       other.height == height &&
       other.safeArea == safeArea &&
-      other.keyboardInset == keyboardInset &&
       other.textScale == textScale &&
       other.animationsDisabled == animationsDisabled;
 
   @override
   int get hashCode =>
-      Object.hash(width, height, safeArea, keyboardInset, textScale, animationsDisabled);
+      Object.hash(width, height, safeArea, textScale, animationsDisabled);
 }
 
 /// Material 3's window size classes. Named rather than inferred at each call

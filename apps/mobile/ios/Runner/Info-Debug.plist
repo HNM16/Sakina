@@ -43,10 +43,12 @@
 		<true/>
 	</dict>
 	<!-- The Russian sentences; tg.lproj and en.lproj hold the others. -->
+	<key>NSAppleMusicUsageDescription</key>
+	<string>Чтобы выбрать музыку и отправить её.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Чтобы снять фото или видео и отправить его.</string>
+	<string>Чтобы снять фото и отправить его.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Чтобы в снятом вами видео был звук.</string>
+	<string>Чтобы записывать звук, когда вы сами начинаете запись.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Чтобы выбрать фото или видео и отправить его.</string>
 	<key>UIApplicationSceneManifest</key>

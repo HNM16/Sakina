@@ -16,7 +16,7 @@ import '../../../theme.dart';
 import '../../dialog.dart';
 import '../../motion_primitives.dart';
 import '../../person.dart';
-import 'chat_words.dart';
+import 'chat_avatar.dart';
 
 /// Who is in this chat, and what you are allowed to do about it.
 ///
@@ -214,7 +214,7 @@ class _ChatInfoScreenState extends State<ChatInfoScreen> {
     // Past the conversation too: it is no longer the reader's.
     navigator.popUntil((route) => route.isFirst);
     unawaited(repository.resync().catchError((Object err) {
-      debugPrint('the list was not read again: $err');
+      debugPrint('the list was not read again (${err.runtimeType})');
     }));
   }
 
@@ -250,7 +250,9 @@ class _ChatInfoScreenState extends State<ChatInfoScreen> {
           padding: layout.screenPadding,
           children: [
             if (chat != null) ...[
-              const Center(child: ChorkhonaMark(size: 56)),
+              Center(
+                child: ChatAvatar(chat: chat, title: _title(l10n, chat), size: 96),
+              ),
               SizedBox(height: layout.gap),
               Text(
                 _title(l10n, chat),
@@ -405,7 +407,10 @@ class _AddMemberDialogState extends State<_AddMemberDialog> {
         controller: _controller,
         autofocus: true,
         autocorrect: false,
-        decoration: InputDecoration(hintText: l10n.t('add_by_id')),
+        decoration: InputDecoration(
+          hintText: l10n.t('add_by_id'),
+          hintMaxLines: 3,
+        ),
       ),
       actions: [
         FilledButton(

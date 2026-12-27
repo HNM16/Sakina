@@ -199,14 +199,25 @@ void main() {
     await phone.close();
   });
 
-  for (final (name, set) in <(String, void Function(FakeServer server))>[
-    ('and the server hears of it', (_) {}),
+  for (final (name, heard, set) in <(String, bool, void Function(FakeServer server))>[
+    ('and the server hears of it', true, (_) {}),
     (
       'also when the server refuses',
+      true,
+      (server) => server.onRequest = (_) => refusal(401, 'unauthorized'),
+    ),
+    (
+      'also when the server wants less of it',
+      false,
+      (server) => server.onRequest = (_) => refusal(429, 'rate_limited'),
+    ),
+    (
+      'also when the server is in trouble',
+      false,
       (server) => server.onRequest = (_) => refusal(500, 'internal'),
     ),
-    ('also when there is no connection', (server) => server.unreachable = true),
-    ('also when nobody answers', (server) => server.silent = true),
+    ('also when there is no connection', false, (server) => server.unreachable = true),
+    ('also when nobody answers', false, (server) => server.silent = true),
   ]) {
     testWidgets('signing out empties the phone, $name', (tester) async {
       final phone = _Phone(tester, FakeServer(), tokens: _signedIn);
@@ -246,12 +257,57 @@ void main() {
       expect(await phone.store.countRows(),
           {'chats': 0, 'messages': 0, 'people': 0, 'facts': 0});
       expect(await phone.vault.read(), isNull);
+      expect(await phone.vault.readGoodbye(), heard ? isNull : 'refresh');
       expect(phone.filesLeft(), isEmpty);
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getKeys(), {'device_id', 'language'});
       await phone.close();
     });
   }
+
+  testWidgets('a sign-out the server did not hear of is said when the app comes back',
+      (tester) async {
+    final phone = _Phone(tester, FakeServer());
+    await phone.prepare();
+    await phone.vault.writeGoodbye('old');
+    phone.server.unreachable = true;
+    await phone.start();
+    await phone.pass(const Duration(seconds: 1));
+    expect(phone.server.asked('POST', '/v1/auth/logout'), hasLength(1));
+    expect(await phone.vault.readGoodbye(), 'old');
+
+    phone.server.unreachable = false;
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await phone.pass(const Duration(seconds: 1));
+    final asked = phone.server.asked('POST', '/v1/auth/logout');
+    expect(asked, hasLength(2));
+    expect(jsonDecode(asked.last.body), {'refresh_token': 'old'});
+    expect(await phone.vault.readGoodbye(), isNull);
+    await phone.close();
+  });
+
+  testWidgets('and not when somebody has signed in here since', (tester) async {
+    final phone = _Phone(tester, FakeServer()..unreachable = true);
+    await phone.prepare();
+    await phone.vault.writeGoodbye('old');
+    await phone.start();
+    await phone.pass(const Duration(seconds: 1));
+    phone.server.unreachable = false;
+    await phone.signIn(me);
+    expect(await phone.vault.readGoodbye(), isNull);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await phone.pass(const Duration(seconds: 1));
+    expect(phone.server.asked('POST', '/v1/auth/logout'), hasLength(1));
+    await phone.close();
+  });
 
   group('When the server ends the sign-in', () {
     /// A phone with one message that did not get out, whose sign-in was ended

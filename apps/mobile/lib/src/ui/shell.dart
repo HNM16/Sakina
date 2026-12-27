@@ -1,5 +1,6 @@
 // MOTION: SECTION — the sections stand side by side and the strip moves
 // sideways. Nothing fades, and the bar stands still.
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 
 import '../chat_repository.dart';
@@ -178,6 +179,10 @@ class _SakinaShellState extends State<SakinaShell>
   Widget build(BuildContext context) {
     final l10n = L10n.of(context);
     final apple = isApple(context);
+    final shown = [
+      for (var index = 0; index < _sections.length; index += 1)
+        if (_all || index == _index) index,
+    ];
 
     return PopScope(
       // On Chats the system closes the app and shows where that leads.
@@ -194,20 +199,26 @@ class _SakinaShellState extends State<SakinaShell>
             enabled: false,
             child: NotificationListener<ScrollNotification>(
               onNotification: _reading.onScroll,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  for (final (index, section) in _sections.indexed)
-                    if (_all || index == _index)
+              // The strip is seen through this one opening, wherever the shell
+              // itself is on its way in or out.
+              child: ClipRect(
+                child: Flow(
+                  clipBehavior: Clip.none,
+                  delegate: _Strip(
+                    _strip,
+                    places: shown,
+                    direction: Directionality.of(context),
+                  ),
+                  children: [
+                    for (final index in shown)
                       _Place(
                         key: ValueKey(sakinaSections[index].id),
-                        index: index,
-                        strip: _strip,
                         moving: _moving,
                         inView: index == _at,
-                        child: section,
+                        child: _sections[index],
                       ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -273,51 +284,70 @@ class _Uncovered extends StatelessWidget {
   }
 }
 
+/// Where each section is. A step of the strip builds nothing and lays nothing
+/// out: it only paints what is there somewhere else.
+class _Strip extends FlowDelegate {
+  _Strip(this.strip, {required this.places, required this.direction})
+      : super(repaint: strip);
+
+  final Animation<double> strip;
+
+  /// Which place each child has, from the first.
+  final List<int> places;
+  final TextDirection direction;
+
+  @override
+  BoxConstraints getConstraintsForChild(int i, BoxConstraints constraints) =>
+      BoxConstraints.tight(constraints.biggest);
+
+  @override
+  void paintChildren(FlowPaintingContext context) {
+    final way = context.size.width * (direction == TextDirection.rtl ? -1 : 1);
+    for (final (i, place) in places.indexed) {
+      context.paintChild(
+        i,
+        transform: Matrix4.translationValues((place - strip.value) * way, 0, 0),
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Strip old) =>
+      old.strip != strip ||
+      old.direction != direction ||
+      !listEquals(old.places, places);
+}
+
 /// One section on the strip, moved whole.
 ///
-/// It is painted once and stays painted beside the screen, so that the first
-/// step of the strip only has to move it. Out of sight it does not tick, takes
+/// The strip paints it once and keeps it painted beside the screen, so that the
+/// first step only has to move it. Out of sight it does not tick, takes
 /// no focus and is not read out.
 class _Place extends StatelessWidget {
   const _Place({
     super.key,
-    required this.index,
-    required this.strip,
     required this.moving,
     required this.inView,
     required this.child,
   });
 
-  final int index;
-  final Animation<double> strip;
   final bool moving;
   final bool inView;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    final rtl = Directionality.of(context) == TextDirection.rtl;
     final awake = moving || inView;
-    return AnimatedBuilder(
-      animation: strip,
-      builder: (context, child) {
-        final off = index - strip.value;
-        return FractionalTranslation(
-          translation: Offset(rtl ? -off : off, 0),
-          child: child,
-        );
-      },
-      // Under a strip on its way there is nothing to aim at.
-      child: AbsorbPointer(
-        absorbing: moving,
-        child: ExcludeSemantics(
-          excluding: !awake,
-          child: ExcludeFocus(
-            excluding: !inView,
-            child: TickerMode(
-              enabled: awake,
-              child: RepaintBoundary(child: child),
-            ),
+    // Under a strip on its way there is nothing to aim at.
+    return AbsorbPointer(
+      absorbing: moving,
+      child: ExcludeSemantics(
+        excluding: !awake,
+        child: ExcludeFocus(
+          excluding: !inView,
+          child: TickerMode(
+            enabled: awake,
+            child: child,
           ),
         ),
       ),

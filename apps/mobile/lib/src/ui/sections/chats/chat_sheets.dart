@@ -28,6 +28,7 @@ Future<ChatSummary?> showNewChatSheet(
   BuildContext context, {
   required ApiClient api,
   required String selfId,
+  required List<ChatSummary> Function() known,
   required Future<ChatSummary?> Function() onDirectChat,
 }) {
   return showSakinaSheet<ChatSummary>(
@@ -63,7 +64,7 @@ Future<ChatSummary?> showNewChatSheet(
             title: Text(l10n.t('people.new.group')),
             minTileHeight: SakinaLayout.tapTarget,
             onTap: () => push(
-              CreateChatScreen(api: api, kind: 'group', selfId: selfId),
+              CreateChatScreen(api: api, kind: 'group', selfId: selfId, known: known),
             ),
           ),
           ListTile(
@@ -71,7 +72,7 @@ Future<ChatSummary?> showNewChatSheet(
             title: Text(l10n.t('people.new.channel')),
             minTileHeight: SakinaLayout.tapTarget,
             onTap: () => push(
-              CreateChatScreen(api: api, kind: 'channel', selfId: selfId),
+              CreateChatScreen(api: api, kind: 'channel', selfId: selfId, known: known),
             ),
           ),
           const Divider(),
@@ -156,8 +157,7 @@ class _JoinChannelDialogState extends State<_JoinChannelDialog> {
         decoration: InputDecoration(
           prefixText: '@',
           hintText: 'dushanbe_news',
-          errorText: _error,
-          errorMaxLines: 5,
+          error: SakinaReason.of(_error),
         ),
       ),
       actions: [

@@ -13,12 +13,12 @@ const _byMessage = <String, Map<String, String>>{
   'unauthorized': {
     'invalid code': 'arrival.code.error.wrong',
     'code expired': 'arrival.code.error.expired',
-    'no pending code': 'arrival.code.error.expired',
+    'no pending code': 'app.problem_code_gone',
   },
   'code_required': {
     'invalid code': 'arrival.code.error.wrong',
     'code expired': 'arrival.code.error.expired',
-    'no pending code': 'arrival.code.error.expired',
+    'no pending code': 'app.problem_code_gone',
   },
   'rate_limited': {
     'request a new code': 'arrival.code.error.many',
@@ -106,7 +106,7 @@ extension SakinaProblems on L10n {
             ? t('app.problem_new_people', {'left': left, 'time': time})
             : t('app.problem_new_people_none', {'time': time});
       }
-      if (message.contains('code was already sent')) {
+      if (error.codeIsOnItsWay) {
         return t('arrival.code.wait', {'time': time});
       }
       return t('app.problem_rate_wait', {'time': time});
