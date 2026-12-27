@@ -41,7 +41,8 @@ Future<void> runSakina(AppConfig config) async {
     known = await store.loadChats();
   }
 
-  runApp(SakinaApp(config: config, session: session, store: store, known: known));
+  final app = SakinaApp(config: config, session: session, store: store, known: known);
+  runApp(config.around?.call(app) ?? app);
 }
 
 class SakinaApp extends StatefulWidget {
@@ -401,6 +402,7 @@ class _SakinaAppState extends State<SakinaApp> {
       title: 'Sakina',
       debugShowCheckedModeBanner: false,
       navigatorKey: _navigator,
+      navigatorObservers: widget.config.observers,
       // A chosen theme is served whatever the phone is set to; no choice hands
       // the decision back to the phone. `themeMode` used to be pinned to dark,
       // which made the light theme unreachable — it was fully written and no

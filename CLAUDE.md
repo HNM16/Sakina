@@ -89,9 +89,10 @@ to loosen the rule.
 - **Be precise about what "verified" means for `apps/mobile`.** It analyzes
   clean, its tests pass on a computer, and it has been built for Android: APKs
   and the bundle for Google Play. `tools/android/setup.sh` installs the Android
-  SDK; a new session does not have it until then. It has never been built for
-  iOS — no Xcode here — and it has never run on a phone. Say which of those you
-  mean.
+  SDK; a new session does not have it until then. The trial app has run in an
+  emulator (`tools/android/emulator.sh`, Android 9), which shows that it starts
+  and works and nothing about speed. It has never been built for iOS — no Xcode
+  here — and it has never run on a phone. Say which of those you mean.
 
 ## Language
 

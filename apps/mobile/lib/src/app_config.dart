@@ -26,6 +26,8 @@ class AppConfig {
     this.databaseName = 'sakina.db',
     this.push = true,
     this.introduce,
+    this.around,
+    this.observers = const [],
   });
 
   /// Endpoints are compile-time so a release build cannot be pointed at a dev
@@ -78,4 +80,10 @@ class AppConfig {
 
   /// Wraps the very first screen. Null in the real app.
   final Introduce? introduce;
+
+  /// Stands round the whole app. Null in the real app.
+  final Widget Function(Widget app)? around;
+
+  /// Told of every page and sheet that opens or closes. None in the real app.
+  final List<NavigatorObserver> observers;
 }

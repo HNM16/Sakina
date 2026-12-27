@@ -13,6 +13,8 @@ import 'package:sakina/src/demo/demo_app.dart';
 import 'package:sakina/src/demo/demo_notice.dart';
 import 'package:sakina/src/demo/demo_words.dart';
 import 'package:sakina/src/demo/demo_world.dart';
+import 'package:sakina/src/demo/frame_counter.dart';
+import 'package:sakina/src/demo/frames_page.dart';
 import 'package:sakina/src/l10n.dart';
 import 'package:sakina/src/local_store.dart';
 import 'package:sakina/src/ui/indicators.dart';
@@ -196,6 +198,72 @@ void main() {
     await _pumpFor(tester, const Duration(seconds: 4));
     expect(waiting, findsNothing);
     expect(find.textContaining(older), findsOneWidget);
+    await _stop(tester);
+  });
+
+  testWidgets('every movement is known by its name while it lasts', (tester) async {
+    await _start(tester, const Size(390, 900));
+    expect(find.text(demoWords['frames']!['ru']!), findsNothing);
+    await _signIn(tester);
+    final counter = tester.widget<WithFrames>(find.byType(WithFrames)).counter;
+    Future<void> step() => tester.pump(const Duration(milliseconds: 60));
+    Future<void> settle() => _pumpFor(tester, const Duration(seconds: 2));
+    expect(counter.now, isNull);
+
+    await tester.tap(find.text(_russian.t('kit.tab.profile')).last);
+    await tester.pump();
+    await step();
+    expect(counter.now, Movement.sections);
+    await settle();
+    expect(counter.now, isNull);
+    await tester.tap(find.text(_russian.t('kit.tab.chats')).last);
+    await settle();
+
+    await tester.tap(_row('ocha'));
+    await tester.pump();
+    await step();
+    expect(counter.now, Movement.open);
+    await settle();
+    expect(counter.now, isNull);
+
+    await tester.tap(find.byTooltip(_russian.t('kit.attach')));
+    await tester.pump();
+    await step();
+    expect(counter.now, Movement.sheet);
+    await settle();
+    await tester.binding.handlePopRoute();
+    await settle();
+    expect(counter.now, isNull);
+
+    final finger = await tester.startGesture(const Offset(5, 400));
+    await finger.moveBy(const Offset(60, 0));
+    await tester.pump();
+    await finger.moveBy(const Offset(60, 0));
+    await tester.pump();
+    expect(counter.now, Movement.back, reason: 'under the finger');
+    await finger.moveBy(const Offset(200, 0));
+    await finger.up();
+    await tester.pump();
+    await step();
+    expect(counter.now, Movement.back, reason: 'and on its own way');
+    await settle();
+    expect(counter.now, isNull);
+
+    await tester.tap(_row('long'));
+    await settle();
+    await tester.flingFrom(const Offset(195, 300), const Offset(0, 300), 3000);
+    await step();
+    expect(counter.now, Movement.scroll);
+    await settle();
+
+    await tester.binding.handlePopRoute();
+    await settle();
+    await tester.tap(find.text(demoWords['frames']!['ru']!));
+    await tester.pump();
+    await step();
+    expect(counter.now, isNull, reason: 'the results are not counted');
+    await settle();
+    expect(find.text(demoWords['frames_scroll']!['ru']!), findsOneWidget);
     await _stop(tester);
   });
 

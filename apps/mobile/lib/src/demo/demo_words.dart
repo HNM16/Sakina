@@ -37,6 +37,66 @@ const demoWords = <String, Map<String, String>>{
     'tg': 'Чати «Бригада Химки»-ро кушоед: он ҷо алоқа суст аст.',
     'en': 'Open “Бригада Химки”, where the connection is slow.',
   },
+  'frames': {
+    'ru': 'Плавность',
+    'tg': 'Равонии ҳаракат',
+    'en': 'Smoothness',
+  },
+  'frames_screen': {
+    'ru': 'Экран обновляется {n} раз в секунду',
+    'tg': 'Экран дар як сония {n} бор нав мешавад',
+    'en': 'The screen refreshes {n} times a second',
+  },
+  'frames_open': {
+    'ru': 'Открыть чат',
+    'tg': 'Кушодани чат',
+    'en': 'Open a chat',
+  },
+  'frames_back': {
+    'ru': 'Вернуться пальцем от левого края',
+    'tg': 'Бо ангушт аз канори чап баргаштан',
+    'en': 'Swipe back from the left edge',
+  },
+  'frames_sections': {
+    'ru': 'Перейти из чатов в профиль и обратно',
+    'tg': 'Аз чатҳо ба профил ва бозгашт',
+    'en': 'Go from chats to profile and back',
+  },
+  'frames_sheet': {
+    'ru': 'Нажать на скрепку в чате',
+    'tg': 'Дар чат гираро пахш кардан',
+    'en': 'Tap the paperclip in a chat',
+  },
+  'frames_scroll': {
+    'ru': 'Пролистать чат «Проверка прокрутки»',
+    'tg': 'Чати «Проверка прокрутки»-ро варақ задан',
+    'en': 'Scroll the chat “Проверка прокрутки”',
+  },
+  'frames_none': {
+    'ru': 'Ещё не пробовали',
+    'tg': 'Ҳанӯз санҷида нашудааст',
+    'en': 'Not tried yet',
+  },
+  'frames_rate': {
+    'ru': 'Кадров в секунду: {n}',
+    'tg': 'Кадр дар як сония: {n}',
+    'en': 'Frames a second: {n}',
+  },
+  'frames_missed': {
+    'ru': 'Пропущено кадров: {missed} из {all}. Самая долгая пауза: {ms} мс',
+    'tg': 'Кадрҳои гузаронидашуда: {missed} аз {all}. Таваққуфи дарозтарин: {ms} мс',
+    'en': 'Frames missed: {missed} of {all}. Longest pause: {ms} ms',
+  },
+  'frames_then': {
+    'ru': 'Сделайте каждое по три раза, вернитесь сюда и снимите экран.',
+    'tg': 'Ҳар якеро се бор иҷро кунед, ба ин ҷо баргардед ва аз экран акс гиред.',
+    'en': 'Do each of them three times, come back here and take a screenshot.',
+  },
+  'frames_again': {
+    'ru': 'Считать заново',
+    'tg': 'Аз нав ҳисоб кардан',
+    'en': 'Count again',
+  },
   'understood': {
     'ru': 'Понятно',
     'tg': 'Фаҳмидам',

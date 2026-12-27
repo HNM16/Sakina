@@ -2,6 +2,7 @@
 /// network is.
 library;
 
+import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../app_config.dart';
@@ -9,6 +10,8 @@ import '../token_vault.dart';
 import 'demo_notice.dart';
 import 'demo_seed.dart';
 import 'demo_server.dart';
+import 'frame_counter.dart';
+import 'frames_page.dart';
 
 /// The name of the demo's own database.
 const demoDatabaseName = 'sakina_demo.db';
@@ -35,6 +38,7 @@ AppConfig demoConfig({
   String databaseName = demoDatabaseName,
 }) {
   final demo = server ?? DemoServer(memory: DemoPreferencesMemory());
+  final frames = FrameCounter();
   demo.onFirstConnect ??= () => seedUnsent(databaseName, demo.now());
   return AppConfig(
     apiUrl: 'https://$demoHost',
@@ -45,6 +49,17 @@ AppConfig demoConfig({
     databaseName: databaseName,
     push: false,
     introduce: (context, firstScreen, setLanguage) =>
-        DemoNotice(setLanguage: setLanguage, child: firstScreen),
+        DemoNotice(
+      setLanguage: setLanguage,
+      child: WithFrames(counter: frames, child: firstScreen),
+    ),
+    observers: [frames.observer],
+    around: (app) {
+      frames.start();
+      return NotificationListener<Notification>(
+        onNotification: frames.onNotification,
+        child: app,
+      );
+    },
   );
 }

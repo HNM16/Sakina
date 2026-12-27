@@ -164,7 +164,7 @@ void main() {
       final server = demoServer();
       final api = await signedIn(server);
       final chats = await api.listChats();
-      expect(chats, hasLength(9));
+      expect(chats, hasLength(10), reason: 'the nine, and the long one to scroll');
       int unread(String key) =>
           chats.singleWhere((c) => c.id == demoChatIds[key]).unread;
       expect(

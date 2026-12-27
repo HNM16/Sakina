@@ -11,6 +11,14 @@ import 'sections/section.dart';
 import 'sections/sections.dart';
 import 'tab_bar.dart';
 
+/// Sent up from the shell when the strip sets off for another section.
+class SectionLeaves extends Notification {
+  const SectionLeaves(this.strip);
+
+  /// Moves for as long as the strip does.
+  final Animation<double> strip;
+}
+
 /// The first page of the app: the sections side by side, and the bar.
 ///
 /// Three things it is responsible for, and nothing else — every other decision
@@ -155,6 +163,7 @@ class _SakinaShellState extends State<SakinaShell>
         curve: SakinaMotion.stripCurve,
       ),
     );
+    SectionLeaves(_strip).dispatch(context);
   }
 
   void _toTop(int index) {

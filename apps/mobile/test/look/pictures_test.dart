@@ -101,6 +101,12 @@ Future<void> _tour(
   await _pumpFor(tester, const Duration(seconds: 4));
   await _picture(tester, '$name-chats');
 
+  await tester.tap(find.text(demoWords['frames']![language]!));
+  await _pumpFor(tester, const Duration(seconds: 2));
+  await _picture(tester, '$name-frames');
+  await tester.binding.handlePopRoute();
+  await _pumpFor(tester, const Duration(seconds: 2));
+
   await tester.tap(find.byKey(ValueKey(demoChatIds['ocha']!)));
   await _pumpFor(tester, const Duration(seconds: 3));
   await _picture(tester, '$name-chat');

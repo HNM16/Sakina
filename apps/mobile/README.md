@@ -69,11 +69,18 @@ Without the Firebase files the app runs and is never notified: `docs/PUSH.md`.
   `test:devices` read the source and compare it with the rules.
 - `--check` reads a finished Android build back: its id, names, version,
   permissions and native code. It does not start the app.
+- `tools/android/emulator.sh <sdk>` starts an Android 9 phone on this computer,
+  and `tools/android/finger.mjs` touches it. The trial app was used in it from
+  sign-in to sign-out on 27 December 2026. It says nothing about speed.
+
+The trial app counts its own frames: «Плавность» on its first screen shows, for
+five movements, the frames a second, the frames missed and the longest pause
+(`lib/src/demo/frame_counter.dart`). Only the numbers of a real phone count.
 
 ## What has never been tried
 
-- **A real phone.** No screen, permission, notification, file or frame time has
-  been seen on one.
+- **A real phone.** No screen, permission, notification or frame time has been
+  seen on one.
 - **An iPhone build.** `ios/` has never met Xcode. It needs a Mac, a team, the
   Push Notifications capability, `GoogleService-Info.plist` added to the Runner
   target, and a first build that writes the `Podfile`.

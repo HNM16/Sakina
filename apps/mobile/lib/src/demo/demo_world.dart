@@ -101,6 +101,8 @@ final demoChatIds = <String, String>{
   'kitob': demoId(0x10a),
   // Not in the list at the start: the chat Мадина opens by writing herself.
   'madina': demoId(0x10b),
+  // Not of world.js: a long one, to be scrolled.
+  'long': demoId(0x10c),
 };
 
 /// The two messages of Оила that have not left the phone: they are kept by the
@@ -223,6 +225,11 @@ class DemoChat {
   /// How many answers have been asked for here, so that they come in turn.
   int answered = 0;
 
+  /// The moment the long chat was made at, or null for every other chat. Its
+  /// first [demoLongLength] messages are made again from this and never written
+  /// down: a server that wrote them all each time would hold the screen up.
+  int? long;
+
   Map<String, dynamic> toJson() => {
         'id': id,
         'kind': kind,
@@ -237,7 +244,10 @@ class DemoChat {
         'muted': muted,
         'pinned': pinned,
         'archivedSeq': archivedSeq,
-        'messages': messages,
+        'messages': long == null
+            ? messages
+            : [for (final m in messages) if (m['seq'] as int > demoLongLength) m],
+        'long': long,
         'lastSeq': lastSeq,
         'readUpTo': readUpTo,
         'othersRead': othersRead,
@@ -262,7 +272,9 @@ class DemoChat {
         pinned: json['pinned'] as bool,
       )
         ..archivedSeq = json['archivedSeq'] as int?
+        ..long = json['long'] as int?
         ..messages.addAll([
+          if (json['long'] case final int made) ...demoLongMessages(made),
           for (final m in json['messages'] as List)
             Map<String, dynamic>.from(m as Map),
         ])
@@ -277,6 +289,45 @@ class DemoChat {
         })
         ..answered = json['answered'] as int;
 }
+
+/// How many messages the long chat has.
+const demoLongLength = 500;
+
+/// Said in turn in the long chat: a word, a line, a few lines, so that the rows
+/// are as uneven as they are in life.
+const _longSays = [
+  ('alisher', 'Доброе утро'),
+  ('umed', 'Доброе. Я уже на месте'),
+  ('farrukh', 'Автобус стоит на мосту, буду минут через двадцать. Начинайте без меня'),
+  ('me', 'Хорошо'),
+  ('alisher', 'Доски привезли, но мокрые. Пусть полежат под навесом до завтра, иначе их '
+      'поведёт, и всё придётся переделывать'),
+  ('umed', 'Понял'),
+  ('me', 'Я взял чай и хлеб на всех'),
+  ('farrukh', 'Кто видел рулетку?'),
+  ('umed', 'В синем ящике, под перчатками'),
+  ('farrukh', 'Нашёл, спасибо'),
+  ('alisher', 'На обед в час. Потом делаем вторую комнату: сначала потолок, потом стены, пол в '
+      'последнюю очередь. Инструмент на ночь заносим внутрь'),
+  ('me', 'Сделаю'),
+  ('umed', 'Завтра обещают снег'),
+];
+
+/// The messages of the long chat, the last of them at [made].
+List<Map<String, dynamic>> demoLongMessages(int made) => [
+      for (var seq = 1; seq <= demoLongLength; seq++)
+        {
+          'id': demoId(0x1000000 + 0x10c * 1000 + seq),
+          'client_id': demoId(0x2000000 + 0x10c * 1000 + seq),
+          'chat_id': demoChatIds['long']!,
+          'sender_id': demoPerson(_longSays[seq % _longSays.length].$1).id,
+          'seq': seq,
+          'payload': {'type': 'text', 'text': _longSays[seq % _longSays.length].$2},
+          'created_at': made - (demoLongLength - seq) * 47 * 60 * 1000,
+          'edited_at': null,
+          'deleted_at': null,
+        },
+    ];
 
 /// Loudness of the voice messages, one value in 0..31 per slice.
 const _waveLong =
@@ -542,6 +593,24 @@ const _kb = 1024;
   add(shahlo, id('shahlo'), clock.daysAgo(15, 17, 30), text('Раҳмат!'));
   shahlo.readUpTo = 1;
 
+  final long = room(
+    'long',
+    'group',
+    title: 'Проверка прокрутки',
+    members: {
+      me: 'member',
+      id('alisher'): 'owner',
+      id('farrukh'): 'member',
+      id('umed'): 'member',
+    },
+  );
+  long
+    ..long = clock.daysAgo(2, 18, 0)
+    ..messages.addAll(demoLongMessages(long.long!))
+    ..lastSeq = demoLongLength
+    ..readUpTo = demoLongLength
+    ..othersRead = demoLongLength;
+
   final kitob = room(
     'kitob',
     'channel',
@@ -555,7 +624,7 @@ const _kb = 1024;
 
   return (
     chats: {
-      for (final chat in [oila, ocha, mahalla, zarina, brigada, saved, umed, sinf, shahlo, kitob])
+      for (final chat in [oila, ocha, mahalla, zarina, brigada, saved, umed, sinf, shahlo, long, kitob])
         chat.id: chat,
     },
     files: files,
