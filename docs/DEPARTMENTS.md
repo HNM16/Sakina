@@ -55,7 +55,7 @@ propose must make better what we already have.
 | iPhone | What Apple gives apps, and what people with iPhones now expect |
 | Android | What Google and the makers of cheap phones give apps, and what breaks on 3 GB |
 | Mac | What a messenger on a Mac is expected to do |
-| Windows | The same for Windows, where most office computers here are |
+| Windows | The same for Windows, old and slow office computers included |
 | Messengers | WhatsApp, imo, Viber, Signal, and what people say of them |
 | Telegram | With the Telegram watch in `docs/telegram/` |
 | Everyday apps | Money, shops, transport, health: habits people already have |
