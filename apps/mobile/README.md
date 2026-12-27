@@ -70,8 +70,11 @@ Without the Firebase files the app runs and is never notified: `docs/PUSH.md`.
 - `--check` reads a finished Android build back: its id, names, version,
   permissions and native code. It does not start the app.
 - `tools/android/emulator.sh <sdk>` starts an Android 9 phone on this computer,
-  and `tools/android/finger.mjs` touches it. The trial app was used in it from
-  sign-in to sign-out on 27 December 2026. It says nothing about speed.
+  and `tools/android/finger.mjs` touches it. On 27 December 2026 the trial
+  app was used in it: signing in, writing, a photo from the gallery, both tabs,
+  the night theme, turning the phone, and opening it again. Not tried there:
+  finishing a sign-out, changing the language in Profile, the camera, files,
+  voice and notifications. It says nothing about speed.
 
 The trial app counts its own frames: «Плавность» on its first screen shows, for
 five movements, the frames a second, the frames missed and the longest pause
