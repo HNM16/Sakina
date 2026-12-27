@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Проба: какой звук уже годится</title>
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="trial.css">
+<style>
+  .bench { max-width: 560px; }
+  .say { font-size: 18px; border-left: 0; padding: 8px 0; }
+  .samples { display: grid; gap: 12px; margin: 16px 0; }
+  .sample { border: 0; border-top: 1px solid currentColor; padding: 12px 0 0; margin: 0; display: grid; gap: 4px; }
+  .sample legend { font-weight: 600; float: left; width: 100%; padding: 0; margin-bottom: 8px; }
+  .sample label { display: flex; align-items: center; gap: 10px; min-height: 40px; }
+  .sample input { width: 20px; height: 20px; }
+  .sample .switches { margin: 0; }
+  .clock { font-variant-numeric: tabular-nums; font-weight: 600; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main class="bench">
+  <h1 data-w="title"></h1>
+  <p class="trial-note" data-w="note"></p>
+  <div class="switches"><span class="seg" role="group" aria-label="Язык"><button type="button" data-lang="ru">Русский</button><button type="button" data-lang="tg" lang="tg">Тоҷикӣ</button></span></div>
+
+  <section>
+    <label class="check"><input type="checkbox" id="consent"> <span data-w="consent"></span></label>
+    <p data-w="read"></p>
+    <p class="say" lang="tg">«Оча, ман пагоҳ ҳамроҳи Ҷамшед ба бозори Панҷшанбе меравам. Гӯшту қанд мехарам, соати ҳафт бармегардам. Ба бобо гӯед, ки ғам нахӯрад».</p>
+    <div class="switches"><button type="button" id="record" disabled></button><span class="clock" id="clock" role="timer">0:00</span></div>
+    <p id="status" role="status"></p>
+  </section>
+
+  <section id="test" hidden>
+    <p data-w="how"></p>
+    <form id="samples" class="samples"></form>
+    <div class="switches"><button type="button" id="reveal" disabled></button></div>
+  </section>
+
+  <section id="result" hidden>
+    <h2 data-w="was"></h2>
+    <p id="verdict" role="status"></p>
+    <div class="table"><table><thead id="head"></thead><tbody id="rows"></tbody></table></div>
+    <div class="switches"><button type="button" id="again" data-w="again"></button></div>
+    <h2 data-w="all"></h2>
+    <div class="table"><table><thead id="tallyHead"></thead><tbody id="tally"></tbody></table></div>
+    <p data-w="limits"></p>
+  </section>
+  <p><a href="index.html" style="color:inherit" data-w="back"></a></p>
+</main>
+<script src="rec.js"></script>
+<script>
+(() => {
+  const w = (ru, tg) => ({ ru, tg });
+  // The Tajik here is a draft that no reviewer has read.
+  const WORDS = {
+    title: w('Какой звук уже годится', 'Кадом садо аллакай мешавад'),
+    note: w('Это проба. Запись делается один раз и сохраняется четырьмя способами сразу. Ничего не покидает компьютер и пропадает при перезагрузке.', 'Ин озмоиш аст. Сабт як бор гирифта шуда, якбора бо чор тарз нигоҳ дошта мешавад. Ҳеҷ чиз аз компютер берун намеравад ва пас аз аз нав кушодани саҳифа нест мешавад.'),
+    consent: w('Говорю я сам или человек на таджикском, который согласился', 'Худам гап мезанам ё шахсе, ки розӣ шуд'),
+    read: w('Прочитайте вслух (10–20 секунд) или скажите что-нибудь своё:', 'Бо овози баланд хонед (10–20 сония) ё гапи худро гӯед:'),
+    record: w('Записать', 'Сабт кардан'), stop: w('Остановить', 'Боздоштан'), newOne: w('Записать заново', 'Аз нав сабт кардан'),
+    saving: w('Сохраняю четыре копии…', 'Чор нусха нигоҳ дошта мешавад…'),
+    how: w('Четыре копии одной записи в случайном порядке. Прослушайте все, как обычно слушаете голосовые. Потом отметьте, какая хуже всех и какая лучшая из тех, что годятся. Это две разные записи.', 'Чор нусхаи як сабт бо тартиби тасодуфӣ. Ҳамаашро гӯш кунед, чуноне ки одатан паёми овозиро гӯш мекунед. Баъд қайд кунед: кадомаш аз ҳама бадтар аст ва кадомаш беҳтарини онҳое, ки мешавад. Инҳо ду сабти гуногунанд.'),
+    sample: w('Запись', 'Сабти'), play: w('Слушать', 'Гӯш кардан'), pause: w('Пауза', 'Таваққуф'),
+    worst: w('Хуже всех', 'Аз ҳама бадтар'), best: w('Лучшая из тех, что годятся', 'Беҳтарини онҳое, ки мешавад'), none: w('Ни одна не годится', 'Ҳеҷ кадомаш намешавад'),
+    reveal: w('Показать, что было что', 'Нишон додани он ки кадомаш чӣ буд'),
+    was: w('Что было что', 'Кадомаш чӣ буд'), again: w('Ещё раз эту же запись, в другом порядке', 'Боз ҳамин сабт, бо тартиби дигар'),
+    all: w('Все раунды на этой странице', 'Ҳамаи даврҳо дар ин саҳифа'),
+    asked: w('Просили, кбит/с', 'Дархост, кбит/с'), got: w('Получилось, кбит/с', 'Баромад, кбит/с'), perMin: w('КБ в минуту', 'КБ дар як дақиқа'),
+    timesWorst: w('Назвали худшей', 'Бадтарин номида шуд'), timesBest: w('Лучшая из годных', 'Беҳтарини мешудагӣ'),
+    ignored: w('Браузер не послушался: размеры копий почти не отличаются так, как просили. Этот раунд не считается.', 'Браузер итоат накард: ҳаҷми нусхаҳо он тавр ки дархост шуд, фарқ намекунад. Ин давр ҳисоб намешавад.'),
+    counted: w('Раундов засчитано: {n}. Один раунд ничего не доказывает.', 'Даврҳои ҳисобшуда: {n}. Як давр чизеро исбот намекунад.'),
+    limits: w('Это Opus из этого браузера, а не из будущего приложения: кодировщик телефона может звучать иначе, а на Android 9 и старше по возрасту будет AAC, которого здесь нет. КБ в минуту посчитаны по настоящим файлам, вместе с их обёрткой.', 'Ин Opus-и ҳамин браузер аст, на аз барномаи оянда: дар телефон садо метавонад дигар бошад, дар Android 9 ва кӯҳнатар AAC мешавад, ки дар ин ҷо нест. КБ дар як дақиқа аз рӯи файлҳои воқеӣ, бо ғилофашон, ҳисоб шудааст.'),
+    noOpus: w('Этот браузер не умеет записывать Opus. Откройте страницу в Chrome или Firefox.', 'Ин браузер Opus сабт карда наметавонад. Саҳифаро дар Chrome ё Firefox кушоед.'),
+    noMic: w('Браузер не дал микрофон. Без настоящего голоса эта проба невозможна.', 'Браузер микрофонро надод. Бе овози воқеӣ ин озмоиш имконнопазир аст.'),
+    back: w('К первой странице', 'Ба саҳифаи якум'),
+  };
+  const RATES = [10, 12, 16, 30];
+  const $ = (s) => document.querySelector(s);
+  let lang = 'ru', copies = [], order = [], recorders = null, stream, timer, t0, revealed = false, ms = 0;
+  const tally = Object.fromEntries(RATES.map((r) => [r, { worst: 0, best: 0 }]));
+  let rounds = 0, noneRounds = 0;
+  const t = (k) => WORDS[k][lang];
+  const type = Rec.type(['audio/webm;codecs=opus', 'audio/ogg;codecs=opus']);
+  const able = Rec.canRecord() && !!type;
+  let statusKey = able ? '' : 'noOpus';
+
+  const words = () => {
+    document.documentElement.lang = lang;
+    document.querySelectorAll('[data-w]').forEach((el) => { el.textContent = t(el.dataset.w); });
+    document.querySelectorAll('[data-lang]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.lang === lang));
+    $('#record').textContent = t(recorders ? 'stop' : copies.length ? 'newOne' : 'record');
+    $('#reveal').textContent = t('reveal');
+    $('#status').textContent = statusKey ? t(statusKey) : '';
+    if (copies.length) { samples(); if (revealed) result(); }
+  };
+  const players = new Map(); // copy -> Audio
+  const quiet = () => players.forEach((a) => { a.pause(); a.currentTime = 0; });
+  const chosen = (name) => $(`#samples input[name=${name}]:checked`)?.value;
+  const samples = () => {
+    const worst = chosen('worst'), best = chosen('best');
+    $('#samples').innerHTML = order.map((c, i) => `<fieldset class="sample"><legend>${t('sample')} ${i + 1}</legend><div class="switches"><button type="button" data-play="${i}">${players.get(c).paused ? t('play') : t('pause')}</button></div><label><input type="radio" name="worst" value="${i}"> ${t('worst')}</label><label><input type="radio" name="best" value="${i}"> ${t('best')}</label></fieldset>`).join('')
+      + `<label class="check"><input type="radio" name="best" value="none"> ${t('none')}</label>`;
+    for (const [name, v] of [['worst', worst], ['best', best]]) if (v !== undefined) $(`#samples input[name=${name}][value="${v}"]`).checked = true;
+    if (revealed) $('#samples').querySelectorAll('input').forEach((x) => { x.disabled = true; });
+  };
+  const shuffle = (list) => {
+    const a = [...list];
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = crypto.getRandomValues(new Uint32Array(1))[0] % (i + 1);
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  };
+  // the browser is believed only if the files really grow with what was asked
+  const obeyed = () => {
+    const size = [...copies].sort((a, b) => a.rate - b.rate).map((c) => c.bytes);
+    return size[0] < size[2] && size[2] < size[3] && size[3] > size[0] * 1.8 && size[2] > size[0] * 1.2;
+  };
+  const round = () => {
+    revealed = false;
+    quiet();
+    order = shuffle(copies);
+    $('#samples').innerHTML = '';
+    samples();
+    $('#reveal').disabled = true;
+    $('#test').hidden = false;
+    $('#result').hidden = true;
+  };
+  const result = () => {
+    const worst = chosen('worst'), best = chosen('best');
+    const secs = ms / 1000;
+    $('#head').innerHTML = `<tr><th></th><th>${t('asked')}</th><th>${t('got')}</th><th>${t('perMin')}</th></tr>`;
+    $('#rows').innerHTML = order.map((c, i) => `<tr><th>${t('sample')} ${i + 1}<br><small>${[String(i) === worst ? t('worst') : '', String(i) === best ? t('best') : ''].filter(Boolean).join(', ')}</small></th><td>${c.rate}</td><td>${((c.bytes * 8) / ms).toFixed(1)}</td><td>${Math.round((c.bytes / secs) * 60 / 1024)}</td></tr>`).join('');
+    $('#verdict').textContent = obeyed() ? t('counted').replace('{n}', rounds) : t('ignored');
+    $('#tallyHead').innerHTML = `<tr><th>кбит/с</th><th>${t('timesWorst')}</th><th>${t('timesBest')}</th></tr>`;
+    $('#tally').innerHTML = RATES.map((r) => `<tr><th>${r}</th><td>${tally[r].worst}</td><td>${tally[r].best}</td></tr>`).join('') + `<tr><th>${t('none')}</th><td></td><td>${noneRounds}</td></tr>`;
+    $('#result').hidden = false;
+  };
+
+  const start = async () => {
+    try { stream = await Rec.stream(); } catch { statusKey = 'noMic'; words(); return; }
+    quiet();
+    players.forEach((a) => URL.revokeObjectURL(a.src));
+    players.clear();
+    copies = [];
+    $('#test').hidden = $('#result').hidden = true;
+    // four recorders on the same sound, started together
+    recorders = RATES.map((rate) => {
+      const rec = new MediaRecorder(stream, { mimeType: type, audioBitsPerSecond: rate * 1000 });
+      const chunks = [];
+      rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+      return { rate, rec, chunks };
+    });
+    recorders.forEach((r) => r.rec.start());
+    t0 = performance.now();
+    statusKey = '';
+    timer = setInterval(() => {
+      const s = Math.floor((performance.now() - t0) / 1000);
+      $('#clock').textContent = `0:${String(s).padStart(2, '0')}`;
+      if (s >= 30) stop();
+    }, 200);
+    words();
+  };
+  const stop = async () => {
+    if (!recorders) return;
+    clearInterval(timer);
+    const going = recorders;
+    recorders = null;
+    ms = performance.now() - t0;
+    statusKey = 'saving';
+    $('#record').disabled = true;
+    words();
+    await Promise.all(going.map((r) => new Promise((done) => { r.rec.onstop = done; r.rec.stop(); })));
+    stream.getTracks().forEach((x) => x.stop());
+    copies = going.map((r) => {
+      const blob = new Blob(r.chunks, { type });
+      const c = { rate: r.rate, bytes: blob.size };
+      const audio = new Audio(URL.createObjectURL(blob));
+      audio.addEventListener('ended', () => samples());
+      players.set(c, audio);
+      return c;
+    });
+    statusKey = '';
+    $('#record').disabled = !$('#consent').checked;
+    round();
+    words();
+  };
+
+  $('#consent').addEventListener('change', (e) => { $('#record').disabled = !able || (!e.target.checked && !recorders); });
+  $('#record').addEventListener('click', () => (recorders ? stop() : start()));
+  $('#samples').addEventListener('submit', (e) => e.preventDefault());
+  $('#samples').addEventListener('change', () => { $('#reveal').disabled = revealed || chosen('worst') === undefined || chosen('best') === undefined || chosen('worst') === chosen('best'); });
+  $('#samples').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-play]');
+    if (!b) return;
+    const audio = players.get(order[Number(b.dataset.play)]);
+    const was = !audio.paused;
+    quiet();
+    if (!was) audio.play();
+    samples();
+    $(`#samples [data-play="${b.dataset.play}"]`).focus();
+  });
+  $('#reveal').addEventListener('click', () => {
+    revealed = true;
+    quiet();
+    if (obeyed()) {
+      rounds++;
+      const worst = chosen('worst'), best = chosen('best');
+      tally[order[Number(worst)].rate].worst++;
+      if (best === 'none') noneRounds++;
+      else tally[order[Number(best)].rate].best++;
+    }
+    $('#reveal').disabled = true;
+    samples();
+    result();
+    $('#result').scrollIntoView({ block: 'nearest' });
+  });
+  $('#again').addEventListener('click', () => { round(); $('#test').scrollIntoView({ block: 'start' }); });
+  document.querySelectorAll('[data-lang]').forEach((b) => b.addEventListener('click', () => { lang = b.dataset.lang; words(); }));
+  words();
+})();
+</script>
+</body>
+</html>

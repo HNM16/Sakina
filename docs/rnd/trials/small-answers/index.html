@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="ru" data-theme="day">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Проба: маленький ответ без сообщения (S20)</title>
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="trial.css">
+</head>
+<body>
+<header class="top">
+  <p class="warn" data-t="warn"></p>
+  <div class="seg" role="group" aria-label="Язык, Забон">
+    <button type="button" data-set="lang=ru" lang="ru">Русский</button>
+    <button type="button" data-set="lang=tg" lang="tg">Тоҷикӣ</button>
+  </div>
+  <div class="seg" role="group" data-t-label="theme">
+    <button type="button" data-set="theme=night" data-t="night"></button>
+    <button type="button" data-set="theme=day" data-t="day"></button>
+  </div>
+</header>
+
+<main>
+  <h1 data-t="title"></h1>
+  <p class="lead" data-t="lead"></p>
+
+  <section aria-labelledby="h-names">
+    <h2 id="h-names" data-t="h_names"></h2>
+    <p data-t="p_names"></p>
+    <div id="naming"></div>
+    <div class="acts">
+      <button type="button" class="act" id="reveal"></button>
+      <button type="button" class="act" id="shuffle" data-t="shuffle"></button>
+    </div>
+  </section>
+
+  <section aria-labelledby="h-chat">
+    <h2 id="h-chat" data-t="h_chat"></h2>
+    <ol class="tasks">
+      <li data-t="task1"></li>
+      <li data-t="task2"></li>
+      <li><span data-t="task3"></span> <button type="button" class="act" data-do="three" data-t="do_three"></button></li>
+      <li data-t="task4"></li>
+      <li><span data-t="task5"></span> <button type="button" class="act" data-do="asked" data-t="do_asked"></button></li>
+    </ol>
+    <div class="acts">
+      <button type="button" class="act" data-do="seven" data-t="do_seven"></button>
+      <button type="button" class="act" data-do="list" data-t="do_list"></button>
+      <button type="button" class="act" data-do="again" data-t="do_again"></button>
+    </div>
+
+    <details class="controls" id="controls" open>
+      <summary data-t="controls"></summary>
+      <div class="grid" id="settings"></div>
+      <p class="note" data-t="kb_note"></p>
+    </details>
+
+    <div class="benches" id="benches"></div>
+    <p class="said" id="said" role="status"></p>
+  </section>
+
+  <section aria-labelledby="h-wrong">
+    <h2 id="h-wrong" data-t="h_wrong"></h2>
+    <table class="wrong">
+      <tbody id="wrong"></tbody>
+    </table>
+  </section>
+
+  <section aria-labelledby="h-chose">
+    <h2 id="h-chose" data-t="h_chose"></h2>
+    <ul class="plain" id="chose"></ul>
+  </section>
+</main>
+
+<script src="icons.js"></script>
+<script src="art.js"></script>
+<script src="marks.js"></script>
+<script src="words.js"></script>
+<script src="trial.js"></script>
+</body>
+</html>

@@ -18,22 +18,37 @@ export type NameStatus = "free" | "yours" | "taken";
 /** How long a name that was given up is kept for whoever had it. */
 const KEPT_DAYS = 30;
 
+/** What somebody speaking for Sakina would call themselves. */
+const SERVICE_WORDS = [
+  "admin",
+  "administrator",
+  "app",
+  "bank",
+  "bot",
+  "code",
+  "help",
+  "helpdesk",
+  "info",
+  "moderator",
+  "news",
+  "official",
+  "pay",
+  "security",
+  "service",
+  "support",
+  "team",
+  "tj",
+  "wallet",
+];
+
 /**
- * Names that speak for Sakina. Exact words only: Sakina is also a person's
- * name. Our own channels are given theirs in the database.
+ * Names that speak for Sakina: ours, ours beside a service word, and the plainest
+ * of those words alone. The whole name has to match, because Sakina is also a
+ * person's name. Our own channels are given theirs in the database.
  */
 const RESERVED_NAMES = new Set([
   "sakina",
-  "sakina_app",
-  "sakina_official",
-  "sakina_support",
-  "sakina_help",
-  "sakina_news",
-  "sakina_security",
-  "sakina_team",
-  "sakina_tj",
-  "sakina_bot",
-  "sakina_pay",
+  ...SERVICE_WORDS.flatMap((word) => [`sakina${word}`, `${word}sakina`]),
   "support",
   "admin",
   "administrator",
@@ -42,6 +57,11 @@ const RESERVED_NAMES = new Set([
   "security",
   "helpdesk",
 ]);
+
+/** `_` is not counted. */
+function isReserved(name: string): boolean {
+  return RESERVED_NAMES.has(name.replaceAll("_", ""));
+}
 
 /** Taken, reserved and kept names are all answered with this. */
 function nameTaken(name: string): DomainError {
@@ -101,7 +121,7 @@ async function isTaken(db: Reader, name: string, holder: NameHolder): Promise<bo
     .limit(1);
   const mine = row?.mine ?? false;
   if (row && !mine && (row.releasedAt === null || row.releasedAt > keptSince())) return true;
-  if (RESERVED_NAMES.has(name) && !mine) return true;
+  if (isReserved(name) && !mine) return true;
 
   const [person] = await db
     .select({ id: users.id })

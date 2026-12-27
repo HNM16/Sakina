@@ -192,9 +192,12 @@ const words = (r, name) =>
 const takenWords = words(personTakesChannel, at("room"));
 const reserved = [
   [await save(bek, { username: "Sakina_Support" }), "sakina_support"],
+  [await save(bek, { username: "sakinasupport" }), "sakinasupport"],
+  [await save(bek, { username: "support_sakina" }), "support_sakina"],
   [await channelOf(bek, "helpdesk"), "helpdesk"],
   [await patch(`/v1/chats/${spare.body.id}`, bek, { username: "admin" }), "admin"],
 ];
+check("Sakina stays a person's name", (await statusOf(bek, at("sakina_rahimova"))) === "free");
 check("a reserved name is answered word for word like a taken one",
   reserved.every(([r, name]) => words(r, name) === takenWords),
   reserved.map(([r, name]) => words(r, name)).join(" | "));

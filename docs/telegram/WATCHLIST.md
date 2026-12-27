@@ -43,7 +43,7 @@ work on the phone only. *server*: the server cannot do it yet, so under decision
 | Archive that can be hidden and pulled back | Adapt | Keep the archive, never hide it: a hidden chat looks deleted | conversations | server |
 | Folders | Watch | Pays off with dozens of chats; start without | conversations | server |
 | One search for people, messages and files | Adapt | Own chats first; public channels under their own heading | conversations | app |
-| Date lines, floating date, unread line | Adopt | He returns to forty messages and needs the place he stopped | conversations | app |
+| Date lines, unread line | Adopt | He returns to forty messages and needs the place he stopped. The date floating over the chat is refused: it covered words ([round two](../decisions/2026-12-27-rnd-round-2.md)) | conversations | app |
 | Button to the newest message, with a count | Adopt | One button only. Drop the stacked ones for mentions, reactions and votes | conversations | app |
 | Swipe left to reply; tap the quote to jump back | Adopt | Makes a family group readable. The habit is in their thumbs | conversations | built |
 | Quoting part of a message, replying in another chat | Ignore | Needs text handles; rare and fiddly | conversations | |

@@ -1,0 +1,251 @@
+/* The page and its two phones. No colour is written here: tokens.css only. Sizes of what is in the
+   phone follow docs/design/app/kit/kit.css, kit/ios and kit/android as they stood on 27 December 2026. */
+
+/* ---- the page ------------------------------------------------------------ */
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--ground); color: var(--ink); font: 400 16px/1.45 'IBM Plex Sans', system-ui, sans-serif; overflow-wrap: anywhere; -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
+h1, h2, p, ul, ol { margin: 0; }
+h1 { font-size: 28px; line-height: 1.25; font-weight: 600; margin: 8px 0; }
+h2 { font-size: 20px; line-height: 1.3; font-weight: 600; margin-bottom: 8px; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: pointer; }
+svg { display: block; flex: none; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 12px 16px; background: var(--bar); }
+.warn { flex: 1 1 200px; font-weight: 600; }
+.seg { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.seg > button, .act { min-height: 44px; min-width: 44px; padding: 8px 14px; border-radius: 14px; background: var(--btn); }
+.seg > button[aria-pressed=true] { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.seg > button:active, .act:active { background: var(--btn-pressed); }
+.seg > button[aria-pressed=true]:active { background: var(--accent-pressed); }
+main { max-width: 900px; margin: 0 auto; padding: 8px 16px 40px; }
+.lead { color: var(--ink-2); max-width: 60ch; }
+section { margin-top: 32px; }
+section > p { max-width: 60ch; margin-bottom: 12px; }
+.acts { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.tasks { padding-left: 20px; margin: 0; }
+.tasks li { margin-bottom: 8px; }
+.note { font-size: 14px; color: var(--ink-2); margin-top: 8px; }
+
+/* ---- the naming test ----------------------------------------------------- */
+.test { margin-bottom: 20px; }
+.test h3 { margin: 0 0 6px; font-size: 16px; }
+.panes { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 8px; }
+.pane { padding: 12px 4px 10px; border-radius: 6px; }
+.pane.light { background: var(--on-viewer); color: var(--viewer); --hole: var(--on-viewer); box-shadow: inset 0 0 0 1px var(--badge-quiet); }
+.pane.dark { background: var(--viewer); color: var(--on-viewer); --hole: var(--viewer); box-shadow: inset 0 0 0 1px var(--badge-quiet); }
+.pane ul { display: flex; justify-content: space-around; list-style: none; padding: 0; }
+.pane li { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; text-align: center; font-size: 12px; line-height: 1.25; flex: 1 1 0; }
+.pane .cap { display: block; padding: 0 0 8px 10px; font-size: 12px; }
+
+/* ---- the marks ------------------------------------------------------------ */
+.mk { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.mk .e { fill: currentColor; stroke: none; }
+.mk .f { fill: currentColor; }
+.mk .f ~ .e { fill: var(--hole); }
+.mk .f ~ .d { stroke: var(--hole); }
+.mk .d ~ .f { fill: currentColor; stroke: currentColor; }
+
+/* ---- settings, benches --------------------------------------------------- */
+.controls summary { min-height: 44px; padding-top: 10px; font-weight: 600; cursor: pointer; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px 16px; }
+.grid > div > span { display: block; font-size: 14px; color: var(--ink-2); margin-bottom: 4px; }
+.benches { display: flex; flex-wrap: wrap; gap: 24px; justify-content: center; align-items: flex-start; margin: 16px -16px 0; }
+.bench { margin: 0; max-width: 100%; }
+.bench > figcaption { padding: 0 16px 8px; }
+.bench > figcaption b { display: block; }
+.bench > figcaption span { font-size: 14px; color: var(--ink-2); }
+.facts { list-style: none; margin: 8px 0 0; padding: 0 16px; font-size: 14px; color: var(--ink-2); max-width: 420px; }
+.facts li { margin-bottom: 6px; }
+.facts li.bad { color: var(--loss-ink); }
+.said { min-height: 22px; font-size: 14px; color: var(--ink-2); text-align: center; }
+.wrong { border-collapse: collapse; width: 100%; }
+.wrong td { vertical-align: top; padding: 8px 12px 8px 0; border-top: 1px solid var(--badge-quiet); }
+.wrong td + td { color: var(--ink-2); font-size: 14px; }
+@media (max-width: 599px) {
+  .wrong, .wrong tbody, .wrong tr, .wrong td { display: block; }
+  .wrong tr { border-top: 1px solid var(--badge-quiet); padding: 8px 0; }
+  .wrong td { border: 0; padding: 2px 0; }
+}
+.plain { padding-left: 20px; }
+.plain li { margin-bottom: 6px; }
+
+/* ---- the phone ------------------------------------------------------------ */
+.frame { margin: 0 auto; }
+.phone { position: relative; overflow: hidden; display: flex; flex-direction: column; background: var(--bar); color: var(--ink); box-shadow: 0 0 0 1px var(--badge-quiet); transform-origin: top left; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; line-height: 1.375; }
+.phone[data-platform=android] { --bar-h: 64px; --r-control: 16px; --r-sheet: 28px; }
+.phone.tight[data-platform=android] { --bar-h: 56px; }
+.phone.tight { --gutter: 12px; }
+.t-title { font-size: calc(20px * var(--ts)); line-height: 1.3; font-weight: 600; }
+.t-row { font-size: calc(16px * var(--ts)); line-height: 1.375; font-weight: 600; }
+.t-body { font-size: calc(16px * var(--ts)); line-height: 1.375; font-weight: 400; }
+.t-label { font-size: calc(14px * var(--ts)); line-height: 1.4286; font-weight: 600; }
+.t-sub { font-size: calc(14px * var(--ts)); line-height: 1.4286; font-weight: 400; }
+.t-num { font-size: calc(12px * var(--ts)); line-height: 1.3333; font-weight: 500; font-variant-numeric: tabular-nums; }
+.hd .t-title { font-size: calc(20px * min(var(--ts), 1.25)); }
+.hd .t-row { font-size: calc(16px * min(var(--ts), 1.25)); }
+.hd .t-sub { font-size: calc(14px * min(var(--ts), 1.25)); }
+.one { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.two { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; min-width: 0; }
+.ink-2 { color: var(--ink-2); }
+.loss-ink { color: var(--loss-ink); }
+.status { flex: none; height: var(--inset-top); padding: 0 22px; display: flex; align-items: center; background: var(--bar); }
+.hd { flex: none; display: flex; align-items: center; min-height: var(--bar-h); padding: 0 4px; gap: 0; background: var(--bar); }
+.ib { flex: none; width: 48px; height: 48px; display: grid; place-items: center; border-radius: 50%; }
+.ib:active { background: var(--raised); }
+.who-hd { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 4px 0; }
+.who-hd > span:last-child { flex: 1; min-width: 0; }
+.phone[data-platform=ios] .hd { padding: 4px 16px; gap: 8px; background: var(--chat); min-height: 52px; }
+.phone[data-platform=ios] .status { background: var(--chat); }
+.phone.tight[data-platform=ios] .hd { padding-inline: 12px; gap: 6px; }
+.phone[data-platform=ios] .hd > .ib { width: 44px; height: 44px; background: var(--menu); }
+.phone[data-platform=ios] .who-hd { min-height: 44px; padding: 2px 14px 2px 4px; border-radius: 22px; background: var(--menu); }
+.av { flex: none; display: grid; place-items: center; width: var(--av); height: var(--av); font-size: calc(var(--av) * .42); line-height: 1; font-weight: 500; border-radius: 50%; overflow: hidden; position: relative; }
+.av.room { border-radius: var(--r-room); }
+.av > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.av.cobalt { background: var(--glaze-cobalt); color: var(--glaze-cobalt-ink); }
+.av.firuza { background: var(--glaze-firuza); color: var(--glaze-firuza-ink); }
+.av.ochre { background: var(--glaze-ochre); color: var(--glaze-ochre-ink); }
+.av.pomegranate { background: var(--glaze-pomegranate); color: var(--glaze-pomegranate-ink); }
+.av.pistachio { background: var(--glaze-pistachio); color: var(--glaze-pistachio-ink); }
+.av.clay { background: var(--glaze-clay); color: var(--glaze-clay-ink); }
+
+/* ---- the chat ------------------------------------------------------------ */
+.body { flex: 1 1 0; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; background: var(--chat); display: flex; flex-direction: column; overflow-anchor: none; }
+.thread { flex: none; margin-top: auto; padding: 8px; }
+.day, .system { display: block; text-align: center; color: var(--ink-2); margin: 0; }
+.system { max-width: 280px; margin: 10px auto 0; }
+.msg { display: flex; align-items: flex-end; gap: 8px; margin-top: 10px; position: relative; }
+.msg.last { margin-top: 2px; }
+.msg.mine { justify-content: flex-end; }
+.msg-pic { flex: none; width: 32px; align-self: flex-end; }
+.msg-col { display: flex; flex-direction: column; align-items: flex-start; max-width: 82%; min-width: 0; }
+.msg.mine .msg-col { align-items: flex-end; }
+.phone.tight .msg-col, .phone.narrow .msg-col { max-width: 86%; }
+.box { position: relative; display: flex; flex-direction: column; align-items: flex-start; max-width: 100%; min-width: 0; }
+.mine .box { align-items: flex-end; }
+.bubble { position: relative; display: block; max-width: 100%; min-width: 0; padding: 7px 12px; border-radius: var(--r-bubble); text-align: start; touch-action: pan-y; }
+.theirs .bubble { background: var(--theirs); border-bottom-left-radius: var(--r-tail); }
+.mine .bubble { --ink: var(--mine-ink); --ink-2: var(--mine-ink-2); color: var(--mine-ink); background: var(--mine); border-bottom-right-radius: var(--r-tail); }
+.theirs .bubble:active { background: var(--theirs-in); }
+.mine .bubble:active { background: var(--mine-in); }
+.bubble.media { width: 268px; padding: 4px; }
+.bubble.audio { width: calc(232px + 36px * var(--ts)); padding: 6px; }
+.author { display: block; }
+.media > .author { padding: 3px 8px; }
+.audio > .author { padding: 1px 6px 4px; }
+.text { white-space: pre-wrap; }
+.media > .text { padding: 4px 8px 3px; }
+.stamp { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; color: var(--theirs-ink-2); }
+.mine .stamp { color: var(--mine-ink-2); }
+.bubble > .stamp { position: absolute; right: 12px; bottom: calc(7px + 1.5px * var(--ts)); }
+.stamp.ghost { visibility: hidden; padding-left: 8px; vertical-align: bottom; }
+.quote { display: block; min-width: 0; padding: 5px 8px 6px; border-radius: 14px; background: var(--theirs-in); margin: -3px -8px 5px; }
+.quote > span { display: block; }
+.photo { position: relative; display: block; width: 260px; max-width: 100%; aspect-ratio: 4 / 3; overflow: hidden; border-radius: 14px; }
+.photo > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.photo > .chip { position: absolute; left: 8px; bottom: 8px; padding: 2px 6px; border-radius: 6px; background: var(--chip); color: var(--on-chip); }
+.voice, .file { display: flex; align-items: center; gap: 10px; width: calc(220px + 36px * var(--ts)); max-width: 100%; }
+.ctl { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border-radius: var(--r-control); background: var(--theirs-in); }
+.voice-body, .file-body { flex: 1; min-width: 0; display: block; padding-right: 6px; }
+.wave { display: block; width: 158px; max-width: 100%; height: 20px; margin: 2px 0 4px; fill: var(--theirs-track); }
+.meta { display: flex; flex-wrap: wrap; align-items: center; column-gap: 6px; color: var(--theirs-ink-2); }
+.meta > .stamp { margin-left: auto; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+.file-name { display: block; font-weight: 500; }
+.retry { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; column-gap: .3em; min-height: 44px; padding: 0 4px; }
+
+/* ---- the chip: the only new thing in the chat ------------------------------
+   24 high. The place to touch is 44 high (::before). It never animates: it is there in the frame of the tap.
+   .chips holds one .chip for each mark that somebody put; a number stands beside a mark from two on. */
+.chips { position: relative; z-index: 2; display: flex; gap: 4px; min-width: 44px; height: max(24px, calc(18px * var(--ts))); }
+.chips::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 44px; margin-top: -22px; }
+.chip-m { display: inline-flex; align-items: center; justify-content: center; gap: 3px; height: 100%; min-width: 32px; padding: 0 7px; border-radius: 999px; background: var(--theirs); color: var(--ink); --hole: var(--theirs); white-space: nowrap; }
+.chips:active .chip-m { background: var(--theirs-in); --hole: var(--theirs-in); }
+/* A: under the bubble, 4 between. */
+.chip-a .chips { margin-top: 4px; }
+/* B: laid 12 over the lower edge of the bubble, at its start: the time and the ticks are at the other end. */
+.chip-b .chips { position: absolute; left: 8px; bottom: -12px; }
+/* The chip has the tone of the other side's bubble: a line of the chat's own ground, inside its 24, parts the two. */
+.chip-b .chip-m { box-shadow: inset 0 0 0 1.5px var(--chat); }
+
+/* showing the edges of what a finger can hit */
+.phone.edges .chips::before { outline: 1px dashed var(--saffron); }
+.phone.edges .mkb { outline: 1px dashed var(--saffron); outline-offset: -1px; }
+
+/* ---- composer and a stand-in keyboard ------------------------------------ */
+.composer { flex: none; display: flex; align-items: flex-end; gap: 4px; padding: 8px 8px calc(8px + var(--inset-bottom)); background: var(--bar); }
+.composer .field { flex: 1; min-width: 0; display: flex; align-items: center; min-height: 48px; padding: 0 4px 0 14px; border-radius: var(--r-control); background: var(--field-bar); color: var(--ink-2); }
+.composer .field > span:first-child { flex: 1; min-width: 0; }
+.composer .ib { color: var(--ink-2); }
+.phone[data-platform=ios] .composer { gap: 8px; background: var(--chat); padding: 8px 16px max(8px, calc(var(--inset-bottom) - 10px)); }
+.phone.tight[data-platform=ios] .composer { padding-inline: 12px; }
+.phone[data-platform=ios] .composer .field { min-height: 44px; border-radius: 22px; background: var(--menu); padding-left: 16px; }
+.phone[data-platform=ios] .composer .ib { width: 44px; height: 44px; background: var(--menu); color: var(--ink); }
+.phone.kb-up .composer { padding-bottom: 8px; }
+.kb { position: relative; z-index: 25; flex: none; height: var(--kb, 0px); background: var(--raised); display: flex; flex-direction: column; justify-content: space-around; padding: 6px 3px; }
+.kb > div { display: flex; gap: 5px; justify-content: center; }
+.kb i { flex: 1 1 0; max-width: 34px; height: calc(var(--kb) / 7); border-radius: 6px; background: var(--paper); }
+.kb div:last-child i:nth-child(2) { max-width: 180px; flex-grow: 6; }
+
+/* ---- what opens over the chat -------------------------------------------- */
+.scrim { position: absolute; z-index: 20; inset: 0; background: var(--scrim); }
+.sheet { position: absolute; z-index: 21; left: 0; right: 0; bottom: var(--kb, 0px); display: flex; flex-direction: column; max-height: min(88%, calc(100% - var(--kb, 0px) - var(--inset-top))); border-radius: var(--r-sheet) var(--r-sheet) 0 0; background: var(--paper); box-shadow: var(--shadow-sheet); padding-bottom: var(--inset-bottom); --hole: var(--paper); }
+.phone.kb-up .sheet { padding-bottom: 0; }
+.sheet-head { flex: none; position: relative; display: flex; align-items: center; gap: 8px; min-height: 64px; padding: 12px 4px 0 var(--gutter); }
+.sheet-head::before { content: ''; position: absolute; top: 8px; left: calc(50% - 16px); width: 32px; height: 4px; border-radius: 2px; background: var(--switch-off); }
+.sheet-head > h2 { flex: 1; min-width: 0; margin: 0; padding: 8px 0; font-size: calc(20px * var(--ts)); line-height: 1.3; }
+.sheet-body { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 8px; }
+.phone[data-platform=ios] .sheet { left: 8px; right: 8px; bottom: calc(var(--kb, 0px) + 8px); border-radius: 34px; padding-bottom: 8px; background: var(--paper); box-shadow: 0 0 0 1px var(--badge-quiet), var(--shadow-sheet); }
+.phone[data-platform=ios] .sheet-head { min-height: 56px; }
+.phone[data-platform=ios] .sheet-head::before { top: 6px; width: 36px; height: 5px; border-radius: 3px; }
+.said-in { padding: 0 var(--gutter) 8px; }
+.row { display: flex; align-items: center; gap: 16px; width: 100%; min-height: 52px; padding: 8px var(--gutter); text-align: start; }
+.row:active { background: var(--raised); }
+.row > svg { color: var(--mountain); }
+.row.danger { color: var(--loss-ink); margin-top: 8px; }
+.row.danger > svg { color: var(--loss); }
+.row.who-row { gap: 12px; min-height: 56px; }
+.row.who-row > span:nth-child(2) { flex: 1; min-width: 0; }
+.row.who-row > svg { color: var(--ink); }
+
+/* the new row: five marks, each 44 to touch and 28 to see */
+.marks { flex: none; display: flex; justify-content: space-evenly; padding: 4px 0 8px; }
+.mkb { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; color: var(--ink); }
+.mkb:active { background: var(--raised); }
+
+/* iPhone: the menu stands by the message, which is lifted over the dark. Solid here: glass is the app's. */
+.phone[data-platform=ios] .menu { position: absolute; z-index: 22; display: flex; flex-direction: column; width: 250px; padding: 6px; border-radius: 26px; background: var(--menu); box-shadow: 0 0 0 1px var(--badge-quiet), var(--shadow-menu); overflow-y: auto; overscroll-behavior: contain; --hole: var(--menu); }
+.menu > * { flex: none; }
+.menu .marks { justify-content: center; padding: 0 0 2px; }
+.menu .said-in { padding: 8px 14px 6px; }
+.menu .row { min-height: 44px; gap: 12px; padding: 6px 14px; border-radius: 20px; }
+.menu .row:active, .menu .mkb:active { background: var(--menu-pressed); }
+.menu .row > svg { color: var(--ink); }
+.menu .row.danger > svg { color: var(--loss-ink); }
+.lifted { position: absolute; z-index: 22; display: block; margin: 0; pointer-events: none; transform-origin: top left; }
+.lifted .msg-col { max-width: none; }
+.lifted .chips { display: none; }
+
+/* ---- the chat list (nothing in it changes) -------------------------------- */
+.list { flex: 1 1 0; min-height: 0; overflow-y: auto; background: var(--ground); }
+.list .row { min-height: 72px; gap: 12px; }
+.list .row > span:last-child { flex: 1; min-width: 0; }
+.list-top { display: flex; align-items: baseline; gap: 8px; }
+.list-top > :first-child { flex: 1; min-width: 0; }
+.list-bottom { display: flex; align-items: center; gap: 8px; }
+.list-bottom > :first-child { flex: 1; min-width: 0; }
+.badge { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; min-height: 20px; padding: 0 6px; border-radius: 999px; background: var(--accent); color: var(--on-accent); }
+.badge.quiet { background: var(--badge-quiet); color: var(--on-badge-quiet); }
+.list-title { padding: 8px var(--gutter); background: var(--ground); font-size: calc(28px * min(var(--ts), 1.2)); line-height: 1.2857; font-weight: 600; margin: 0; }
+
+.toast { position: absolute; z-index: 30; left: 12px; right: 12px; bottom: calc(var(--kb, 0px) + 76px + var(--inset-bottom)); padding: 12px 16px; border-radius: 14px; background: var(--snack); color: var(--on-snack); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* ---- one phone filling the screen ----------------------------------------- */
+body.solo > .top, body.solo main > h1, body.solo main > .lead, body.solo section:not([aria-labelledby=h-chat]), body.solo section > :not(.benches, .said), body.solo .bench > figcaption, body.solo .facts { display: none; }
+body.solo main { padding: 0; max-width: none; }
+body.solo section, body.solo .benches { margin: 0; }
+body.solo .phone { box-shadow: none; }
+
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

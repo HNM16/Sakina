@@ -1,6 +1,6 @@
 # iPhone, Mac, Android: what each has, how it is built, what it costs
 
-26 December 2026. The places, the words, the colours and what a gesture does are the same
+26 December 2026. Windows has only a brief so far, and it waits until the phones are out: [windows.md](windows.md). The places, the words, the colours and what a gesture does are the same
 on all three. This page is about the surface only. Numbers and sources are in
 [flutter.md](flutter.md). **Everything here is a design in a browser: nothing of it is in the
 app, and we have not tried it on a real phone or a real Mac.**

@@ -94,7 +94,7 @@ Three rules, and the third is the one that matters most here:
 | `НАФАС` | the breath — the object in doubt expresses its own waiting |
 | `ЧАРХ` | the turn — the mark stepping while something works |
 | `PAGE` | hierarchical navigation — full-width travel meaning deeper, or back |
-| `SECTION` | lateral navigation — a fade-through between siblings, no travel |
+| `SECTION` | lateral navigation — the strip of sections moves sideways, nothing fades |
 | `ENTRANCE` | a one-shot arrival of a row or a bubble |
 | `GESTURE` | motion that tracks a finger and settles when released |
 
@@ -102,8 +102,9 @@ Rule 3 exists because the other two cannot catch the worst failure. `MOTION.md`
 says the light pass means *delivered* precisely because it fires once on
 success and never while waiting — and nothing stopped a new animation from
 using it as a loading shimmer, at which point it means nothing anywhere,
-including where it was right. The same applies to horizontal travel, which means
-*deeper* and *back* and must not also come to mean *next tab*.
+including where it was right. The same applies to the two kinds of horizontal
+travel. A page comes over the one beneath it, which means *deeper* and *back*.
+The strip moves whole, side by side, which means *next section*.
 
 So an animation has to declare itself. Adding one is then a choice between
 inheriting an existing kind's rules or adding a kind to the list — a deliberate

@@ -1,0 +1,71 @@
+/* The bench and what the trial adds to the kit. No new colour in the phone: tokens.css only. */
+html, body { margin: 0; }
+:root { color-scheme: light dark; }
+.check input, .sample input { accent-color: #151515; }
+@media (prefers-color-scheme: dark) { .check input, .sample input { accent-color: #ececec; } }
+body { font-family: 'IBM Plex Sans', system-ui, sans-serif; font-size: 15px; line-height: 1.45; background: #d9d9d9; color: #151515; padding: 16px; overflow-x: hidden; }
+@media (prefers-color-scheme: dark) { body { background: #262626; color: #ececec; } }
+.bench { max-width: 900px; margin: 0 auto; }
+.bench h1 { font-size: 20px; margin: 0 0 4px; }
+.bench h2 { font-size: 16px; margin: 24px 0 8px; }
+.bench p, .bench ol, .bench ul { margin: 6px 0; max-width: 70ch; }
+.trial-note { font-weight: 600; }
+.switches { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 12px 0; align-items: center; }
+.seg { display: inline-flex; flex-wrap: wrap; gap: 2px; }
+.switches button, .switches .check { font: inherit; border: 1px solid currentColor; background: transparent; color: inherit; min-height: 40px; padding: 6px 12px; border-radius: 8px; cursor: pointer; }
+.switches button[aria-pressed=true] { background: #151515; border-color: #151515; color: #fff; }
+@media (prefers-color-scheme: dark) { .switches button[aria-pressed=true] { background: #ececec; border-color: #ececec; color: #0c0c0c; } }
+.switches button:focus-visible, .switches .check:focus-within { outline: 2px solid currentColor; outline-offset: 2px; }
+.switches button:disabled { opacity: .45; cursor: default; }
+.check { display: inline-flex; align-items: center; gap: 8px; }
+#says { min-height: 2.9em; }
+.phones { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 24px; margin: 8px 0; }
+figure { margin: 0; }
+figcaption { max-width: var(--w, 320px); margin: 0 0 6px; min-height: 4.4em; }
+figcaption b { display: block; }
+figure .readout { max-width: var(--w, 320px); min-height: 3em; font-variant-numeric: tabular-nums; }
+.table { overflow-x: auto; }
+table { border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 14px; }
+th, td { border: 1px solid color-mix(in srgb, currentColor 30%, transparent); padding: 4px 8px; text-align: start; vertical-align: top; }
+.bad { font-weight: 700; text-decoration: underline; }
+.offscreen { position: absolute; left: -9999px; top: 0; visibility: hidden; }
+
+/* ---- the phone ----------------------------------------------------------- */
+.ph { position: relative; overflow: hidden; isolation: isolate; width: var(--w); height: var(--h); border-radius: 24px; }
+.ph > .page { position: absolute; inset: 0; }
+.ph > .snack-host { bottom: 8px; }
+.ph[data-platform=android] { --a-held: 8px; --a-on: 999px; --a-fast: 150ms; --a-base: 210ms; --a-fade: 130ms; --a-shape: 0ms; --a-spring: cubic-bezier(.25, .7, .2, 1); --a-ease: cubic-bezier(.2, .7, .3, 1); }
+.ph .av > .av-photo { border-radius: inherit; }
+:is(#phone,.ph)[data-platform=ios] > .page > .foot { background: var(--chat); }
+.hd .av { margin-right: 4px; }
+/* Stop stands inside the capsule with the clock: no glass on glass */
+:is(#phone,.ph)[data-platform=ios] .composer .composer-row .ib[data-act=stop] { background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+
+/* the strip: the kit's own bars, 2 wide every 4, 3 to 20 high, the newest at the right */
+:is(#phone,.ph) .composer .composer-row > .rec.metered { flex: 1 1 0; min-width: max-content; padding-right: 4px; }
+.strip { position: relative; flex: 1 1 0; min-width: 0; height: 20px; overflow: hidden; }
+.strip > i { position: absolute; top: 0; width: 2px; height: 20px; border-radius: 1px; background: var(--ink); transform-origin: 50% 50%; transform: scaleY(0); }
+/* held: the hint takes two lines and the strip gets the rest */
+:is(#phone,.ph) .composer .composer-row > .rec.conversations-rec.metered { flex: 1 1 0; min-width: max-content; }
+:is(#phone,.ph) .composer .composer-row > .conversations-slide { flex: 0 0 8em; }
+.rec .t-row { font-variant-numeric: tabular-nums; }
+/* playing: two layers moved against each other, so only transform changes */
+.voice .track.wave > i { width: 100% !important; transform: translateX(-100%); }
+.voice .track.wave > i > svg { transform: translateX(100%); }
+.ph.calm .composer .rec-mic, .ph.calm .pending { animation: none; }
+.ph.calm { --a-fast: 0ms; --a-base: 0ms; --a-fade: 0ms; --a-shape: 0ms; }
+.ph.calm * { transition: none !important; }
+
+/* on a real phone: one phone, as wide as the screen */
+@media (max-width: 759px) {
+  body { padding: 8px 0; }
+  .bench { padding: 0 12px; }
+  .phones { margin-inline: -12px; }
+  .phones .ph { width: 100vw; height: calc(100dvh - 8px); min-height: 480px; border-radius: 0; }
+  figcaption, figure .readout { max-width: none; padding: 0 12px; min-height: 0; }
+  figure .readout { min-height: 3em; }
+  #says { min-height: 5.8em; }
+  .wide { display: none !important; }
+  .phones figure:not(.chosen) { display: none; }
+}
+@media (min-width: 760px) { .narrow { display: none !important; } }

@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Проба: запись голосового</title>
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="kit.css">
+<link rel="stylesheet" href="ios-material.css">
+<link rel="stylesheet" href="ios-composer.css">
+<link rel="stylesheet" href="android-writing.css">
+<link rel="stylesheet" href="b-recording.css">
+<link rel="stylesheet" href="trial.css">
+</head>
+<body>
+<main class="bench">
+  <h1>Запись, которой можно верить (S3)</h1>
+  <p class="trial-note">Это проба, а не приложение. Ничего не отправляется и не покидает компьютер. Записывайте только свой голос или голос человека, который согласился.</p>
+
+  <div class="switches">
+    <span class="seg" role="group" aria-label="Язык телефона"><button type="button" data-set="lang:ru">Русский</button><button type="button" data-set="lang:tg" lang="tg">Тоҷикӣ</button></span>
+    <span class="seg" role="group" aria-label="Тема"><button type="button" data-set="theme:day">День</button><button type="button" data-set="theme:night">Ночь</button></span>
+    <span class="seg wide" role="group" aria-label="Телефон"><button type="button" data-set="look:a320">Android 320</button><button type="button" data-set="look:a360">Android 360</button><button type="button" data-set="look:i375">iPhone 375</button><button type="button" data-set="look:i393">iPhone 393</button></span>
+    <span class="seg narrow" role="group" aria-label="Вариант"><button type="button" data-set="ab:A">A</button><button type="button" data-set="ab:B">B</button></span>
+    <span class="seg narrow" role="group" aria-label="Телефон"><button type="button" data-set="look:a320">Android</button><button type="button" data-set="look:i375">iPhone</button></span>
+  </div>
+  <p id="says" role="status"></p>
+  <p id="font" role="alert"></p>
+
+  <div class="phones" id="phones"></div>
+
+  <div class="switches">
+    <button type="button" id="allow">Разрешить микрофон заранее</button>
+    <span class="seg" role="group" aria-label="Откуда уровень"><button type="button" data-set="source:mic">Микрофон</button><button type="button" data-set="source:made">Выдуманный уровень</button></span>
+    <label class="check"><input type="checkbox" id="silent"> тишина (для выдуманного)</label>
+    <label class="check"><input type="checkbox" id="calm"> меньше движения</label>
+  </div>
+  <p id="sent" role="status"></p>
+  <p><a href="blind.html" style="color:inherit">Вторая страница: тот же голос при 10, 12, 16 и 30 кбит/с, вслепую</a></p>
+
+  <h2>Что сделать</h2>
+  <ol>
+    <li>Коснитесь микрофона, говорите десять секунд, смотрите на полоски, нажмите «Стоп» (квадрат), прослушайте, отправьте.</li>
+    <li>Запишите ещё раз и молчите. Заметно ли, что ничего не слышно?</li>
+    <li>Держите микрофон, говорите дольше 3 секунд, проведите влево, потом верните запись.</li>
+    <li>Держите и проведите вверх, чтобы отпустить палец и говорить дальше. Замок не рисуется.</li>
+  </ol>
+
+  <h2>Сколько помещается</h2>
+  <p>Браузер сам измерил это на скрытых копиях каждого телефона, на часах «0:07», обычным размером шрифта. Полоска: 2 px через каждые 4 px. «Место, px» — где рисуются полоски. Подчёркнуто там, где их меньше 15.</p>
+  <div class="table">
+    <table>
+      <thead><tr><th>Телефон</th><th>Язык</th><th>Сейчас: свободно между часами и «Отмена»</th><th>A: место, полосок</th><th>B: место, полосок</th><th>Пока держат: место, полосок</th><th>Волна после «Стоп»</th></tr></thead>
+      <tbody id="numbers"></tbody>
+    </table>
+  </div>
+
+  <h2>Что докажет, что идея неверна</h2>
+  <ul>
+    <li>В варианте A на 320 по-таджикски помещается меньше 15 полосок. <span id="first"></span></li>
+    <li>Человек с отпущенным пальцем ищет, как выбросить запись, и не догадывается, что к этому ведёт «Стоп».</li>
+    <li>Кто-то жмёт «Стоп», думая, что это отправка.</li>
+    <li>Полоски не помогают заметить, что записалась тишина.</li>
+    <li>Вслепую 16 кбит/с называют худшей так же часто, как 10.</li>
+  </ul>
+  <p>Последние четыре проверяют только с людьми. Страница этого не измеряет.</p>
+
+  <h2>Что здесь не настоящее и что решено при сборке</h2>
+  <ul>
+    <li>Цвета, размеры, шрифт и ряд ввода — копия нашего прототипа на 27 декабря. Шапка на iPhone упрощена. Как это выглядит и слышит на настоящем телефоне, никто ещё не видел.</li>
+    <li>Тишиной считается всё тише −50 дБ от предела микрофона, полная полоска — от −12 дБ. Это догадка: на телефоне в шумной комнате порог надо подобрать.</li>
+    <li>«Меньше движения»: полоски никуда не едут, ряд показывает только нынешнюю громкость и меняется четыре раза в секунду.</li>
+    <li>Пока палец держит микрофон, «Отмены» нет, поэтому полоски стоят между часами и подсказкой, а подсказка переносится на вторую строку.</li>
+    <li>Волна после «Стоп» берёт столько полосок, сколько влезает. Волна в нынешнем прототипе всегда из 40 полосок (158 px), и на узком телефоне в этом ряду её конец обрезался бы.</li>
+    <li>«Отмена» и «Отменить» по-таджикски сейчас одни и те же слова, «Бекор кардан». На полосе «Сабт нест шуд» их можно понять как «отмени», а не «верни».</li>
+    <li>«Запись удалена», «Остановить запись» и их таджикские варианты — черновики, их не читал ни один проверяющий.</li>
+    <li>Если запись короче 3 секунд, после смахивания она пропадает сразу. «Отмена» в варианте B и «Удалить» после «Стоп» удаляют сразу, как сегодня.</li>
+  </ul>
+</main>
+<div id="measure" class="offscreen" aria-hidden="true" inert></div>
+<script src="icons.js"></script>
+<script src="rec.js"></script>
+<script src="trial.js"></script>
+</body>
+</html>

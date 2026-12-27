@@ -29,8 +29,10 @@ design craft; what people come back for, in any app. Telegram has its own watch 
 2. The manager writes `proposals/<date>.md`: at least half of it about improving
    what exists. Every proposal says what a person would notice.
 3. The skeptic answers in the same file.
-4. The directors vote (`docs/DIRECTORS.md`) and the decision goes to `docs/decisions/`.
-5. What is "now" goes to the department that owns the screen, or to the iPhone or
+4. What has to be seen before a vote is built as a page in `trials/<name>/`, outside the prototype, and
+   somebody who did not build it tries to prove it wrong.
+5. The directors vote (`docs/DIRECTORS.md`) and the decision goes to `docs/decisions/`.
+6. What is "now" goes to the department that owns the screen, or to the iPhone or
    Android team.
 
 ## Rules

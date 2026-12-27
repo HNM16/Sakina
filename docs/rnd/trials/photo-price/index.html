@@ -1,0 +1,604 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- Nothing can be sent from this page: no connect-src, no form, no outside source. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'self' file:; style-src 'unsafe-inline'; img-src data:; font-src 'self' file: data:; base-uri 'none'; form-action 'none'">
+<title>Проба: цена фото</title>
+<style>
+/* Copied from docs/design/app/kit (tokens.css, fonts.css, kit.css) on 27 December 2026, only what this page uses. */
+@font-face { font-family: 'IBM Plex Sans'; font-weight: 400; src: url('../../../../apps/mobile/assets/fonts/IBMPlexSans-Regular.ttf'); }
+@font-face { font-family: 'IBM Plex Sans'; font-weight: 500; src: url('../../../../apps/mobile/assets/fonts/IBMPlexSans-Medium.ttf'); }
+@font-face { font-family: 'IBM Plex Sans'; font-weight: 600; src: url('../../../../apps/mobile/assets/fonts/IBMPlexSans-SemiBold.ttf'); }
+[data-look=night] {
+  color-scheme: dark;
+  --ground: #0C0C0C; --bar: #141414; --raised: #1D1D1D; --pressed: #292929; --chat: #0C0C0C;
+  --ink: #ECECEC; --ink-2: #959595; --accent: #F2F2F3; --on-accent: #0C0C0D; --accent-pressed: #CFCFD2;
+  --theirs: #1D1D1D; --theirs-ink-2: #9F9F9F; --theirs-in: #292929; --btn: #292929; --btn-pressed: #343434;
+  --loss-ink: #EC8A83;
+}
+[data-look=day] {
+  color-scheme: light;
+  --ground: #FBFBFB; --bar: #F0F0F0; --raised: #E9E9E9; --pressed: #D7D7D7; --chat: #E5E5E5;
+  --ink: #151515; --ink-2: #4D4D4D; --accent: #151517; --on-accent: #FFFFFF; --accent-pressed: #3A3A3E;
+  --theirs: #FFFFFF; --theirs-ink-2: #4D4D4D; --theirs-in: #F0F0F0; --btn: #D7D7D7; --btn-pressed: #E2E2E2;
+  --loss-ink: #A02F2B;
+}
+:root { --chip: #141414; --on-chip: #F0F0F0; --viewer: #000000; --on-viewer: #FFFFFF;
+  --pic-1: #2B3F63; --pic-2: #E4DCCB; --pic-3: #D79A45; --pic-4: #E9BE74; --pic-5: #BF8234; --pic-6: #D9A85C; --pic-7: #9A6224;
+  --r-bubble: 18px; --r-tail: 6px; --r-control: 14px; }
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { font-family: 'IBM Plex Sans', system-ui, sans-serif; line-height: 1.375; background: #000; -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; overflow-wrap: break-word; }
+#app { max-width: 430px; margin: 0 auto; min-height: 100vh; min-height: 100dvh; background: var(--ground); color: var(--ink); }
+h1, h2, h3, p, ul { margin: 0; padding: 0; font: inherit; }
+ul { list-style: none; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: pointer; text-align: inherit; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+main:focus { outline: none; }
+svg.i { display: block; flex: none; fill: currentColor; }
+.t-title { font-size: 20px; line-height: 1.3; font-weight: 600; }
+.t-row { font-size: 16px; font-weight: 600; }
+.t-body { font-size: 16px; }
+.t-label { font-size: 14px; line-height: 1.4286; font-weight: 600; }
+.t-sub { font-size: 14px; line-height: 1.4286; }
+.t-num { font-size: 12px; line-height: 1.3333; font-weight: 500; font-variant-numeric: tabular-nums; }
+.ink-2 { color: var(--ink-2); }
+.hd { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 4px; min-height: 56px; padding: env(safe-area-inset-top, 0px) 4px 0 4px; background: var(--bar); }
+.hd h1 { flex: 1; min-width: 0; padding-left: 4px; }
+.ib { flex: none; min-width: 48px; height: 48px; display: grid; place-items: center; border-radius: var(--r-control); }
+.ib:active { background: var(--raised); }
+.ib.word { padding: 0 8px; }
+main { padding: 12px 16px calc(32px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; gap: 12px; }
+main.in { animation: in .18s ease-out; }
+@keyframes in { from { opacity: 0; } to { opacity: 1; } }
+h2 { margin-top: 12px; }
+.note { padding: 10px 12px; border-radius: var(--r-control); background: var(--raised); }
+.btn { display: flex; align-items: center; justify-content: center; text-align: center; width: 100%; min-height: 48px; padding: 12px 16px; border-radius: var(--r-control); background: var(--btn); }
+button.btn { text-align: center; }
+.btn:active { background: var(--btn-pressed); }
+.btn.filled { background: var(--accent); color: var(--on-accent); }
+.btn.filled:active { background: var(--accent-pressed); }
+.btn:disabled { background: var(--raised); color: var(--ink-2); cursor: default; }
+.btn[aria-pressed=true], .btn[aria-pressed=true]:disabled { background: var(--accent); color: var(--on-accent); }
+.stack { display: flex; flex-direction: column; gap: 8px; }
+.pair-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.need li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; }
+.need li > b { flex: none; font-weight: 600; font-variant-numeric: tabular-nums; }
+.need li.short > b { color: var(--loss-ink); }
+code { display: block; padding: 10px 12px; border-radius: var(--r-control); background: var(--raised); font-size: 13px; overflow-wrap: anywhere; }
+.num { font-variant-numeric: tabular-nums; }
+
+/* the chat, as in the prototype */
+.chat { background: var(--chat); color: var(--ink); padding: 8px; margin: 0 -16px; }
+.chat > .t-label { display: block; padding: 0 4px 6px; color: var(--ink-2); }
+.col { max-width: 82%; }
+@media (max-width: 374px) { .col { max-width: 86%; } }
+.bubble { position: relative; padding: 4px; width: 268px; max-width: 100%; border-radius: var(--r-bubble); background: var(--theirs); border-bottom-left-radius: var(--r-tail); }
+.bubble > .text { padding: 4px 8px 3px; }
+.bubble > .stamp { position: absolute; right: 12px; bottom: 8px; color: var(--theirs-ink-2); }
+.photo { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; width: 260px; max-width: 100%; overflow: hidden; border-radius: 14px; background: var(--theirs-in); color: var(--ink); }
+.photo > img, .photo > svg.art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.photo > svg.art { filter: blur(14px); transform: scale(1.25); }  /* the kit's own soft look for its drawings */
+.chip { position: relative; display: inline-flex; align-items: center; gap: 6px; max-width: calc(100% - 16px); padding: 6px 12px 6px 10px; border-radius: var(--r-control); background: var(--chip); color: var(--on-chip); font-weight: 500; }
+.chip > span { min-width: 0; }
+.w320 { width: min(320px, 100vw); margin-left: calc(50% - min(160px, 50vw)); }
+.w320 > .chat { margin: 0; }
+.w320 .col { max-width: 86%; }
+
+/* the two photos */
+.shot { display: flex; flex-direction: column; gap: 4px; width: 100%; }
+.shot > img { display: block; width: 100%; max-height: 40vh; object-fit: contain; background: var(--viewer); border-radius: var(--r-control); }
+.shot > span { display: flex; justify-content: space-between; gap: 8px; }
+
+table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+th, td { padding: 5px 2px; text-align: right; font-weight: 400; }
+th:first-child, td:first-child { text-align: left; }
+thead th { color: var(--ink-2); font-weight: 600; }
+.verdict { padding: 8px 0; }
+.verdict > b { display: block; font-weight: 600; }
+.verdict.yes > b { color: var(--loss-ink); }
+
+/* viewer: only transform and opacity move */
+#viewer { position: fixed; inset: 0; z-index: 9; display: flex; flex-direction: column; background: var(--viewer); color: var(--on-viewer); animation: in .18s ease-out; }
+#viewer[hidden] { display: none; }
+#viewer :focus-visible { outline-color: var(--on-viewer); }
+#viewer .vbar { display: flex; align-items: center; gap: 4px; padding: env(safe-area-inset-top, 0px) 4px 0; min-height: 56px; }
+#viewer .vbar > span { flex: 1; min-width: 0; padding-left: 8px; }
+#viewer .ib:active { background: #292929; }
+#stage { position: relative; flex: 1; min-height: 0; overflow: hidden; touch-action: none; user-select: none; }
+#stage img { position: absolute; left: 0; top: 0; transform-origin: 0 0; max-width: none; opacity: 0; -webkit-user-drag: none; pointer-events: none; }
+#stage img.on { opacity: 1; }
+#viewer .vfoot { padding: 8px 12px calc(8px + env(safe-area-inset-bottom, 0px)); }
+#viewer .vfoot button { width: 100%; min-height: 48px; display: flex; align-items: center; justify-content: center; gap: 8px; border-radius: var(--r-control); background: #292929; }
+
+@media (prefers-reduced-motion: reduce) { main.in, #viewer { animation: none; } }
+</style>
+</head>
+<body>
+<div id="app" data-look="night">
+  <header class="hd"></header>
+  <main tabindex="-1"></main>
+</div>
+<div id="viewer" role="dialog" aria-modal="true" hidden>
+  <div class="vbar"></div>
+  <div id="stage"></div>
+  <div class="vfoot"></div>
+</div>
+<script src="set.js"></script>
+<script>
+'use strict';
+/* Icons: Material Symbols (Apache 2.0), the set the prototype uses. */
+const ICONS={"close":"M480-432.26 272.87-225.13q-10.2 10.2-23.87 10.2-13.67 0-23.87-10.2-10.2-10.2-10.2-23.87 0-13.67 10.2-23.87L432.26-480 225.13-687.13q-10.2-10.2-10.2-23.87 0-13.67 10.2-23.87 10.2-10.2 23.87-10.2 13.67 0 23.87 10.2L480-527.74l207.13-207.13q10.2-10.2 23.87-10.2 13.67 0 23.87 10.2 10.2 10.2 10.2 23.87 0 13.67-10.2 23.87L527.74-480l207.13 207.13q10.2 10.2 10.2 23.87 0 13.67-10.2 23.87-10.2 10.2-23.87 10.2-13.67 0-23.87-10.2L480-432.26Z","arrow_downward":"M445.93-283.8v-488.11q0-14.65 9.7-24.48t24.37-9.83q14.67 0 24.37 9.83 9.7 9.83 9.7 24.48v488.11l220.06-220.07q10.2-10.2 24.03-10.33 13.84-.14 24.09 10.07 10.29 10.22 10.17 24.09-.12 13.87-10.31 24.15l-278 278q-5.52 5.46-11.48 7.94-5.97 2.49-12.66 2.49t-12.63-2.49q-5.95-2.48-11.45-7.94l-278-278.24q-10.43-10.55-10.43-24.17 0-13.61 10.49-23.81 10.21-10.19 23.85-10.19 13.63 0 23.83 10.19l220.3 220.31Z","image":"M182.15-114.02q-27.6 0-47.86-20.27-20.27-20.26-20.27-47.86v-595.7q0-27.7 20.27-48.03 20.26-20.34 47.86-20.34h595.7q27.7 0 48.03 20.34 20.34 20.33 20.34 48.03v595.7q0 27.6-20.34 47.86-20.33 20.27-48.03 20.27h-595.7Zm0-68.13h595.7v-595.7h-595.7v595.7Zm0 0v-595.7 595.7Zm84.57-92.7h427.56q10.06 0 14.73-9.1 4.66-9.11-1.05-18.25l-116.29-156q-5.55-6.71-13.71-6.83-8.16-.12-13.63 6.83L446-305.59 366.91-414.2q-5.79-6.95-13.95-6.83-8.16.12-13.63 6.83l-85.29 112q-6.71 9.14-2.05 18.25 4.67 9.1 14.73 9.1Z","light_mode":"M573.26-386.62q38.61-38.26 38.61-93.14 0-54.89-38.37-93.5-38.38-38.61-93.26-38.61-54.89 0-93.38 38.37-38.49 38.38-38.49 93.26 0 54.89 38.25 93.38 38.26 38.49 93.14 38.49 54.89 0 93.5-38.25ZM338.5-338.5Q280-397 280-480t58.5-141.5Q397-680 480-680t141.5 58.5Q680-563 680-480t-58.5 141.5Q563-280 480-280t-141.5-58.5ZM70-445.93q-14.42 0-24.24-9.88-9.83-9.87-9.83-24.37 0-14.49 9.83-24.19 9.82-9.7 24.24-9.7h100q14.42 0 24.24 9.88 9.83 9.87 9.83 24.37 0 14.49-9.83 24.19-9.82 9.7-24.24 9.7H70Zm720 0q-14.42 0-24.24-9.88-9.83-9.87-9.83-24.37 0-14.49 9.83-24.19 9.82-9.7 24.24-9.7h100q14.42 0 24.24 9.88 9.83 9.87 9.83 24.37 0 14.49-9.83 24.19-9.82 9.7-24.24 9.7H790ZM455.63-765.76q-9.7-9.82-9.7-24.24v-100q0-14.42 9.88-24.24 9.87-9.83 24.37-9.83 14.49 0 24.19 9.83 9.7 9.82 9.7 24.24v100q0 14.42-9.88 24.24-9.87 9.83-24.37 9.83-14.49 0-24.19-9.83Zm0 720q-9.7-9.82-9.7-24.24v-100q0-14.42 9.88-24.24 9.87-9.83 24.37-9.83 14.49 0 24.19 9.83 9.7 9.82 9.7 24.24v100q0 14.42-9.88 24.24-9.87 9.83-24.37 9.83-14.49 0-24.19-9.83Zm-218.5-629.13-57-56q-10.2-10.2-9.82-24.47.37-14.28 9.72-24.61 10.09-10.1 24.25-10.1 14.15 0 24.59 10.2l56.24 57q9.19 10.2 9.19 23.87 0 13.67-9.19 23.37-9.44 9.7-23.61 9.93-14.17.24-24.37-9.19Zm494 494.76-56.24-57q-9.19-10.2-9.19-24.13 0-13.92 9.69-23.61 9.7-10.2 23.49-10.2t23.99 10.2l57 55.76q10.2 10.2 9.82 24.47-.37 14.28-9.72 24.61-10.09 10.1-24.25 10.1-14.15 0-24.59-10.2Zm-56-494.76q-10.2-10.2-10.2-23.99t10.2-23.99l55.76-57q10.2-10.2 24.47-9.82 14.28.37 24.61 9.72 10.1 10.09 10.1 24.25 0 14.15-10.2 24.59l-57 56.24q-9.2 9.19-23.23 9.19-14.04 0-24.51-9.19Zm-495.1 494.86q-10.1-10.09-10.1-24.25 0-14.15 10.2-24.59l57-56.24q10-10.19 23.65-10.19 13.65 0 23.7 10.19 10.59 10.2 10.59 23.99t-10.2 23.99l-55.76 57q-10.2 10.2-24.47 9.82-14.28-.37-24.61-9.72ZM480-480Z","dark_mode":"M480.24-117.37q-152.23 0-257.55-105.2Q117.37-327.77 117.37-480q0-132.13 75.55-226.01 75.56-93.88 203.36-124.47 22.15-5.95 37.71-2.43 15.55 3.52 24.87 14.52 9.07 10.24 9.77 25.96.7 15.71-6.59 37.39-6.61 22.28-10.77 44.5-4.16 22.23-4.16 44.8 0 91.3 63.98 155.2 63.97 63.91 155.37 63.91 22.84 0 44.67-3.3 21.83-3.31 42.87-9.4 23.43-7.04 40.03-5.2 16.6 1.83 26.49 11.03 9.87 9.2 12.39 25.39 2.52 16.2-3.43 39.11-30.59 118.13-123.63 194.88-93.05 76.75-225.61 76.75Zm0-68.13q104.22 0 182.23-63.91 78.01-63.92 98.25-149.89-23.09 10.28-49.8 15.3-26.7 5.02-53.55 4.54-114.28-3.11-194.42-82.65-80.15-79.54-83.49-195.26 0-21.85 4.4-47.55 4.4-25.71 16.68-58.8-92.74 27.48-153.77 107.11-61.03 79.63-61.03 176.61 0 122.89 85.81 208.69 85.8 85.81 208.69 85.81Zm-6.39-289.11Z","add":"M445.93-445.93H228.09q-14.43 0-24.25-9.88-9.82-9.87-9.82-24.37 0-14.49 9.82-24.19 9.82-9.7 24.25-9.7h217.84v-217.84q0-14.43 9.88-24.37 9.87-9.94 24.37-9.94 14.49 0 24.19 9.94 9.7 9.94 9.7 24.37v217.84h217.84q14.43 0 24.37 9.88 9.94 9.87 9.94 24.37 0 14.49-9.94 24.19-9.94 9.7-24.37 9.7H514.07v217.84q0 14.43-9.88 24.25-9.87 9.82-24.37 9.82-14.49 0-24.19-9.82-9.7-9.82-9.7-24.25v-217.84Z","remove":"M228.09-445.93q-14.43 0-24.25-9.88-9.82-9.87-9.82-24.37 0-14.49 9.82-24.19 9.82-9.7 24.25-9.7h503.82q14.43 0 24.37 9.88 9.94 9.87 9.94 24.37 0 14.49-9.94 24.19-9.94 9.7-24.37 9.7H228.09Z","swap_vert":"M328.15-459.46q-9.69-9.69-9.69-24.37v-272.6l-92.83 93.06q-10.43 10.2-23.99 10.2-13.55 0-23.75-10.2-10.43-9.96-10.43-23.75t10.19-23.99l151-151q5.48-5.48 11.32-7.96 5.83-2.47 12.67-2.47t12.68 2.47q5.83 2.48 11.31 7.96l151 151q9.96 10.2 10.08 23.99.12 13.79-10.08 23.75-10.2 10.2-23.99 10.2t-23.75-10.2l-93.06-93.06v272.6q0 14.68-9.7 24.37-9.7 9.7-24.49 9.7t-24.49-9.7ZM594.68-89.93q-5.83-2.48-11.31-7.96l-150.76-151q-10.2-10.2-10.32-23.99-.12-13.79 10.32-23.75 9.96-10.2 23.75-10.2t23.99 10.2l92.82 92.83v-272.37q0-14.68 9.7-24.49 9.7-9.82 24.49-9.82t24.49 9.82q9.69 9.81 9.69 24.49v272.37l93.07-92.83q10.19-10.2 23.75-10.2 13.55 0 23.99 10.2 10.19 9.96 10.19 23.75t-10.19 23.99l-151 151q-5.48 5.48-11.32 7.96-5.83 2.47-12.67 2.47t-12.68-2.47Z","check":"m378-338.22 359.89-359.65q10.2-10.2 24.49-10.2t24.49 10.2q10.2 10.2 10.2 24.49t-10.2 24.49L402.11-264.37q-10.2 10.2-24.11 10.2t-24.11-10.2L172.37-445.89q-10.2-10.2-9.82-24.49.38-14.29 10.58-24.49t24.49-10.2q14.29 0 24.49 10.2L378-338.22Z"};
+const icon = (name, size = 24) => `<svg class="i" width="${size}" height="${size}" viewBox="0 -960 960 960" aria-hidden="true"><path d="${ICONS[name]}"/></svg>`;
+
+/* [Russian, Tajik]. The Tajik is a draft: no reader of Tajik has checked it. */
+const WORDS = {
+  title: ['Проба: цена фото', 'Санҷиш: нархи акс'],
+  trial: ['Это проба, а не приложение. Фото никуда не отправляются: странице закрыт выход в сеть.', 'Ин санҷиш аст, на барнома. Аксҳо ба ҳеҷ ҷо фиристода намешаванд: роҳи саҳифа ба шабака баста аст.'],
+  draft: ['', 'Матни тоҷикии ин саҳифа сиёҳнавис аст, онро ҳанӯз касе тафтиш накардааст.'],
+  what: ['Что проверяем. Если фото уходит меньшим (1280 точек вместо 2048), видно ли это и читается ли мелкий текст. И можно ли по маленькому размытому превью понять, что на фото, не скачивая.', 'Чиро месанҷем. Агар акс хурдтар фиристода шавад (1280 нуқта ба ҷои 2048), ин ба назар мерасад ё не ва хати майда хонда мешавад ё не. Ва аз рӯи пешнамоиши хурди хира, бе боргирӣ, фаҳмидан мумкин аст, ки дар акс чӣ ҳаст.'],
+  none: ['Настоящих фото нет, поэтому проба не проведена.', 'Акси ҳақиқӣ нест, бинобар ин санҷиш гузаронда нашудааст.'],
+  need: ['Нужно от 12 до 20 настоящих фото с обычных телефонов, отданных по доброй воле. Не сгенерированные и не чужие.', 'Аз 12 то 20 акси ҳақиқӣ аз телефонҳои оддӣ лозим аст, ки соҳибонашон бо хости худ додаанд. На аксҳои сунъӣ сохташуда ва на аксҳои бегона.'],
+  all: ['Всего фото (12–20)', 'Ҳамагӣ акс (12–20)'],
+  face: ['Лица', 'Чеҳраҳо'], dim: ['При плохом свете', 'Дар равшании суст'], group: ['Несколько человек вместе', 'Чанд нафар якҷо'],
+  papers: ['Бумаги, всего', 'Коғазҳо, ҳамагӣ'],
+  a4: ['Лист А4 с мелким шрифтом', 'Варақи А4 бо хати майда'], receipt: ['Чек из кассы', 'Чеки хазина'], invoice: ['Накладная или счёт', 'Борхат ё ҳисобнома'],
+  list: ['Список от руки', 'Рӯйхати дастнавис'], card: ['Карта с выдуманным номером', 'Корт бо рақами бофта'], passport: ['Страница образца паспорта, никогда не своего', 'Саҳифаи намунаи шиноснома, ҳеҷ гоҳ аз они худ не'],
+  other: ['Другое', 'Дигар'],
+  of: ['{a} из {b}', '{a} аз {b}'],
+  how: ['Положите фото в папку photos рядом со страницей. В имени файла напишите, что это: face, dim, group, a4, receipt, invoice, list, card, passport. Например face-dim-1.jpg. Потом запустите:', 'Аксҳоро ба ҷузвдони photos дар паҳлӯи саҳифа гузоред. Дар номи файл нависед, ки ин чист: face, dim, group, a4, receipt, invoice, list, card, passport. Масалан face-dim-1.jpg. Баъд иҷро кунед:'],
+  keep: ['Скрипт создаст set.js и on-phone.html (его открывают на телефоне). В них лежат эти фото: не пересылайте их дальше и после пробы удалите.', 'Скрипт set.js ва on-phone.html месозад (дуюмиро дар телефон мекушоянд). Ин аксҳо дар дохили онҳоянд: онҳоро ба дигарон нафиристед ва баъди санҷиш нест кунед.'],
+  who: ['Лучше пробует человек, который этих фото раньше не видел.', 'Беҳтараш касе санҷад, ки ин аксҳоро пештар надидааст.'],
+  start: ['Начать', 'Оғоз кардан'], go_on: ['Продолжить', 'Давом додан'], results: ['Итог', 'Натиҷа'], home: ['В начало', 'Ба аввал'],
+  part1: ['Часть 1. Что на фото?', 'Қисми 1. Дар акс чӣ ҳаст?'],
+  guess: ['Так фото выглядит до скачивания. Скажите вслух, что на нём.', 'Акс пеш аз боргирӣ чунин менамояд. Бо овози баланд гӯед, ки дар он чӣ ҳаст.'],
+  day: ['Днём', 'Рӯзона'], night: ['Ночью', 'Шабона'],
+  pbytes: ['Это превью занимает {n} Б.', 'Ин пешнамоиш {n} Б ҷой мегирад.'],
+  show: ['Показать фото', 'Аксро нишон додан'],
+  right: ['Вы угадали?', 'Дуруст ёфтед?'], yes: ['Да', 'Ҳа'], partly: ['Отчасти', 'Қисман'], no: ['Нет', 'Не'],
+  part2: ['Часть 2. Есть разница?', 'Қисми 2. Фарқ ҳаст?'],
+  again16: ['Ещё раз эта бумага, другой вариант.', 'Боз ҳамин коғаз, варианти дигар.'],
+  open_both: ['Нажмите на каждое фото, приблизьте двумя пальцами и сравните.', 'Ҳар як аксро пахш кунед, бо ду ангушт калон кунед ва муқоиса кунед.'],
+  top: ['Верхнее', 'Болоӣ'], bottom: ['Нижнее', 'Поёнӣ'], opened: ['открыто', 'кушода шуд'],
+  line_q: ['Где читается самая мелкая строка?', 'Сатри майдатарин дар куҷо хонда мешавад?'],
+  line_hint: ['Прочитайте её вслух по буквам и цифрам. Тот, кто проводит пробу, сверит с бумагой.', 'Онро ҳарф ба ҳарф ва рақам ба рақам бо овози баланд хонед. Гузаронандаи санҷиш бо коғаз муқоиса мекунад.'],
+  in_both: ['В обоих', 'Дар ҳарду'], in_top: ['Только в верхнем', 'Танҳо дар болоӣ'], in_bottom: ['Только в нижнем', 'Танҳо дар поёнӣ'], in_none: ['Ни в одном', 'Дар ҳеҷ кадом'],
+  which: ['Что лучше?', 'Кадомаш беҳтар аст?'],
+  same: ['Одинаково', 'Якхела'], top_better: ['Верхнее лучше', 'Болоӣ беҳтар'], bottom_better: ['Нижнее лучше', 'Поёнӣ беҳтар'],
+  first_open: ['Сначала откройте оба фото.', 'Аввал ҳарду аксро кушоед.'],
+  sizes: ['Размер этих фото:', 'Ҳаҷми ин аксҳо:'], next: ['Дальше', 'Баъдӣ'],
+  close: ['Закрыть', 'Пӯшидан'], to_top: ['Показать верхнее', 'Болоиро нишон додан'], to_bottom: ['Показать нижнее', 'Поёниро нишон додан'],
+  zin: ['Приблизить', 'Калон кардан'], zout: ['Отдалить', 'Хурд кардан'], photo: ['Фото', 'Акс'],
+  not_yet: ['Это ещё не результат: набор неполный или пройдено не всё.', 'Ин ҳанӯз натиҷа нест: маҷмӯа пурра нест ё на ҳамааш гузаронда шудааст.'],
+  kind: ['Фото', 'Акс'], save_short: ['Меньше', 'Камтар'],
+  total: ['Все вместе', 'Ҳамааш якҷо'],
+  mid: ['Экономия при {s} против 2048: в середине {m} %, от {a} % до {b} %.', 'Сарфа дар {s} нисбат ба 2048: миёна {m} %, аз {a} % то {b} %.'],
+  refute: ['Когда идея неверна', 'Кай фикр нодуруст мебарояд'],
+  c1: ['Мелкая строка читается при 2048, но не читается при 1280', 'Сатри майда дар 2048 хонда мешавад, вале дар 1280 не'],
+  c2: ['Экономия в середине меньше 40 %', 'Сарфаи миёна камтар аз 40 %'],
+  c3: ['Разницу на лицах видят больше чем в четверти пар', 'Фарқро дар чеҳраҳо дар зиёда аз чоряки ҷуфтҳо мебинанд'],
+  c4: ['Превью больше 100 байт или ничего не говорит', 'Пешнамоиш аз 100 байт зиёд аст ё чизе намефаҳмонад'],
+  happened: ['Да, так и вышло', 'Ҳа, чунин шуд'], not_happened: ['Нет', 'Не'], unknown: ['Пока неизвестно', 'Ҳоло маълум нест'],
+  d1: ['Бумаг пройдено: {n}. Строка потерялась при 1280: {a}, из них и при 1600: {b}. Не читалась и при 2048: {c}.', 'Коғазҳои санҷидашуда: {n}. Сатр дар 1280 гум шуд: {a}, аз онҳо дар 1600 низ: {b}. Ҳатто дар 2048 хонда нашуд: {c}.'],
+  d2: ['В середине {m} % на {n} фото.', 'Миёна {m} %, дар {n} акс.'],
+  d3: ['Пар с лицами: {n}. Разницу увидели: {a}, из них выбрали меньшее фото: {b}. В группах разницу увидели: {c}.', 'Ҷуфтҳои чеҳрадор: {n}. Фарқро диданд: {a}, аз онҳо акси хурдтарро интихоб карданд: {b}. Дар аксҳои гурӯҳӣ фарқро диданд: {c}.'],
+  d4: ['Самое большое превью {x} Б. Угадали: {a}, отчасти: {b}, нет: {c}. Сколько «нет» значит «ничего не говорит», решают люди.', 'Калонтарин пешнамоиш {x} Б. Ёфтанд: {a}, қисман: {b}, не: {c}. Чанд «не» маънои «чизе намефаҳмонад»-ро дорад, одамон ҳал мекунанд.'],
+  copy: ['Скопировать итог', 'Нусха гирифтани натиҷа'], copied: ['Скопировано', 'Нусха гирифта шуд'],
+  person: ['Другой человек: стереть ответы', 'Одами дигар: ҷавобҳоро нест кардан'], sure: ['Точно стереть? Нажмите ещё раз', 'Дақиқ нест шавад? Бори дигар пахш кунед'],
+  encoder: ['Фото сжимал компьютер, а не телефон: на телефоне числа могут быть немного другими.', 'Аксҳоро компютер фишурдааст, на телефон: дар телефон рақамҳо каме фарқ карда метавонанд.'],
+  in_chat: ['Кнопка в чате', 'Тугма дар чат'], today: ['Сейчас в приложении', 'Ҳозир дар барнома'], offer: ['Предложение', 'Пешниҳод'],
+  drawing: ['Здесь рисунок из прототипа, а не фото. Как выглядит настоящее превью, эта часть не показывает.', 'Дар ин ҷо расми намунавӣ аст, на акс. Ин қисм нишон намедиҳад, ки пешнамоиши ҳақиқӣ чӣ гуна аст.'],
+  real: ['Фото и размер взяты из вашего набора.', 'Акс ва ҳаҷм аз маҷмӯаи шумо гирифта шудаанд.'],
+  at320: ['Три языка при ширине 320', 'Се забон дар бари 320'],
+  one_line: ['{l}: надпись в одну строку', '{l}: навиштаҷот дар як сатр'], two_lines: ['{l}: надпись не вошла в одну строку', '{l}: навиштаҷот дар як сатр нагунҷид'],
+  lang_other: ['Тоҷикӣ', 'Русский'], look: ['День или ночь', 'Рӯз ё шаб'],
+};
+let lang = 0, look = 'night', screen = 'home';
+const t = (key, vars = {}) => WORDS[key][lang].replace(/\{(\w+)\}/g, (_, k) => vars[k]);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+/* The app's own way of writing a size (L10n.size): 1024 to a unit. */
+const size = (bytes, l = lang) => {
+  const units = l === 2 ? ['B', 'KB', 'MB'] : ['Б', 'КБ', 'МБ'];
+  if (bytes < 1024) return `${bytes}\u00a0${units[0]}`;
+  let v = bytes / 1024, u = 1;
+  if (v >= 1023.5) { v /= 1024; u = 2; }
+  let n = u === 1 || v >= 99.95 ? String(Math.round(v)) : v.toFixed(1).replace(/\.0$/, '');
+  if (l !== 2) n = n.replace('.', ',');
+  return `${n}\u00a0${units[u]}`;
+};
+
+/* ---- the set ------------------------------------------------------------- */
+const SET = window.SET || null;
+const PHOTOS = SET ? SET.photos : [];
+const byId = Object.fromEntries(PHOTOS.map((p) => [p.id, p]));
+const PAPERS = ['a4', 'receipt', 'invoice', 'list', 'card', 'passport'];
+const has = (p, c) => p.cats.includes(c);
+const isPaper = (p) => p.cats.some((c) => PAPERS.includes(c));
+const catWords = (p) => p.cats.map((c) => t(c)).join(', ');
+const needs = () => {
+  const count = (c) => PHOTOS.filter((p) => has(p, c)).length;
+  return [
+    ['all', PHOTOS.length, 12, PHOTOS.length >= 12 && PHOTOS.length <= 20],
+    ...[['face', 4], ['dim', 2], ['group', 2]].map(([c, n]) => [c, count(c), n, count(c) >= n]),
+    ['papers', PHOTOS.filter(isPaper).length, 6, PHOTOS.filter(isPaper).length >= 6],
+    ...PAPERS.map((c) => [c, count(c), 1, count(c) >= 1]),
+  ];
+};
+const complete = () => needs().every((n) => n[3]);
+
+/* ---- answers, kept on this device only ----------------------------------- */
+const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const pairOf = (id, other) => ({ id, other, top: Math.random() < 0.5 ? '2048' : other });
+const fresh = () => ({
+  g: { order: shuffle(PHOTOS.map((p) => p.id)), ans: [] },
+  c: { queue: shuffle(PHOTOS.map((p) => p.id)).map((id) => pairOf(id, '1280')), ans: [], added: false },
+});
+const KEY = SET ? `sakina-photo-price-${SET.id}` : null;
+let st = fresh();
+try { const kept = KEY && JSON.parse(localStorage.getItem(KEY)); if (kept) st = kept; } catch (e) { /* no storage: answers live while the page is open */ }
+const save = () => { try { if (KEY) localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { /* same */ } };
+
+/* ---- the small preview: our own few cosine terms, see make.py ------------ */
+const drawn = new Map();
+function preview(b64) {
+  if (drawn.has(b64)) return drawn.get(b64);
+  const d = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+  const ratio = 2 ** ((d[0] - 128) / 64);
+  const terms = (nx, ny) => { const out = []; for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) if ((i || j) && i * ny + j * nx < nx * ny) out.push([i, j]); return out; };
+  const lt = terms(d[1] >> 4, d[1] & 15), ct = terms(d[2] >> 4, d[2] & 15);
+  let k = 0;
+  const next = (scale) => { const byte = d[8 + (k >> 1)]; const n = k % 2 ? byte & 15 : byte >> 4; k++; const u = (n - 7) / 7; return Math.sign(u) * u * u * scale; };
+  const planes = [
+    { dc: d[3], t: lt, v: lt.map(() => next(d[6])) },
+    { dc: (d[4] - 128) * 2, t: ct, v: ct.map(() => next(d[7])) },
+    { dc: (d[5] - 128) * 2, t: ct, v: ct.map(() => next(d[7])) },
+  ];
+  const w = ratio >= 1 ? 96 : Math.round(96 * ratio), h = ratio >= 1 ? Math.round(96 / ratio) : 96;
+  const canvas = document.createElement('canvas');
+  canvas.width = w; canvas.height = h;
+  const ctx = canvas.getContext('2d'), img = ctx.createImageData(w, h);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const [l, p, q] = planes.map((pl) => pl.t.reduce((s, [i, j], n) => s + pl.v[n] * Math.cos(Math.PI * (x + 0.5) * i / w) * Math.cos(Math.PI * (y + 0.5) * j / h), pl.dc));
+      const r = l + q, b = l + p, g = (l - 0.299 * r - 0.114 * b) / 0.587;
+      img.data.set([r, g, b, 255], (y * w + x) * 4);
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  const out = { url: canvas.toDataURL(), ratio, bytes: d.length };
+  drawn.set(b64, out);
+  return out;
+}
+
+/* ---- a photo message, the way the kit draws one -------------------------- */
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const DRAWING = (() => {
+  const loaf = (x, y, r, rim, face) => `<circle cx="${x}" cy="${y}" r="${r}" fill="var(${rim})"/><circle cx="${x}" cy="${y}" r="${r * 0.72}" fill="var(${face})"/><circle cx="${x}" cy="${y}" r="${r * 0.3}" fill="none" stroke="var(--pic-7)" stroke-width="${r * 0.05}" stroke-dasharray="1 7" stroke-linecap="round"/>`;
+  return `<svg class="art" viewBox="0 0 240 180" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="240" height="180" fill="var(--pic-1)"/><path d="M0 132 240 96V182H0Z" fill="var(--pic-2)"/>${loaf(200, 48, 58, '--pic-5', '--pic-6')}${loaf(94, 98, 72, '--pic-3', '--pic-4')}</svg>`;
+})();
+/* how: 'today' is the app's tile (media_bubble.dart): an icon and a size. 'offer' is the proposal. */
+function bubble({ how, photo, bytes, caption = '', l = lang, tag = '' }) {
+  const p = photo ? preview(photo.preview) : null;
+  const ratio = clamp(p ? p.ratio : 4 / 3, 3 / 4, 16 / 9);
+  const word = [`Скачать, ${size(bytes, 0)}`, `Боргирӣ кардан, ${size(bytes, 1)}`, `Download, ${size(bytes, 2)}`][l];
+  const inside = how === 'today'
+    ? `<span class="ink-2">${icon('image', 30)}</span><span class="t-num ink-2">${size(bytes, l)}</span>`
+    : `${p ? `<img src="${p.url}" alt="">` : DRAWING}<span class="chip">${icon('arrow_downward', 22)}<span class="t-row" ${tag}>${word}</span></span>`;
+  return `<div class="col"><div class="bubble"><div class="photo" style="aspect-ratio:${ratio.toFixed(4)}">${inside}</div>${caption ? `<div class="text t-body">${caption}</div><span class="stamp t-num">12:40</span>` : ''}</div></div>`;
+}
+const chat = (lk, label, body) => `<div class="chat" data-look="${lk}">${label ? `<span class="t-label">${label}</span>` : ''}${body}</div>`;
+
+/* ---- screens ------------------------------------------------------------- */
+const button = (act, label, extra = '') => `<button type="button" class="btn t-row" data-act="${act}" ${extra}>${label}</button>`;
+const filled = (act, label, extra = '') => `<button type="button" class="btn filled t-row" data-act="${act}" ${extra}>${label}</button>`;
+const guessed = () => st.g.ans.filter(Boolean).length;
+const compared = () => st.c.ans.filter((a) => a && a.choice).length;
+
+const SCREENS = {
+  home() {
+    const rows = needs().map(([c, got, n, ok]) => `<li class="${ok ? '' : 'short'}"><span>${t(c)}</span><b>${c === 'all' ? got : t('of', { a: got, b: n })}</b></li>`).join('');
+    const started = guessed() + compared() > 0;
+    const top = SET
+      ? `${complete() ? '' : `<p class="note t-body" role="status">${t('not_yet')}</p>`}
+         <ul class="need t-sub">${rows}</ul><p class="t-sub ink-2">${t('who')}</p>
+         ${filled('start', t(started ? 'go_on' : 'start'))}${started ? button('results', t('results')) : ''}`
+      : `<p class="note t-row" role="status">${t('none')}</p><p class="t-body">${t('need')}</p>
+         <ul class="need t-sub">${rows}</ul><p class="t-sub">${t('how')}</p><code>python3 -I make.py photos</code><p class="t-sub ink-2">${t('keep')}</p>`;
+    return `<p class="note t-sub">${t('trial')}</p>${lang === 1 ? `<p class="t-sub ink-2">${t('draft')}</p>` : ''}<p class="t-body">${t('what')}</p>${top}${inChat()}`;
+  },
+  guess() {
+    const i = guessed(), id = st.g.order[i];
+    if (!id) return SCREENS.compare();
+    const p = byId[id], v = p.versions['1280'];
+    const head = `<h2 class="t-title">${t('part1')}</h2><p class="t-sub ink-2 num">${t('of', { a: i + 1, b: st.g.order.length })}</p>`;
+    if (!ui.shown) {
+      return `${head}<p class="t-body">${t('guess')}</p>
+        ${chat('day', t('day'), bubble({ how: 'offer', photo: p, bytes: v.bytes }))}
+        ${chat('night', t('night'), bubble({ how: 'offer', photo: p, bytes: v.bytes }))}
+        <p class="t-sub ink-2">${t('pbytes', { n: preview(p.preview).bytes })}</p>${filled('show', t('show'))}`;
+    }
+    return `${head}<button type="button" class="shot" data-act="one" data-id="${id}"><img src="${v.url}" alt="${t('photo')}"></button>
+      <p class="t-row">${t('right')}</p>${['yes', 'partly', 'no'].map((a) => button('guessed', t(a), `data-v="${a}"`)).join('')}`;
+  },
+  compare() {
+    const i = ui.at ?? compared(), item = st.c.queue[i];
+    if (!item) { screen = 'results'; return SCREENS.results(); }
+    const p = byId[item.id], paper = isPaper(p);
+    const ans = st.c.ans[i] || {};
+    const done = !!ans.choice;
+    const seen = ui.opened.top && ui.opened.bottom;
+    const shot = (side) => `<button type="button" class="shot" data-act="open" data-side="${side}"><span class="t-label"><span>${t(side)}</span><span class="ink-2">${ui.opened[side] ? t('opened') : ''}</span></span><img src="${p.versions[keyOf(item, side)].url}" alt="${t(side)}"></button>`;
+    const opt = (act, value, label, on, off) => button(act, label, `data-v="${value}" aria-pressed="${on}" ${off ? 'disabled' : ''}`);
+    return `<h2 class="t-title">${t('part2')}</h2><p class="t-sub ink-2 num">${t('of', { a: i + 1, b: st.c.queue.length })}${paper ? `, ${esc(catWords(p))}` : ''}</p>
+      ${item.other === '1600' ? `<p class="note t-sub">${t('again16')}</p>` : ''}
+      <p class="t-body">${t('open_both')}</p>${shot('top')}${shot('bottom')}
+      ${paper ? `<p class="t-row">${t('line_q')}</p><p class="t-sub ink-2">${t('line_hint')}</p><div class="pair-btns">${['both', 'top', 'bottom', 'none'].map((v) => opt('line', v, t(`in_${v}`), ans.line === v, done || !seen)).join('')}</div>` : ''}
+      <p class="t-row">${t('which')}</p>
+      ${!seen ? `<p class="t-sub ink-2">${t('first_open')}</p>` : ''}
+      <div class="stack">${[['same', 'same'], ['top', 'top_better'], ['bottom', 'bottom_better']].map(([v, w]) => opt('choose', v, t(w), ans.choice === v, done || !seen || (paper && !ans.line))).join('')}</div>
+      ${done ? `<div class="note t-body" role="status" id="told"><p>${t('sizes')}</p><p class="num">${t('top')}: ${size(p.versions[keyOf(item, 'top')].bytes)}</p><p class="num">${t('bottom')}: ${size(p.versions[keyOf(item, 'bottom')].bytes)}</p></div>${filled('next', t('next'))}` : ''}`;
+  },
+  results() {
+    const r = tally();
+    const row = (p, n) => { const b = (k) => p.versions[k].bytes; return `<tr><td>${n + 1}. ${esc(catWords(p))}</td><td>${kb(b('2048'))}</td><td>${kb(b('1600'))}</td><td>${kb(b('1280'))}</td><td>${Math.round(saved(p, '1280'))}&nbsp;%</td></tr>`; };
+    const all = (k) => kb(PHOTOS.reduce((s, p) => s + p.versions[k].bytes, 0));
+    return `<h2 class="t-title">${t('results')}</h2>
+      ${r.final ? '' : `<p class="note t-body" role="status">${t('not_yet')}</p>`}
+      <table><thead><tr><th>${t('kind')}</th><th>2048</th><th>1600</th><th>1280</th><th>${t('save_short')}</th></tr></thead>
+      <tbody>${PHOTOS.map(row).join('')}<tr><td><b>${t('total')}, КБ</b></td><td>${all('2048')}</td><td>${all('1600')}</td><td>${all('1280')}</td><td></td></tr></tbody></table>
+      ${['1280', '1600'].map((s) => `<p class="t-body">${t('mid', { s, m: r.save[s].mid, a: r.save[s].min, b: r.save[s].max })}</p>`).join('')}
+      <h2 class="t-title">${t('refute')}</h2>
+      ${r.criteria.map((c) => `<div class="verdict t-body ${c.state === 'happened' ? 'yes' : ''}"><p>${t(c.key)}</p><b>${t(c.state)}</b><p class="t-sub ink-2">${c.detail}</p></div>`).join('')}
+      <p class="t-sub ink-2">${t('encoder')}</p>
+      ${button('copy', t(ui.copied ? 'copied' : 'copy'))}
+      ${ui.copyText ? `<code id="copytext">${esc(ui.copyText).replace(/\n/g, '<br>')}</code>` : ''}
+      ${button('person', t(ui.sure ? 'sure' : 'person'))}${button('home', t('home'))}`;
+  },
+};
+
+function inChat() {
+  const p = PHOTOS[0] || null;
+  const bytes = p ? p.versions['1280'].bytes : 240 * 1024;
+  const today = p ? p.versions['2048'].bytes : bytes;
+  const caption = 'Имрӯз нон пухтам';
+  const three = ['Русский', 'Тоҷикӣ', 'English'].map((name, l) => `${chat(look, name, bubble({ how: 'offer', photo: p, bytes, l, tag: `data-fit="${l}"` }))}<p class="t-sub ink-2" data-fits="${l}" style="padding:0 8px"></p>`).join('');
+  return `<h2 class="t-title">${t('in_chat')}</h2><p class="t-sub ink-2">${t(p ? 'real' : 'drawing')}</p>
+    ${chat(look, t('today'), bubble({ how: 'today', photo: p, bytes: today, caption: p ? '' : caption }))}
+    ${chat(look, t('offer'), bubble({ how: 'offer', photo: p, bytes, caption: p ? '' : caption }))}
+    <h2 class="t-row">${t('at320')}</h2><div class="w320">${three}</div>`;
+}
+
+/* ---- the sums ------------------------------------------------------------ */
+const keyOf = (item, side) => ((side === 'top') === (item.top === '2048') ? '2048' : item.other);
+const kb = (bytes) => Math.round(bytes / 1024);
+const saved = (p, k) => 100 * (1 - p.versions[k].bytes / p.versions['2048'].bytes);
+const median = (a) => { const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+/* Which of the two settings the line was read in, from the side the person named. */
+const lineAt = (item, line) => (line === 'both' ? ['2048', item.other] : line === 'none' ? [] : [keyOf(item, line)]);
+function tally() {
+  const save = {};
+  for (const k of ['1600', '1280']) {
+    const a = PHOTOS.map((p) => saved(p, k));
+    save[k] = { mid: Math.round(median(a)), min: Math.round(Math.min(...a)), max: Math.round(Math.max(...a)), raw: median(a) };
+  }
+  const done = st.c.queue.map((item, i) => ({ item, ans: st.c.ans[i] })).filter((x) => x.ans && x.ans.choice);
+  const lost = (x) => { const at = lineAt(x.item, x.ans.line); return at.includes('2048') && !at.includes(x.item.other); };
+  const paper1280 = done.filter((x) => x.item.other === '1280' && isPaper(byId[x.item.id]));
+  const lost1280 = paper1280.filter(lost);
+  const lost1600 = done.filter((x) => x.item.other === '1600' && lost(x));
+  const unread = paper1280.filter((x) => x.ans.line === 'none').length;
+  const faces = done.filter((x) => x.item.other === '1280' && has(byId[x.item.id], 'face'));
+  const diff = faces.filter((x) => x.ans.choice !== 'same');
+  const smallerWon = diff.filter((x) => keyOf(x.item, x.ans.choice) !== '2048').length;
+  const papersAll = PHOTOS.filter(isPaper).length, facesAll = PHOTOS.filter((p) => has(p, 'face')).length;
+  const big = Math.max(...PHOTOS.map((p) => preview(p.preview).bytes));
+  const g = (v) => st.g.ans.filter((a) => a === v).length;
+  const full = guessed() === st.g.order.length && compared() === st.c.queue.length;
+  const state = (happened, known) => (happened ? 'happened' : known ? 'not_happened' : 'unknown');
+  const criteria = [
+    { key: 'c1', state: state(lost1280.length > 0, unread === 0 && paper1280.length === papersAll && papersAll > 0),
+      detail: t('d1', { n: paper1280.length, a: lost1280.length, b: lost1600.length, c: unread }) },
+    { key: 'c2', state: state(save['1280'].raw < 40, complete()), detail: t('d2', { m: save['1280'].mid, n: PHOTOS.length }) },
+    { key: 'c3', state: state(faces.length === facesAll && facesAll > 0 && diff.length > facesAll / 4, complete() && faces.length === facesAll),
+      detail: t('d3', { n: faces.length, a: diff.length, b: smallerWon, c: done.filter((x) => x.item.other === '1280' && has(byId[x.item.id], 'group') && x.ans.choice !== 'same').length }) },
+    { key: 'c4', state: state(big > 100 || (guessed() === st.g.order.length && g('yes') + g('partly') === 0), false), detail: t('d4', { x: big, a: g('yes'), b: g('partly'), c: g('no') }) },
+  ];
+  if (!complete()) for (const c of criteria) c.state = 'unknown';
+  return { save, criteria, final: complete() && full };
+}
+function asText() {
+  const r = tally();
+  const lines = [`${t('title')} (${SET.made}, ${SET.id})`, r.final ? '' : t('not_yet'), 'КБ: 2048 / 1600 / 1280'];
+  PHOTOS.forEach((p, i) => lines.push(`${i + 1}. ${p.cats.join('+')}: ${['2048', '1600', '1280'].map((k) => kb(p.versions[k].bytes)).join(' / ')}, ${preview(p.preview).bytes} Б, ${st.g.ans[st.g.order.indexOf(p.id)] || '-'}`));
+  for (const s of ['1280', '1600']) lines.push(t('mid', { s, m: r.save[s].mid, a: r.save[s].min, b: r.save[s].max }));
+  for (const c of r.criteria) lines.push(`${t(c.key)}: ${t(c.state)}. ${c.detail}`);
+  st.c.queue.forEach((item, i) => { const a = st.c.ans[i]; if (a && a.choice) lines.push(`${item.id} ${item.other} top=${item.top} choice=${a.choice}${a.line ? ` line=${a.line}` : ''}`); });
+  return lines.filter(Boolean).join('\n');
+}
+
+/* ---- drawing the page ---------------------------------------------------- */
+const app = document.getElementById('app'), main = app.querySelector('main'), hd = app.querySelector('.hd');
+const ui = { shown: false, opened: {}, at: null, copied: false, copyText: '', sure: false };
+function paint({ fresh: isNew = false } = {}) {
+  const y = window.scrollY;
+  document.documentElement.lang = lang ? 'tg' : 'ru';
+  document.title = t('title');
+  app.dataset.look = look;
+  document.body.style.background = look === 'day' ? '#D7D7D7' : '#000';
+  hd.innerHTML = `${screen === 'home' ? '' : `<button type="button" class="ib" data-act="home" aria-label="${t('home')}">${icon('close')}</button>`}
+    <h1 class="t-row">${t('title')}</h1>
+    <button type="button" class="ib word t-label" data-act="lang" lang="${lang ? 'ru' : 'tg'}">${t('lang_other')}</button>
+    <button type="button" class="ib" data-act="look" aria-label="${t('look')}">${icon(look === 'day' ? 'dark_mode' : 'light_mode')}</button>`;
+  main.innerHTML = SCREENS[screen]();
+  main.querySelectorAll('[data-fit]').forEach((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const tops = new Set([...range.getClientRects()].map((r) => Math.round(r.top)));
+    main.querySelector(`[data-fits="${el.dataset.fit}"]`).textContent = t(tops.size > 1 ? 'two_lines' : 'one_line', { l: ['Русский', 'Тоҷикӣ', 'English'][el.dataset.fit] });
+  });
+  if (isNew) {
+    window.scrollTo(0, 0);
+    main.classList.remove('in'); void main.offsetWidth; main.classList.add('in');
+    main.focus({ preventScroll: true });
+  } else window.scrollTo(0, y);
+}
+const goto = (name) => { screen = name; Object.assign(ui, { shown: false, opened: {}, at: null, copied: false, copyText: '', sure: false }); paint({ fresh: true }); };
+if (document.fonts) document.fonts.ready.then(() => paint());
+
+const ACTS = {
+  lang: () => { lang = 1 - lang; paint(); },
+  look: () => { look = look === 'day' ? 'night' : 'day'; paint(); },
+  home: () => goto('home'),
+  start: () => goto(guessed() < st.g.order.length ? 'guess' : compared() < st.c.queue.length ? 'compare' : 'results'),
+  results: () => goto('results'),
+  show: () => { ui.shown = true; paint({ fresh: true }); },
+  guessed: (el) => { st.g.ans[guessed()] = el.dataset.v; save(); goto(guessed() < st.g.order.length ? 'guess' : 'compare'); },
+  one: (el) => viewer.open([byId[el.dataset.id].versions['1280']], 0, el),
+  open: (el) => {
+    const i = ui.at ?? compared(), item = st.c.queue[i], p = byId[item.id];
+    const sides = ['top', 'bottom'];
+    viewer.open(sides.map((s) => p.versions[keyOf(item, s)]), sides.indexOf(el.dataset.side), el,
+      (n) => { ui.opened[sides[n]] = true; }, () => { paint(); main.querySelector(`[data-side="${el.dataset.side}"]`).focus({ preventScroll: true }); });
+  },
+  line: (el) => { const i = ui.at ?? compared(); st.c.ans[i] = { ...st.c.ans[i], line: el.dataset.v }; save(); paint(); main.querySelector(`[data-act="line"][data-v="${el.dataset.v}"]`).focus({ preventScroll: true }); },
+  choose: (el) => {
+    const i = ui.at ?? compared();
+    ui.at = i;
+    st.c.ans[i] = { ...st.c.ans[i], choice: el.dataset.v };
+    /* Papers that lost their small line at 1280 get a second round at 1600, at the end. */
+    if (!st.c.added && st.c.queue.every((q, n) => st.c.ans[n] && st.c.ans[n].choice)) {
+      st.c.added = true;
+      st.c.queue.forEach((q, n) => {
+        const at = isPaper(byId[q.id]) ? lineAt(q, st.c.ans[n].line) : [];
+        if (q.other === '1280' && at.includes('2048') && !at.includes('1280')) st.c.queue.push(pairOf(q.id, '1600'));
+      });
+    }
+    save(); paint();
+    document.getElementById('told').scrollIntoView({ block: 'center' });
+    main.querySelector('[data-act="next"]').focus({ preventScroll: true });
+  },
+  next: () => goto(compared() < st.c.queue.length ? 'compare' : 'results'),
+  copy: async () => {
+    const text = asText();
+    try { await navigator.clipboard.writeText(text); ui.copied = true; ui.copyText = ''; }
+    catch (e) { ui.copyText = text; }  /* no clipboard from a file: show it, to be selected by hand */
+    paint();
+  },
+  person: () => {
+    if (!ui.sure) { ui.sure = true; paint(); main.querySelector('[data-act="person"]').focus({ preventScroll: true }); return; }
+    st = fresh(); save(); goto('home');
+  },
+};
+document.getElementById('app').addEventListener('click', (e) => {
+  const el = e.target.closest('[data-act]');
+  if (el && !el.disabled) ACTS[el.dataset.act](el);
+});
+
+/* ---- the viewer: fit, pinch, drag, double tap ---------------------------- */
+const viewer = (() => {
+  const root = document.getElementById('viewer'), stage = document.getElementById('stage');
+  const bar = root.querySelector('.vbar'), foot = root.querySelector('.vfoot');
+  let list = [], at = 0, zoom = 1, x = 0, y = 0, fit = 1, lw = 1, lh = 1, back = null, seen = null, closed = null;
+  const pts = new Map();
+  let tap = null, last = null;
+  const maxZoom = () => Math.max(2, 4 / fit);   /* up to four screen dots to one dot of the largest version */
+  const place = () => {
+    const s = fit * zoom, W = stage.clientWidth, H = stage.clientHeight;
+    x = lw * s <= W ? (W - lw * s) / 2 : clamp(x, W - lw * s, 0);
+    y = lh * s <= H ? (H - lh * s) / 2 : clamp(y, H - lh * s, 0);
+    for (const img of stage.children) img.style.transform = `translate(${x}px, ${y}px) scale(${s})`;
+  };
+  const zoomAt = (z, cx, cy) => {
+    z = clamp(z, 1, maxZoom());
+    const k = z / zoom;
+    x = cx - (cx - x) * k; y = cy - (cy - y) * k; zoom = z;
+    place();
+  };
+  const measure = () => {
+    fit = Math.min(stage.clientWidth / lw, stage.clientHeight / lh);
+    place();
+  };
+  const show = (n) => {
+    at = n;
+    [...stage.children].forEach((img, i) => img.classList.toggle('on', i === n));
+    bar.querySelector('span').textContent = list.length > 1 ? t(n ? 'bottom' : 'top') : t('photo');
+    if (list.length > 1) foot.querySelector('span').textContent = t(n ? 'to_top' : 'to_bottom');
+    if (seen) seen(n);
+  };
+  const close = () => {
+    root.hidden = true; app.inert = false; document.body.style.overflow = ''; stage.innerHTML = ''; pts.clear();
+    if (closed) closed(); else if (back) back.focus({ preventScroll: true });
+  };
+  const open = (versions, n, from, onSeen, onClose) => {
+    list = versions; back = from; seen = onSeen || null; closed = onClose || null; zoom = 1; x = 0; y = 0;
+    const big = versions.reduce((a, b) => (b.w > a.w ? b : a));
+    /* Both are laid out at the same size, the larger one's dots, so both stand the same size on screen. */
+    lw = big.w / devicePixelRatio; lh = big.h / devicePixelRatio;
+    stage.innerHTML = versions.map((v) => `<img src="${v.url}" alt="${t('photo')}" style="width:${lw}px;height:${lh}px" draggable="false">`).join('');
+    const ib = (act, name, label) => `<button type="button" class="ib" data-v="${act}" aria-label="${label}">${icon(name)}</button>`;
+    bar.innerHTML = `${ib('close', 'close', t('close'))}<span class="t-row" aria-live="polite"></span>${ib('out', 'remove', t('zout'))}${ib('in', 'add', t('zin'))}`;
+    foot.innerHTML = versions.length > 1 ? `<button type="button" class="t-row" data-v="swap">${icon('swap_vert')}<span></span></button>` : '';
+    root.hidden = false; app.inert = true; document.body.style.overflow = 'hidden';
+    measure(); show(n);
+    bar.querySelector('button').focus({ preventScroll: true });
+  };
+  root.addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-v]');
+    if (!b) return;
+    const v = b.dataset.v;
+    if (v === 'close') close();
+    else if (v === 'swap') show(1 - at);
+    else zoomAt(zoom * (v === 'in' ? 1.6 : 1 / 1.6), stage.clientWidth / 2, stage.clientHeight / 2);
+  });
+  document.addEventListener('keydown', (e) => {
+    if (root.hidden) return;
+    const step = { ArrowLeft: [60, 0], ArrowRight: [-60, 0], ArrowUp: [0, 60], ArrowDown: [0, -60] }[e.key];
+    if (e.key === 'Escape') close();
+    else if (e.key === '+' || e.key === '=') zoomAt(zoom * 1.6, stage.clientWidth / 2, stage.clientHeight / 2);
+    else if (e.key === '-') zoomAt(zoom / 1.6, stage.clientWidth / 2, stage.clientHeight / 2);
+    else if (step) { x += step[0]; y += step[1]; place(); e.preventDefault(); }
+  });
+  const pos = (e) => { const r = stage.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+  stage.addEventListener('pointerdown', (e) => {
+    stage.setPointerCapture(e.pointerId);
+    const p = pos(e);
+    pts.set(e.pointerId, p);
+    tap = pts.size === 1 ? { ...p, time: e.timeStamp } : null;
+  });
+  stage.addEventListener('pointermove', (e) => {
+    const old = pts.get(e.pointerId);
+    if (!old) return;
+    const p = pos(e);
+    if (pts.size === 1) { x += p.x - old.x; y += p.y - old.y; pts.set(e.pointerId, p); place(); }
+    else {
+      const other = [...pts].find(([id]) => id !== e.pointerId)[1];
+      const d0 = Math.hypot(old.x - other.x, old.y - other.y), d1 = Math.hypot(p.x - other.x, p.y - other.y);
+      x += (p.x - old.x) / 2; y += (p.y - old.y) / 2;
+      pts.set(e.pointerId, p);
+      if (d0 > 0) zoomAt(zoom * (d1 / d0), (p.x + other.x) / 2, (p.y + other.y) / 2);
+    }
+    if (tap && Math.hypot(p.x - tap.x, p.y - tap.y) > 10) tap = null;
+  });
+  const up = (e) => {
+    pts.delete(e.pointerId);
+    if (!tap || pts.size || e.type !== 'pointerup' || e.timeStamp - tap.time > 300) return;
+    if (last && e.timeStamp - last.time < 350 && Math.hypot(tap.x - last.x, tap.y - last.y) < 30) {
+      zoomAt(zoom > 1.05 ? 1 : Math.max(2.5, 1 / fit), tap.x, tap.y);   /* double tap: one dot to one dot */
+      last = null;
+    } else last = { x: tap.x, y: tap.y, time: e.timeStamp };
+    tap = null;
+  };
+  stage.addEventListener('pointerup', up);
+  stage.addEventListener('pointercancel', up);
+  stage.addEventListener('wheel', (e) => { e.preventDefault(); const p = pos(e); zoomAt(zoom * Math.exp(-e.deltaY / 300), p.x, p.y); }, { passive: false });
+  window.addEventListener('resize', () => { if (!root.hidden) measure(); });
+  return { open };
+})();
+
+paint();
+</script>
+</body>
+</html>

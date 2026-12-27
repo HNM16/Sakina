@@ -1,0 +1,87 @@
+/* Snapshot of docs/design/app/kit/ios/30-composer.css, taken 27 December 2026 for this trial. #phone became :is(#phone,.ph). */
+/* iPhone: writing. There is no bar: three pieces of glass, and the chat is seen between them.
+   When something stands over the field (a quote, the letters left), the whole composer is one piece. */
+:is(#phone,.ph)[data-platform=ios] .composer {
+  --side: max(var(--glass-side), var(--gutter));
+  --low: max(8px, calc(var(--inset-bottom) - 10px));
+  position: relative; isolation: isolate; /* the one piece is drawn under its own words and over the scroll edge */
+  background: none; padding: 8px var(--side) var(--low);
+}
+:is(#phone,.ph)[data-platform=ios] .composer-row { position: relative; isolation: isolate; gap: var(--glass-gap); }
+
+/* what glass is */
+:is(#phone,.ph)[data-platform=ios] .composer :is(.ib[data-act], .field-box),
+:is(#phone,.ph)[data-platform=ios] .composer .composer-row:has(> .rec, > .voice)::before,
+:is(#phone,.ph)[data-platform=ios] .composer-note,
+:is(#phone,.ph)[data-platform=ios] .conversations-down {
+  background: var(--glass-tint); -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter);
+  box-shadow: var(--glass-rim), var(--glass-shadow);
+}
+
+/* ---- at rest ------------------------------------------------------------- */
+:is(#phone,.ph)[data-platform=ios] .composer .field-box { border-radius: var(--glass-r); }
+:is(#phone,.ph)[data-platform=ios] .composer .field-box:has(textarea:focus) { box-shadow: inset 0 0 0 2px var(--glass-ring), var(--glass-shadow); }
+:is(#phone,.ph)[data-platform=ios] .composer .ib[data-act] { border-radius: 50%; color: var(--ink); transition: transform var(--lift) var(--settle), background-color var(--quick); }
+:is(#phone,.ph)[data-platform=ios] .composer .ib[data-act]::before { content: none; } /* the piece itself is what is pressed */
+:is(#phone,.ph)[data-platform=ios] .composer textarea::placeholder { color: var(--glass-quiet); }
+:is(#phone,.ph)[data-platform=ios] .composer .ib[data-act]:is(:active, .is-pressed) { background: color-mix(in srgb, var(--ink) 10%, var(--glass-tint)); transform: scale(1.06); transition: transform var(--press) var(--settle); }
+
+/* the send circle: solid, the one thing that is not see-through. It takes the microphone's place at once: the
+   directors' vote (R3) allows no change-over between the two. */
+:is(#phone,.ph)[data-platform=ios] .composer .send { border-radius: 50%; transition: transform var(--lift) var(--settle); }
+:is(#phone,.ph)[data-platform=ios] .composer .send:not(:disabled):active { transform: scale(1.06); transition: transform var(--press) var(--settle); }
+/* a finger holding the microphone */
+:is(#phone,.ph)[data-platform=ios] .composer .ib.conversations-held[data-act] { border-radius: 50%; background: var(--accent); color: var(--on-accent); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: var(--glass-shadow); transform: scale(1.06); transition: transform var(--press) var(--settle), background-color var(--press); }
+
+/* ---- answering, editing, too long: one piece ------------------------------ */
+:is(#phone,.ph)[data-platform=ios] .composer:has(> .composer-reply, > .conversations-left) { padding-top: 16px; padding-bottom: calc(var(--low) + 8px); }
+/* a large piece is thicker: the field's hint and the red words have to be read through a fill on top of it */
+:is(#phone,.ph)[data-platform=ios] .composer:has(> .composer-reply, > .conversations-left)::before { content: ''; position: absolute; z-index: -1; left: calc(var(--side) - 8px); right: calc(var(--side) - 8px); top: 8px; bottom: var(--low); border-radius: 30px; background: var(--glass-thick); -webkit-backdrop-filter: var(--glass-filter-thick); backdrop-filter: var(--glass-filter-thick); box-shadow: var(--glass-rim), var(--glass-shadow); }
+/* on glass there is no more glass, only fills */
+:is(#phone,.ph)[data-platform=ios] .composer:has(> .composer-reply, > .conversations-left) .field-box { background: var(--glass-fill); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; }
+:is(#phone,.ph)[data-platform=ios] .composer:has(> .composer-reply, > .conversations-left) .field-box:has(textarea:focus) { box-shadow: inset 0 0 0 2px var(--glass-ring); }
+:is(#phone,.ph)[data-platform=ios] .composer:has(> .composer-reply, > .conversations-left) .ib[data-act]:not(.conversations-held) { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; }
+:is(#phone,.ph)[data-platform=ios] .composer:has(> .composer-reply, > .conversations-left) .ib[data-act]:not(.conversations-held):is(:active, .is-pressed) { background: var(--glass-fill); }
+:is(#phone,.ph)[data-platform=ios] .composer .conversations-left { padding: 0 var(--glass-gap) 6px; }
+:is(#phone,.ph)[data-platform=ios] .composer .conversations-left.ink-2 { color: var(--glass-quiet); }
+
+/* the quote is the top of the piece, not a box of its own; its words start where the field's words do */
+:is(#phone,.ph)[data-platform=ios] .composer .composer-reply { gap: var(--glass-gap); margin: 0 0 4px 52px; }
+:is(#phone,.ph)[data-platform=ios] .composer .composer-reply:has(~ .conversations-stopped) { margin-left: 0; }
+:is(#phone,.ph)[data-platform=ios] .composer .composer-reply > .quote { background: none; padding: 2px 14px; }
+:is(#phone,.ph)[data-platform=ios] .composer .composer-reply .ink-2 { color: var(--glass-quiet); }
+/* its own cross: a round fill of 28 in a target of 44 */
+:is(#phone,.ph)[data-platform=ios] .composer .composer-reply > .ib[data-act] { position: relative; isolation: isolate; color: var(--ink); background: none; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; }
+:is(#phone,.ph)[data-platform=ios] .composer .composer-reply > .ib[data-act]::before { content: ''; position: absolute; z-index: -1; inset: 8px; border-radius: 50%; background: var(--glass-fill); }
+:is(#phone,.ph)[data-platform=ios] .composer .composer-reply > .ib[data-act]:active::before { background: color-mix(in srgb, var(--ink) 20%, transparent); }
+
+/* ---- recording, held, stopped to listen ---------------------------------- */
+/* one capsule for everything beside the send circle (or the finger) */
+:is(#phone,.ph)[data-platform=ios] .composer .composer-row:has(> .rec, > .voice)::before { content: ''; position: absolute; z-index: -1; left: 0; right: calc(44px + var(--glass-gap)); top: 0; bottom: 0; border-radius: var(--glass-r); }
+:is(#phone,.ph)[data-platform=ios] .composer:has(> .composer-reply) .composer-row:has(> .rec, > .voice)::before { background: var(--glass-fill); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; }
+:is(#phone,.ph)[data-platform=ios] .composer .rec { align-self: center; padding: 0 8px 0 16px; }
+:is(#phone,.ph)[data-platform=ios] .composer .conversations-slide { padding: 6px var(--glass-gap) 6px 0; }
+:is(#phone,.ph)[data-platform=ios] .composer .conversations-slide.ink-2 { color: var(--glass-quiet); }
+:is(#phone,.ph)[data-platform=ios] .composer .rec ~ .textbtn, :is(#phone,.ph)[data-platform=ios] .composer .voice ~ .textbtn { align-self: center; padding-block: 6px; border-radius: var(--glass-r); } /* two lines of large text keep clear of the capsule's edge */
+:is(#phone,.ph)[data-platform=ios] .composer .composer-row .textbtn:active { background: var(--glass-fill); }
+:is(#phone,.ph)[data-platform=ios] .composer .conversations-stopped .ctl { padding: 4px; border-radius: 50%; background: var(--glass-fill) content-box; }
+:is(#phone,.ph)[data-platform=ios] .composer .conversations-stopped .meta { color: var(--glass-quiet); }
+/* at 320 in the largest text the word keeps whole: the length gives way first */
+:is(#phone,.ph)[data-platform=ios] .composer .conversations-stopped > .voice { gap: 8px; min-width: calc(48px + 40px * var(--ts)); }
+:is(#phone,.ph)[data-platform=ios] .composer .conversations-stopped > .textbtn { padding-left: 4px; }
+:is(#phone,.ph)[data-platform=ios] .composer .conversations-stopped .voice .track.wave { fill: color-mix(in srgb, var(--ink) 40%, transparent); }
+
+/* ---- nobody can write here ------------------------------------------------ */
+:is(#phone,.ph)[data-platform=ios] .composer-note { width: fit-content; max-width: 100%; min-height: 44px; margin-inline: auto; padding: 12px 20px; border-radius: 20px; color: var(--ink); }
+
+/* ---- down to the newest --------------------------------------------------- */
+:is(#phone,.ph)[data-platform=ios] .conversations-down { width: 44px; height: 44px; right: max(var(--glass-side), var(--gutter)); bottom: calc(100% + 4px); border-radius: 50%; color: var(--ink); transition: transform .18s var(--settle), opacity .18s, display .18s allow-discrete; }
+:is(#phone,.ph)[data-platform=ios] .conversations-down[hidden] { opacity: 0; transform: scale(.8); pointer-events: none; transition-duration: var(--press); }
+/* it grows where a finger has been (30-keyboard.js): a chat that merely opens higher up stands still */
+@starting-style { :is(#phone,.ph)[data-platform=ios] > .page[data-touched] .conversations-down { opacity: 0; transform: scale(.8); } }
+:is(#phone,.ph)[data-platform=ios] .conversations-down:not([hidden]):active { background: color-mix(in srgb, var(--ink) 10%, var(--glass-tint)); transform: scale(1.06); transition: transform var(--press) var(--settle); }
+
+@media (prefers-reduced-motion: reduce) {
+  :is(#phone,.ph)[data-platform=ios] .composer :is(.ib[data-act], .send), :is(#phone,.ph)[data-platform=ios] .conversations-down { transition: none; }
+  :is(#phone,.ph)[data-platform=ios] .composer :is(.ib[data-act], .send:not([hidden])):is(:active, .is-pressed, .conversations-held), :is(#phone,.ph)[data-platform=ios] .composer .ib.conversations-held[data-act], :is(#phone,.ph)[data-platform=ios] .conversations-down:not([hidden]):active { transform: none; }
+}

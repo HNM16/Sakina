@@ -1,0 +1,77 @@
+/* Snapshot of docs/design/app/kit/tokens.css, taken 27 December 2026 for this trial. #phone became :is(#phone,.ph). */
+/* Colour lives here and nowhere else. See docs/design/reports/systems-brief.md, section 1. */
+:is(#phone,.ph)[data-theme=night] {
+  color-scheme: dark;
+  --ground: #0C0C0C; --bar: #141414; --raised: #1D1D1D;
+  --pressed: #292929; --chat: #0C0C0C; --paper: #141414;
+  --menu: #292929; --menu-pressed: #383838; --ink: #ECECEC;
+  --ink-2: #959595; --ink-off: #818181; --mountain: #959595;
+  --accent: #F2F2F3; --on-accent: #0C0C0D; --accent-pressed: #CFCFD2;
+  --accent-ink: #F2F2F3; --saffron: #E3AC55; --loss: #D25A54;
+  --loss-ink: #EC8A83; --mine: #DCDCDF; --mine-ink: #0C0C0D; --mine-ink-2: #4A4A4F;
+  --mine-in: #C4C4C9; --mine-track: #77777D; --theirs: #1D1D1D;
+  --theirs-ink-2: #9F9F9F; --theirs-in: #292929; --theirs-track: #707070;
+  --field: #1D1D1D; --field-bar: #1D1D1D; --badge-quiet: #343434;
+  --on-badge-quiet: #D0D0D0; --switch-off: #707070; --snack: #292929;
+  --on-snack: #ECECEC; --snack-action: #F2F2F3; --btn: #292929;
+  --btn-pressed: #343434;
+  --glaze-cobalt: #2151A1; --glaze-cobalt-ink: #EDF6FF;
+  --glaze-firuza: #1B687C; --glaze-firuza-ink: #E7F9FF;
+  --glaze-ochre: #DBA84A; --glaze-ochre-ink: #251800;
+  --glaze-pomegranate: #942F41; --glaze-pomegranate-ink: #FFF0F1;
+  --glaze-pistachio: #C4D29B; --glaze-pistachio-ink: #181D04;
+  --glaze-clay: #BF7A5F; --glaze-clay-ink: #2C1309;
+  --scrim: rgba(0, 0, 0, .68);
+  --shadow-menu: 0 6px 20px rgba(0, 0, 0, .55);
+  --shadow-sheet: 0 -4px 24px rgba(0, 0, 0, .45);
+}
+:is(#phone,.ph)[data-theme=day] {
+  color-scheme: light;
+  --ground: #FBFBFB; --bar: #F0F0F0; --raised: #E9E9E9;
+  --pressed: #D7D7D7; --chat: #E5E5E5; --paper: #FFFFFF;
+  --menu: #FFFFFF; --menu-pressed: #F0F0F0; --ink: #151515;
+  --ink-2: #4D4D4D; --ink-off: #767676; --mountain: #6B6B6B;
+  --accent: #151517; --on-accent: #FFFFFF; --accent-pressed: #3A3A3E;
+  --accent-ink: #151517; --saffron: #B07A1E; --loss: #B23B36;
+  --loss-ink: #A02F2B; --mine: #1B1B1E; --mine-ink: #FFFFFF; --mine-ink-2: #BDBDC3;
+  --mine-in: #37373B; --mine-track: #85858C; --theirs: #FFFFFF;
+  --theirs-ink-2: #4D4D4D; --theirs-in: #F0F0F0; --theirs-track: #7C7C7C;
+  --field: #E9E9E9; --field-bar: #FFFFFF; --badge-quiet: #D2D2D2;
+  --on-badge-quiet: #3D3D3D; --switch-off: #7C7C7C; --snack: #242424;
+  --on-snack: #F0F0F0; --snack-action: #F2F2F3; --btn: #D7D7D7;
+  --btn-pressed: #E2E2E2;
+  --glaze-cobalt: #2151A1; --glaze-cobalt-ink: #EDF6FF;
+  --glaze-firuza: #1B687C; --glaze-firuza-ink: #E7F9FF;
+  --glaze-ochre: #DEA63D; --glaze-ochre-ink: #251800;
+  --glaze-pomegranate: #942F41; --glaze-pomegranate-ink: #FFF0F1;
+  --glaze-pistachio: #CADE9C; --glaze-pistachio-ink: #171E04;
+  --glaze-clay: #BF7A5F; --glaze-clay-ink: #2C1309;
+  --scrim: rgba(0, 0, 0, .44);
+  --shadow-menu: 0 6px 20px rgba(0, 0, 0, .2);
+  --shadow-sheet: 0 -4px 24px rgba(0, 0, 0, .15);
+}
+:is(#phone,.ph) {
+  /* same in both themes */
+  --viewer: #000000; --on-viewer: #FFFFFF;
+  --chip: #141414; --on-chip: #F0F0F0;
+  --pic-1: #2B3F63; --pic-2: #E4DCCB; --pic-3: #D79A45; --pic-4: #E9BE74;
+  --pic-5: #BF8234; --pic-6: #D9A85C; --pic-7: #9A6224;
+  --pic-land: #D9DED6; --pic-water: #9CCFDA; --pic-road: #FFFFFF; --pic-mark: #B23B36;
+  /* the drawn pictures of people and rooms: tulips, a ridge over a lake, a teapot */
+  --pic-red: #C9362C; --pic-red-deep: #99251F; --pic-leaf: #5E8C47; --pic-leaf-deep: #3B6737;
+  --pic-sky: #A8D2DF; --pic-snow: #F4F7FB; --pic-rock-far: #7C98B5; --pic-rock: #476083; --pic-rock-deep: #2E4466;
+  --pic-lake: #1D7F91; --pic-lake-deep: #196B7F;
+  --pic-cobalt: #22468F; --pic-cobalt-deep: #162F66; --pic-porcelain: #F3EFE4;
+
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 40px;
+  --gutter: 16px;
+  --r-bubble: 18px; --r-tail: 6px; --r-control: 14px; --r-sheet: 22px; --r-room: 30%;
+  --bar-h: 56px; --tabbar-h: 60px;
+  --inset-top: env(safe-area-inset-top, 0px); --inset-bottom: env(safe-area-inset-bottom, 0px);
+  --inset-left: env(safe-area-inset-left, 0px); --inset-right: env(safe-area-inset-right, 0px); /* a turned phone */
+  --ts: 1; /* text size, 1 to 1.5 */
+  --quick: .12s; --base: .18s; --travel: .26s; --light: .32s; --breath: .9s; --turn: 1.84s;
+  --settle: cubic-bezier(.215, .61, .355, 1);
+}
+:is(#phone,.ph)[data-platform=ios] { --inset-bottom: max(34px, env(safe-area-inset-bottom, 0px)); }
+@media (max-width: 343px) { :is(#phone,.ph) { --gutter: 12px; } }
