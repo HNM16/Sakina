@@ -84,16 +84,19 @@ class _BlockPainter extends CustomPainter {
 /// Says that a screen is being read: to a screen reader always, and on the
 /// screen itself when nothing on it moves.
 class _Loading extends StatelessWidget {
-  const _Loading({required this.rows});
+  const _Loading({required this.rows, this.says = true});
 
   final List<Widget> rows;
+
+  /// False where the page says in its own words what is happening.
+  final bool says;
 
   @override
   Widget build(BuildContext context) {
     final words = L10n.of(context).t('kit.loading');
     return Semantics(
       container: true,
-      label: words,
+      label: says ? words : null,
       excludeSemantics: true,
       child: SkeletonPulse(
         // It stands for a few hundred milliseconds: it does not scroll, and
@@ -104,7 +107,7 @@ class _Loading extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (SakinaMotion.reduced(context))
+              if (says && SakinaMotion.reduced(context))
                 Padding(
                   padding: const EdgeInsets.fromLTRB(
                     SakinaSpace.x16,
@@ -255,12 +258,16 @@ class _RowSkeleton extends StatelessWidget {
 /// it lands: a skeleton of another size puts "everything jumped" in the place
 /// of "nothing is happening".
 class ChatListSkeleton extends StatelessWidget {
-  const ChatListSkeleton({super.key, this.rows = 7});
+  const ChatListSkeleton({super.key, this.rows = 7, this.says = true});
 
   final int rows;
 
+  /// Whether it says "Loading" itself. False where the page does that.
+  final bool says;
+
   @override
   Widget build(BuildContext context) => _Loading(
+        says: says,
         rows: [
           for (var index = 0; index < rows; index++)
             _RowSkeleton(index: index, height: 72, face: 52),

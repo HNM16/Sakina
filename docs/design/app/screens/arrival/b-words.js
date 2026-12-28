@@ -13,6 +13,9 @@ Sakina.strings({
   'arrival.name.submit': { ru: 'Сохранить', tg: 'Захира кардан', en: 'Save' },
   'arrival.name.saving': { ru: 'Сохраняем', tg: 'Захира мекунем', en: 'Saving' },
 
+  'opening.failed.title': { ru: 'Сакина не открылась', tg: 'Сакина кушода нашуд', en: 'Sakina did not open' },
+  'opening.failed.body': { ru: 'Чаты в этом телефоне не прочитались. Попробуйте ещё раз.', tg: 'Сӯҳбатҳои ин телефон хонда нашуданд. Аз нав кӯшиш кунед.', en: 'The chats on this phone could not be read. Try again.' },
+
   'arrival.restoring.title': { ru: 'Возвращаем ваши чаты', tg: 'Сӯҳбатҳоятонро бармегардонем', en: 'Bringing back your chats' },
   'arrival.restoring.note': { ru: 'Сначала список. Сообщения загрузятся, когда вы откроете чат.', tg: 'Аввал рӯйхат. Паёмҳо вақте меоянд, ки сӯҳбатро кушоед.', en: 'The list comes first. Messages load when you open a chat.' },
   'arrival.restoring.offline': { ru: 'Нет связи. Продолжим, когда она появится.', tg: 'Алоқа нест. Вақте пайдо шавад, идома медиҳем.', en: 'No connection. We will carry on when there is one.' },
@@ -38,5 +41,4 @@ Sakina.strings({
   'arrival.update.title': { ru: 'Нужна новая Сакина', tg: 'Сакинаи нав лозим', en: 'You need the new Sakina' },
   'arrival.update.body': { ru: 'Эта версия больше не работает с сервером. Чаты останутся на месте.', tg: 'Ин версия дигар бо сервер кор намекунад. Сӯҳбатҳо дар ҷояшон мемонанд.', en: 'This version no longer works with the server. Your chats stay where they are.' },
   'arrival.update.do': { ru: 'Обновить', tg: 'Навсозӣ кардан', en: 'Update' },
-  'arrival.update.nolink': { ru: 'Ссылка на новую версию появится здесь до запуска.', tg: 'Пайванди версияи нав пеш аз оғози кор дар ин ҷо пайдо мешавад.', en: 'The link to the new version will appear here before launch.' },
 });

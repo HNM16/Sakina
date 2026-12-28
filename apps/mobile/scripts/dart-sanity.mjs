@@ -190,7 +190,7 @@ for (const file of files) {
   }
   // Our own widgets are the ones worth checking: anything named in this repo's
   // style that is constructed but defined nowhere is a rename that got missed.
-  for (const [, name] of code.matchAll(/\b(Sakina[A-Za-z0-9_]*|Chorkhona[A-Za-z0-9_]*)\s*[.(]/g)) {
+  for (const [, name] of code.matchAll(/\b(Sakina[A-Za-z0-9_]*)\s*[.(]/g)) {
     if (!referencedWidgets.has(name)) referencedWidgets.set(name, short);
   }
 }

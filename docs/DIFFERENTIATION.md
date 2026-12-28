@@ -171,9 +171,7 @@ thousands of people wait for hours with no signal and one thing on their mind,
 which is telling someone at home where they are.
 
 And it is a story. "The app that works in the mountains" is the kind of sentence
-that gets repeated, which is test 2 in its strongest form. The Pamirs are also
-exactly where the chorkhona in our own logo comes from, which is a coherence you
-cannot buy.
+that gets repeated, which is test 2 in its strongest form.
 
 **Against it.** This is the hardest thing on the list by a wide margin. Battery
 cost, an entirely separate trust and encryption model (you are asking phones to

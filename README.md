@@ -109,10 +109,10 @@ Read them in this order:
   ([rendered](docs/research.html))
 - [`docs/DIFFERENTIATION.md`](docs/DIFFERENTIATION.md) — what would make it
   chosen rather than merely complete, and eight things we should not build
-- [`docs/BRAND.md`](docs/BRAND.md) — the visual identity: the chorkhona mark,
-  firuza on night, and the six glyphs that decide the font
+- [`docs/BRAND.md`](docs/BRAND.md) — the visual identity: the mark, black and
+  white, and the six glyphs that decide the font
   ([specimens](docs/brand/README.md))
-- [`docs/MOTION.md`](docs/MOTION.md) — three primitives derived from the mark,
+- [`docs/MOTION.md`](docs/MOTION.md) — three primitives,
   because everyone else moves things and we light them
 - [`docs/UX.md`](docs/UX.md) — Telegram-shaped, checked against Nielsen's heuristics
 - [`docs/DEVICES.md`](docs/DEVICES.md) — running on everything from a Galaxy A15

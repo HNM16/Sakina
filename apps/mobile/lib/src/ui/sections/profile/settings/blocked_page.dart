@@ -65,7 +65,7 @@ class _BlockedPageState extends State<BlockedPage> {
               title: title,
               banner: banner,
               body: failed == null
-                  ? const Center(child: TurningMark())
+                  ? const Center(child: PouringMark())
                   : EmptyState(
                       title: l10n.t('you.blocked'),
                       body: l10n.problem(failed),

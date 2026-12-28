@@ -61,6 +61,11 @@ if (!demo) {
     if (!value.startsWith(scheme)) stop(`${name} must begin with ${scheme} in a release.`);
     defines.push(`--dart-define=${name}=${value}`);
   }
+  // Optional until there is one: without it the page for a version that is too
+  // old has no button.
+  const shop = process.env.SHOP_URL;
+  if (shop && !shop.startsWith("https://")) stop("SHOP_URL must begin with https://.");
+  if (shop) defines.push(`--dart-define=SHOP_URL=${shop}`);
 }
 
 if (!demo && !throwaway) {

@@ -1,6 +1,7 @@
 package tj.sakina
 
 import android.Manifest
+import android.app.UiModeManager
 import android.content.ActivityNotFoundException
 import android.content.ContentValues
 import android.content.Intent
@@ -162,8 +163,27 @@ class MainActivity : FlutterActivity() {
                 }
                 result.success(null)
             }
+            "launchIn" -> {
+                launchIn(call.argument<String>("brightness"))
+                result.success(null)
+            }
             else -> result.notImplemented()
         }
+    }
+
+    /**
+     * The launch picture is drawn before the app runs. Android 12 and later keep
+     * an app's own choice for it; an older one goes by the phone.
+     */
+    private fun launchIn(brightness: String?) {
+        if (Build.VERSION.SDK_INT < 31) return
+        getSystemService(UiModeManager::class.java).setApplicationNightMode(
+            when (brightness) {
+                "dark" -> UiModeManager.MODE_NIGHT_YES
+                "light" -> UiModeManager.MODE_NIGHT_NO
+                else -> UiModeManager.MODE_NIGHT_AUTO
+            },
+        )
     }
 
     /** Maker and model, the maker not said twice. Dart trims to 40. */

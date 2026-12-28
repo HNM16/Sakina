@@ -6,21 +6,9 @@
     android:viewportWidth="96"
     android:viewportHeight="96">
     <path
-        android:pathData="M14.4,11.52 L81.6,11.52 A2.88,2.88 0 0 1 84.48,14.4 L84.48,81.6 A2.88,2.88 0 0 1 81.6,84.48 L14.4,84.48 A2.88,2.88 0 0 1 11.52,81.6 L11.52,14.4 A2.88,2.88 0 0 1 14.4,11.52 Z"
-        android:strokeColor="@color/sakina_mark"
-        android:strokeWidth="4.8"
-        android:strokeLineJoin="round"/>
+        android:pathData="M6,66.06 L6,24.48 A18.48,18.48 0 0 1 24.48,6 L71.52,6 A18.48,18.48 0 0 1 90,24.48 L90,29.94 L40.02,29.94 A9.03,9.03 0 0 0 40.02,48 L55.98,48 A9.03,9.03 0 0 1 55.98,66.06 Z"
+        android:fillColor="@color/sakina_mark"/>
     <path
-        android:pathData="M50.036,14.738 L81.262,45.964 A2.88,2.88 0 0 1 81.262,50.036 L50.036,81.262 A2.88,2.88 0 0 1 45.964,81.262 L14.738,50.036 A2.88,2.88 0 0 1 14.738,45.964 L45.964,14.738 A2.88,2.88 0 0 1 50.036,14.738 Z"
-        android:strokeColor="@color/sakina_mark"
-        android:strokeWidth="4.8"
-        android:strokeLineJoin="round"/>
-    <path
-        android:pathData="M34.56,31.68 L61.44,31.68 A2.88,2.88 0 0 1 64.32,34.56 L64.32,61.44 A2.88,2.88 0 0 1 61.44,64.32 L34.56,64.32 A2.88,2.88 0 0 1 31.68,61.44 L31.68,34.56 A2.88,2.88 0 0 1 34.56,31.68 Z"
-        android:strokeColor="@color/sakina_mark"
-        android:strokeWidth="4.8"
-        android:strokeLineJoin="round"/>
-    <path
-        android:pathData="M49.358,38.496 L57.504,46.642 A1.92,1.92 0 0 1 57.504,49.358 L49.358,57.504 A1.92,1.92 0 0 1 46.642,57.504 L38.496,49.358 A1.92,1.92 0 0 1 38.496,46.642 L46.642,38.496 A1.92,1.92 0 0 1 49.358,38.496 Z"
+        android:pathData="M24.48,6 L71.52,6 A18.48,18.48 0 0 1 90,24.48 L90,71.52 A18.48,18.48 0 0 1 71.52,90 L24.48,90 A18.48,18.48 0 0 1 6,71.52 L6,24.48 A18.48,18.48 0 0 1 24.48,6 Z M24.48,10.2 A14.28,14.28 0 0 0 10.2,24.48 L10.2,71.52 A14.28,14.28 0 0 0 24.48,85.8 L71.52,85.8 A14.28,14.28 0 0 0 85.8,71.52 L85.8,24.48 A14.28,14.28 0 0 0 71.52,10.2 Z"
         android:fillColor="@color/sakina_mark"/>
 </vector>

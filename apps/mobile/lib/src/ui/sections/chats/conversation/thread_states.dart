@@ -91,7 +91,7 @@ class ThreadOlder extends StatelessWidget {
     if (!failed) {
       return const SizedBox(
         height: SakinaLayout.tapTarget,
-        child: Center(child: TurningMark(size: _mark)),
+        child: Center(child: PouringMark(size: _mark)),
       );
     }
     final l10n = L10n.of(context);

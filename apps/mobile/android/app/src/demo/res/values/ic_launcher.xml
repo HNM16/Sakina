@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Written by tools/android/make-icons.mjs. -->
 <resources>
-    <color name="ic_launcher_ground">#FBFBFB</color>
+    <color name="ic_launcher_ground">#FFFFFF</color>
 </resources>

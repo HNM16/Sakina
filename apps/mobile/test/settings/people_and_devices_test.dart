@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sakina/src/app_version.dart';
 import 'package:sakina/src/demo/demo_server.dart';
 import 'package:sakina/src/demo/demo_world.dart';
 import 'package:sakina/src/theme.dart';

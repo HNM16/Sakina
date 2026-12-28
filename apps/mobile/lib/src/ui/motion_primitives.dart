@@ -1,6 +1,6 @@
 // MOTION: ТОБ — the light pass, once, when something becomes true.
 // MOTION: НАФАС — the breath, while something is in doubt.
-// MOTION: ЧАРХ — the turn, while something is working.
+// MOTION: ЧАРХ — black and white change places, while something is working.
 //
 // The three primitives themselves. docs/MOTION.md is the argument for why
 // these and not others; this file is what they are.
@@ -17,14 +17,13 @@ import 'moving.dart';
 /// The widget layer of Sakina's motion language. `motion.dart` holds the
 /// numbers; this holds the three things they animate.
 ///
-/// All three come from one fact about our own mark: a chorkhona is not a shape,
-/// it is *an opening that lets light into a house*. Every other messenger
-/// expresses change by moving something. We light it — which is both the more
-/// distinctive choice and the quieter one, and quiet is the brand.
+/// Every other messenger expresses change by moving something. We light it —
+/// which is both the more distinctive choice and the quieter one, and quiet is
+/// the brand. Only the mark itself moves, and only while something works.
 ///
 ///   ТОБ    a single band of light crossing once, when something becomes true
 ///   НАФАС  the thing being waited on breathes
-///   ЧАРХ   the mark turns 45° at a time and holds
+///   ЧАРХ   the mark's black and white change places
 ///
 /// See `docs/MOTION.md`.
 
@@ -160,7 +159,7 @@ class _LightPassPainter extends CustomPainter {
     final centre = -band + t * (travel + band * 2);
 
     // The gradient axis runs along the diagonal, so the lit stripe lies across
-    // it — a band at 45°, the chorkhona's own angle.
+    // it — a band at 45°.
     final from = Offset(centre - band / 2, centre - band / 2);
     final to = Offset(centre + band / 2, centre + band / 2);
 
@@ -277,27 +276,21 @@ class _BreathingState extends State<Breathing> with SingleTickerProviderStateMix
 }
 
 // ---------------------------------------------------------------------------
-// ЧАРХ — the turn
+// ЧАРХ — black and white change places
 // ---------------------------------------------------------------------------
 
-/// The chorkhona turning 45° at a time.
+/// The mark at work: its black runs down, white comes after it, and once they
+/// have changed places the mark stands for a moment before it goes back.
 ///
-/// Every loading indicator in the world spins smoothly. Ours steps, because the
-/// mark is squares set at 45° to each other and 45° is the smallest rotation
-/// that returns the shape to a face. It reads as deliberate rather than
-/// anxious — the difference between a spinner and a clock.
-///
-/// The symmetry is also why stepping is not merely a stylistic choice: the mark
-/// has four-fold symmetry, so a smooth spin would look almost static. Stepping
-/// makes it visibly turn, and the silhouette alternates square and diamond.
+/// It is a mark at each stop, never a shape on the way to one, which is what
+/// makes it read as deliberate rather than anxious.
 ///
 /// Used only where there is no object to breathe — app-level loading, or a
 /// refresh already in flight. Where there *is* one, use [Breathing].
 ///
-/// The mark cannot be read under [smallest]. Where there is less room than
-/// that, a plain ring turns in its place.
-class TurningMark extends StatefulWidget {
-  const TurningMark({
+/// Under [smallest] a plain ring turns in its place.
+class PouringMark extends StatefulWidget {
+  const PouringMark({
     super.key,
     this.size = 40,
     this.working = true,
@@ -322,32 +315,52 @@ class TurningMark extends StatefulWidget {
 
   static const double smallest = 32;
 
-  /// Where the mark stands at [value], 0 to 1, of a whole turn: turn, then
-  /// hold. The eased portion is [SakinaMotion.charkhTurnFraction] of each step;
-  /// the rest of the step it stands still, which is what makes it read as
-  /// stepping rather than as a jerky spin.
+  /// How often the two have changed places at [value], 0 to 1, of a round:
+  /// they pour for [SakinaMotion.charkhPour] of each change and stand for the
+  /// rest of it. For [SakinaMark.poured].
+  static double pouredAt(double value) {
+    final changes = value * 2;
+    final before = changes.floorToDouble();
+    final within = (changes - before) / SakinaMotion.charkhPour;
+    return before + (within < 1 ? SakinaMotion.both.transform(within) : 1);
+  }
+
+  static const Animatable<double> _pouring = _At(pouredAt);
+
+  /// [SakinaMark.poured] for a controller that runs a round again and again.
+  static Animation<double> pouring(Animation<double> round) => round.drive(_pouring);
+
+  /// Where the ring stands at [value], 0 to 1, of a whole turn: turn, then
+  /// hold.
   static double angleAt(double value) {
     final scaled = value * SakinaMotion.charkhPositions;
     final index = scaled.floor();
-    final within = scaled - index;
-    final turn = within < SakinaMotion.charkhTurnFraction
-        ? SakinaMotion.both.transform(within / SakinaMotion.charkhTurnFraction)
-        : 1.0;
-    return (index + turn) * (math.pi / 4);
+    final within = (scaled - index) / SakinaMotion.charkhTurnFraction;
+    return (index + (within < 1 ? SakinaMotion.both.transform(within) : 1.0)) *
+        (math.pi / 4);
   }
 
   @override
-  State<TurningMark> createState() => _TurningMarkState();
+  State<PouringMark> createState() => _PouringMarkState();
 }
 
-class _TurningMarkState extends State<TurningMark> with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: SakinaMotion.charkhStep * SakinaMotion.charkhPositions,
-  );
+class _At extends Animatable<double> {
+  const _At(this.at);
+
+  final double Function(double value) at;
 
   @override
-  void didUpdateWidget(TurningMark old) {
+  double transform(double t) => at(t);
+}
+
+class _PouringMarkState extends State<PouringMark> with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(vsync: this);
+  late final Animation<double> _poured = PouringMark.pouring(_controller);
+
+  bool get _small => widget.size < PouringMark.smallest;
+
+  @override
+  void didUpdateWidget(PouringMark old) {
     super.didUpdateWidget(old);
     _sync();
   }
@@ -359,10 +372,14 @@ class _TurningMarkState extends State<TurningMark> with SingleTickerProviderStat
   }
 
   void _sync() {
-    final shouldTurn = widget.working && !SakinaMotion.reduced(context);
-    if (shouldTurn && !_controller.isAnimating) {
-      _controller.repeat();
-    } else if (!shouldTurn && _controller.isAnimating) {
+    final works = widget.working && !SakinaMotion.reduced(context);
+    if (works && !_controller.isAnimating) {
+      _controller.repeat(
+        period: _small
+            ? SakinaMotion.charkhStep * SakinaMotion.charkhPositions
+            : SakinaMotion.charkhRound,
+      );
+    } else if (!works && _controller.isAnimating) {
       _controller.stop();
       _controller.value = 0;
     }
@@ -376,27 +393,28 @@ class _TurningMarkState extends State<TurningMark> with SingleTickerProviderStat
 
   @override
   Widget build(BuildContext context) {
-    final small = widget.size < TurningMark.smallest;
-    final mark = small
-        ? _Ring(size: widget.size, color: widget.color)
-        : ChorkhonaMark(size: widget.size);
-
-    if (!SakinaMotion.reduced(context)) {
+    final moves = !SakinaMotion.reduced(context);
+    if (_small && moves) {
       // Built and painted once, and turned.
       return Moved.turned(
         on: _controller,
-        by: () => TurningMark.angleAt(_controller.value),
-        child: mark,
+        by: () => PouringMark.angleAt(_controller.value),
+        child: _Ring(size: widget.size, color: widget.color),
       );
     }
-    if (!widget.working) return mark;
+    final mark = _small
+        ? _Ring(size: widget.size, color: widget.color)
+        : RepaintBoundary(
+            child: SakinaMark(size: widget.size, poured: moves ? _poured : null),
+          );
+    if (moves || !widget.working) return mark;
 
     final words = Text(
       widget.label ?? L10n.of(context).t('kit.loading'),
       textAlign: TextAlign.center,
       style: SakinaType.sub.copyWith(color: SakinaPalette.of(context).ink2),
     );
-    if (small) return words;
+    if (_small) return words;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [mark, const SizedBox(height: SakinaSpace.x16), words],

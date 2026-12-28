@@ -16,9 +16,5 @@
         foot: `<div class="arrival-foot">${c.kit.button({ label: c.t('arrival.update.do'), kind: 'filled', act: 'update' })}</div>`,
       });
     },
-    mount(el, c) {
-      // there is no new build to link to yet, and the button says so instead of pretending
-      c.kit.on(el, { update() { c.kit.snack({ text: c.t('arrival.update.nolink') }); } });
-    },
   });
 })();

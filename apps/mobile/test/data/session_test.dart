@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sakina/src/app_config.dart';
 import 'package:sakina/src/models.dart';
 import 'package:sakina/src/session.dart';
+import 'package:sakina/src/socket_client.dart';
 import 'package:sakina/src/token_vault.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -104,6 +105,41 @@ void main() {
     expect(later.language, 'tg');
     expect(later.theme, 'night');
     expect(later.textSize, 1.3);
+  });
+
+  test('a version the server turned away is remembered until it is taken again', () async {
+    SharedPreferences.setMockInitialValues({});
+    final session = await Session.load(vault: MemoryTokenVault());
+    expect(session.tooOld(SocketStatus.disconnected), isFalse);
+
+    await session.hearOfVersion(SocketStatus.mustUpdate);
+    final again = await Session.load(vault: MemoryTokenVault());
+    expect(again.tooOld(SocketStatus.disconnected), isTrue);
+    expect(again.tooOld(SocketStatus.connecting), isTrue);
+    expect(again.tooOld(SocketStatus.connected), isFalse);
+
+    // Signing out does not make the app newer.
+    await again.clear();
+    expect(again.tooOld(SocketStatus.disconnected), isTrue);
+
+    await again.hearOfVersion(SocketStatus.connecting);
+    expect(again.tooOld(SocketStatus.disconnected), isTrue);
+    await again.hearOfVersion(SocketStatus.connected);
+    expect(again.tooOld(SocketStatus.disconnected), isFalse);
+  });
+
+  test('another version is not held to what was said of the one before', () async {
+    SharedPreferences.setMockInitialValues({'too_old_version': '0.0.0'});
+    final session = await Session.load(vault: MemoryTokenVault());
+    expect(session.tooOld(SocketStatus.disconnected), isFalse);
+  });
+
+  test('the address of the shop is an https one or none', () {
+    expect(AppConfig.shopAddress('https://shop.example/sakina'),
+        Uri.parse('https://shop.example/sakina'));
+    for (final bad in ['', 'http://shop.example', 'market://details?id=tj', 'https://', 'shop']) {
+      expect(AppConfig.shopAddress(bad), isNull, reason: bad);
+    }
   });
 
   test('the text size stays between 1 and 1.5, or follows the phone', () async {

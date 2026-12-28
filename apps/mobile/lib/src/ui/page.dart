@@ -545,6 +545,9 @@ class SakinaFoot extends StatelessWidget {
   final bool raised;
   final List<Widget> children;
 
+  /// The most an iPhone keeps free for the line one goes home with.
+  static const double _homeLine = 34;
+
   /// How much is free under the last of them: by the home line of an iPhone, and
   /// [plain] over the edge of an Android phone.
   static double under(BuildContext context, {double plain = SakinaSpace.x16}) {
@@ -553,6 +556,8 @@ class SakinaFoot extends StatelessWidget {
     if (!isApple(context)) return plain + end;
     // Over the keys, and on a phone that has no room to spare, by less.
     final close = _Keyboard.isUp(context) || media.size.height <= 400;
+    // What covers more than the home line does is the bar with the tabs.
+    if (end > _homeLine) return end + SakinaSpace.x12;
     return close ? SakinaSpace.x8 : math.max(SakinaSpace.x16, end - 6);
   }
 

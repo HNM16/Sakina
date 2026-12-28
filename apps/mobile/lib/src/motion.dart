@@ -127,16 +127,42 @@ abstract final class SakinaMotion {
   /// Words that wait never get so faint that they cannot be read.
   static const double nafasWords = 0.74;
 
-  /// ЧАРХ — one step of the turning mark, turn plus hold.
-  ///
-  /// Eight positions to a revolution. The chorkhona has four-fold symmetry, so
-  /// a smooth spin would look almost static; stepping makes it visibly turn and
-  /// alternates the silhouette between square and diamond.
+  /// ЧАРХ — the mark's black and white change places, and change back. Half of
+  /// it is one change: black runs down, white comes after it, and then the mark
+  /// stands.
+  static const charkhRound = Duration(milliseconds: 3000);
+
+  /// How much of a change is spent pouring rather than standing.
+  static const double charkhPour = 950 / 1500;
+
+  /// The same for the ring that stands in where the mark has no room: eight
+  /// steps to a revolution, each a turn and a hold.
   static const charkhStep = Duration(milliseconds: 230);
   static const int charkhPositions = 8;
-
-  /// How much of a step is spent turning rather than held.
   static const double charkhTurnFraction = 110 / 230;
+
+  // ------------------------------------------------------------------
+  // The opening — the mark while the app is being got ready
+  // ------------------------------------------------------------------
+
+  /// The longest the mark moves. After it the page comes, ready or not.
+  static const openingLimit = Duration(milliseconds: 3000);
+
+  /// When the app is not ready by then, it says so.
+  static const openingPatience = Duration(seconds: 10);
+
+  /// The halves come to rest, wherever they were.
+  static const openingGather = Duration(milliseconds: 110);
+
+  /// They go apart, one up and one down, and the page is between them.
+  static const openingParts = Duration(milliseconds: 290);
+  static const openingCurve = Cubic(.6, 0, .4, 1);
+
+  /// The first time: the halves fly to the mark's place on the first page, one
+  /// a little after the other, and the page comes up round them.
+  static const openingFlight = Duration(milliseconds: 560);
+  static const openingAfter = Duration(milliseconds: 110);
+  static const flightCurve = Cubic(.5, 0, .14, 1);
 
   // ------------------------------------------------------------------
   // PAGE — a page over a page, and a sheet over everything

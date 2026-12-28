@@ -33,7 +33,7 @@ phone.
 | A1 ✅ | **Hero transition on opening a chat** — the avatar and title fly from the list row into the app bar | This is the single highest-value animation in any messenger. It answers "where did I come from" without a thought, and it is what makes Telegram feel expensive. Flutter's `Hero` does most of it | M |
 | A2 ✅ | **Message send animation** — the bubble lifts from the composer rather than appearing | The composer-to-bubble jump is the most repeated interaction in the product. Ten thousand times a day per user, and right now it is a hard cut | M |
 | A3 ✅ | **Staggered chat-list entry on first load** — rows arrive over ~200ms | Covers the moment where an empty list becomes a full one. Without it, the list pops and looks like a bug | S |
-| A4 ✅ | **Pull-to-refresh with real feedback** — the chorkhona mark drawing itself as you pull | A brand moment in a place people already pull. Cheap: the mark is already a `CustomPainter`, animate its stroke | M |
+| A4 ✅ | **Pull-to-refresh with real feedback** — the mark filling with ink as you pull | A brand moment in a place people already pull. Cheap: the mark is already a `CustomPainter` | M |
 | A5 ✅ | **Typing indicator with animated dots** | Currently text. Animated is the universal signal, and text reads as a status bar rather than as a person | S |
 | A6 ✅ | **Unread badge count-up**, and the badge shrinking to nothing when a chat is read | The moment of "I cleared it" deserves feedback. Counting down to zero is more satisfying than a badge disappearing | S |
 | A7 ✅ | **Swipe-to-reply** with a spring-back and a haptic tick at the threshold | The most-used gesture in modern messengers. Also a Nielsen #7 win: an expert shortcut that beginners never have to find | M |

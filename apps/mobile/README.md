@@ -47,6 +47,9 @@ pnpm build:demo --check
 API_URL=https://… WS_URL=wss://… pnpm build:android --check   # --bundle for Google Play
 ```
 
+`SHOP_URL=https://…` is the app's own page in a shop. With it, the page for a
+version that is too old has a button that opens it.
+
 The files appear in `apps/mobile/build/apk/`; `arm64-v8a` suits nearly every
 phone. The real app is signed with the key named by `SAKINA_KEYSTORE`,
 `SAKINA_KEYSTORE_PASSWORD`, `SAKINA_KEY_ALIAS` and `SAKINA_KEY_PASSWORD`, from

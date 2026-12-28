@@ -6,6 +6,10 @@ screens live in [`../prototype/`](../prototype/).
 Read [`../BRAND.md`](../BRAND.md) first — it is the written system, and these
 files are what it looks like.
 
+**The pages here show the mark before this one**, the skylight, and the colours
+before black and white. They are the record of how those were decided. The mark of
+today is `SakinaMark` in `apps/mobile/lib/src/theme.dart`.
+
 | File | What it is | Open it when |
 | --- | --- | --- |
 | [`identity.html`](identity.html) | The whole system on one page: palette, type, the mark, both themes | You want the short version of `BRAND.md` with live swatches |

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/cupertino.dart'
     show CupertinoTextThemeData, NoDefaultCupertinoThemeData;
 import 'package:flutter/foundation.dart';
@@ -1502,111 +1504,171 @@ class _RingPainter extends CustomPainter {
       old.target != target || old.color != color || old.corner != corner;
 }
 
-/// The mark: a chorkhona, the stepped skylight of a Pamiri house.
+/// One of the two halves of the mark.
+enum SakinaMarkHalf { above, below }
+
+/// The mark: two shapes that hold each other, one black and one white. The edge
+/// between them draws an S, and each half is a letter С.
 ///
-/// Four squares, each turned against the one below, opening to let light into
-/// the home — the right shape for an app whose main job is keeping families in
-/// touch across a border. Four is not a stylisation: a real chorkhona is four
-/// concentric layers, standing for earth, wind, fire and water, around a
-/// central opening.
+/// Black is always above and white below. The white half of a mark on a light
+/// page and the black half of one on a dark page are the page itself, inside a
+/// thin edge.
 ///
-/// Four straight-edged shapes cost almost nothing to paint and need no asset.
-/// They are *not* legible at every size, though: below roughly 32 logical
-/// pixels the strokes fall under a pixel and the tiers merge into a blob, and a
-/// solid-fill variant for those sizes does not exist yet — see
-/// `docs/DESIGN-AUDIT.md`. `tools/android/make-icons.mjs` draws the launcher and
-/// notification icons from this same geometry: change both together.
-class ChorkhonaMark extends StatelessWidget {
-  const ChorkhonaMark({super.key, this.size = 40, this.color, this.coreColor});
+/// `tools/android/make-icons.mjs` draws the launcher icons, the notification
+/// icon and the launch pictures from this same geometry: change both together.
+class SakinaMark extends StatelessWidget {
+  const SakinaMark({
+    super.key,
+    this.size = 40,
+    this.color,
+    this.poured,
+    this.filled = 1,
+  });
 
   final double size;
   final Color? color;
-  final Color? coreColor;
+
+  /// How often black and white have changed places, 0 to 2. In between, the one
+  /// runs down and the other comes after it. Null for a mark that stands still.
+  final Animation<double>? poured;
+
+  /// How much of its ink the mark has, 0 to 1.
+  final double filled;
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final palette = SakinaPalette.of(context);
-    return CustomPaint(
-      size: Size.square(size),
-      painter: _ChorkhonaPainter(
-        stroke: color ?? theme.colorScheme.primary,
-        core: coreColor ?? palette.saffron,
+  Widget build(BuildContext context) => CustomPaint(
+        size: Size.square(size),
+        painter: _MarkPainter(
+          ink: color ?? SakinaPalette.of(context).accent,
+          poured: poured,
+          filled: filled,
+        ),
+      );
+
+  // In a box of 100.
+  static const double _corner = 22;
+  static const double _edge = 5;
+  static const double _high = 28.5;
+  static const double _middle = 50;
+  static const double _low = 71.5;
+  static const double _left = 40.5;
+  static const double _right = 59.5;
+
+  /// Everything above the S, or with [below] what is under it. While it pours,
+  /// the S gives a little: at [bend] 1 it leans to the left and is taller.
+  static void _side(Path path, double down, double bend, {bool below = false}) {
+    final tall = 1 + bend * .12;
+    final lean = bend * -9;
+    final high = _middle + (_high - _middle) * tall + down;
+    final middle = _middle + down;
+    final low = _middle + (_low - _middle) * tall + down;
+    final round = (middle - high) / 2;
+    final left = _left + lean;
+    final right = _right + lean;
+    final far = below ? 400.0 : -400.0;
+    path
+      ..moveTo(140, far)
+      ..lineTo(140, high)
+      ..lineTo(left, high)
+      ..arcTo(
+        Rect.fromLTRB(left - round, high, left + round, middle),
+        -math.pi / 2,
+        -math.pi,
+        false,
+      )
+      ..lineTo(right, middle)
+      ..arcTo(
+        Rect.fromLTRB(right - round, middle, right + round, low),
+        -math.pi / 2,
+        math.pi,
+        false,
+      )
+      ..lineTo(-40, low)
+      ..lineTo(-40, far)
+      ..close();
+  }
+
+  /// Draws the mark into [box]. With [half] only that one, together with its
+  /// piece of the edge.
+  static void paint(
+    Canvas canvas,
+    Rect box, {
+    required Color ink,
+    double poured = 0,
+    double filled = 1,
+    SakinaMarkHalf? half,
+  }) {
+    // Light ink stands below: black is above in both.
+    final light = ThemeData.estimateBrightnessForColor(ink) == Brightness.light;
+    final paint = Paint()..color = ink;
+
+    canvas
+      ..save()
+      ..translate(box.left, box.top)
+      ..scale(box.width / 100);
+    if (half != null) {
+      final part = Path();
+      _side(part, 0, 0, below: half == SakinaMarkHalf.below);
+      canvas.clipPath(part);
+    }
+
+    final outer = RRect.fromLTRBR(0, 0, 100, 100, const Radius.circular(_corner));
+    canvas.drawDRRect(
+      outer,
+      RRect.fromLTRBR(
+        _edge,
+        _edge,
+        100 - _edge,
+        100 - _edge,
+        const Radius.circular(_corner - _edge),
       ),
+      paint,
     );
+
+    // The half that is the page itself has no ink, only its piece of the edge.
+    if (half != null && (half == SakinaMarkHalf.above) == (light == poured.round().isEven)) {
+      canvas.restore();
+      return;
+    }
+
+    // The ink reaches under the edge, not to the outside of it: there two soft
+    // borders would lie over each other.
+    canvas.clipRRect(outer.deflate(1));
+    final way = poured % 2;
+    final down = way * 100 + (1 - filled) * (light ? 72 : -72);
+    final bend = math.sin((way % 1) * math.pi);
+    final path = Path()..fillType = PathFillType.evenOdd;
+    // Black, white and black again, each a whole box above the one before it.
+    // Where two of these lie over each other there is no ink.
+    // What is still being filled does not pour.
+    for (final before in filled < 1 ? const [0.0] : const [0.0, 100.0, 200.0]) {
+      _side(path, down - before, bend);
+    }
+    if (light) path.addRect(const Rect.fromLTRB(-40, -400, 140, 400));
+    canvas
+      ..drawPath(path, paint)
+      ..restore();
   }
 }
 
-/// 45° in radians, spelled out so the painter needs no `dart:math` import.
-const _fortyFiveDegrees = 0.7853981633974483; // pi / 4
+class _MarkPainter extends CustomPainter {
+  _MarkPainter({required this.ink, required this.poured, required this.filled})
+      : super(repaint: poured);
 
-class _ChorkhonaPainter extends CustomPainter {
-  _ChorkhonaPainter({required this.stroke, required this.core});
-
-  final Color stroke;
-  final Color core;
+  final Color ink;
+  final Animation<double>? poured;
+  final double filled;
 
   @override
-  void paint(Canvas canvas, Size size) {
-    final centre = Offset(size.width / 2, size.height / 2);
-    final unit = size.width / 100;
-
-    final outline = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 5 * unit
-      ..strokeJoin = StrokeJoin.round
-      ..color = stroke;
-
-    void square(double half, double turns) {
-      canvas.save();
-      canvas.translate(centre.dx, centre.dy);
-      canvas.rotate(turns);
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromCenter(
-            center: Offset.zero,
-            width: half * 2 * unit,
-            height: half * 2 * unit,
-          ),
-          Radius.circular(3 * unit),
-        ),
-        outline,
+  void paint(Canvas canvas, Size size) => SakinaMark.paint(
+        canvas,
+        Offset.zero & size,
+        ink: ink,
+        poured: poured?.value ?? 0,
+        filled: filled,
       );
-      canvas.restore();
-    }
-
-    // Each tier turned 45° against the one below — that alternation is the
-    // whole difference between this and a plain stack of concentric squares.
-    //
-    // The silhouette is a rounded *square*, not an eight-pointed star, because
-    // these squares are concentric and never overlap. Keep it that way. Two
-    // overlapping squares make an octagram, which is the Turkic star carried on
-    // the Uzbek, Turkmen and Azerbaijani state emblems — the wrong flag to wear
-    // here.
-    //
-    // Tiers are shed as the box shrinks: under 40 the inner square goes, under
-    // 24 the 45° turn goes too. That order is backwards, since the turn is the
-    // tier carrying the identity, and no order rescues the mark at 16px. Both
-    // are open findings in docs/DESIGN-AUDIT.md rather than fixed here, because
-    // changing either changes the design.
-    square(38, 0);
-    if (size.width >= 24) square(26, _fortyFiveDegrees);
-    if (size.width >= 40) square(17, 0);
-
-    canvas.save();
-    canvas.translate(centre.dx, centre.dy);
-    canvas.rotate(_fortyFiveDegrees);
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromCenter(center: Offset.zero, width: 16 * unit, height: 16 * unit),
-        Radius.circular(2 * unit),
-      ),
-      Paint()..color = core,
-    );
-    canvas.restore();
-  }
 
   @override
-  bool shouldRepaint(_ChorkhonaPainter old) =>
-      old.stroke != stroke || old.core != core;
+  bool shouldRepaint(_MarkPainter old) =>
+      old.ink != ink || old.poured != poured || old.filled != filled;
 }

@@ -15,25 +15,30 @@ by side, is [`docs/brand/identity.html`](brand/identity.html).
 
 ## The mark
 
-A **chorkhona** — the stepped skylight of a Pamiri house. Four squares, each
-turned against the one below, opening to let light into the home.
+Two letters С that hold each other, **one black and one white**. The edge between
+them draws an S, so it is the first letter of the name for somebody who reads
+Сакина and for somebody who reads Sakina. The owner chose it on
+[28 December 2026](decisions/2026-12-28-logo-and-opening.md), for the icon and the
+logo both. It took the place of the chorkhona, the stepped skylight, which could
+not be read at the size of an icon.
 
-It was chosen over the obvious options because it is the only one that is
-actually *about* this product. Sakina's main job is keeping families in touch
-across a border, and a skylight is a hole cut in a roof so that light gets in.
-It is also four straight-edged shapes, which costs almost nothing to paint on a
-budget phone — a paper plane does not.
+- **Black is above and white below, always.** On a light page the white half is
+  the page itself, on a dark one the black half is. A thin edge, 5 of 100, holds
+  it together there.
+- **The icon has no edge.** The phone cuts it in a shape of its own, and an edge
+  would fit only one of them.
+- **It is one colour and complete in it.** The status bar and the themed icons of
+  Android keep only the shape.
+- **From 32 pixels up** where it moves; under that a plain ring turns.
+- **The name is never split**, by a line break, by the mark or by a movement. A
+  part of it on its own reads badly in Russian. The mark stands before the name.
 
-It sheds tiers as the box shrinks — under 40 logical pixels the inner square
-goes, under 24 the 45° turn goes as well. **That does not work, and the audit
-says so.** Shedding drops the 45° turn, the tier carrying the identity, before
-the outer square, which carries none; and in either order three sub-pixel strokes
-inside 16 pixels merge into a blob. This is a large-size mark. The launcher icon,
-the favicon and the notification icon need a solid-fill variant — an open finding
-in [`DESIGN-AUDIT.md`](DESIGN-AUDIT.md#the-mark), not a decision already taken.
+Implemented as `SakinaMark` in `apps/mobile/lib/src/theme.dart`, drawn on a
+canvas rather than shipped as an asset. `node tools/android/make-icons.mjs` draws
+every icon and launch picture of both phones from the same numbers.
 
-Implemented as `ChorkhonaMark` in `apps/mobile/lib/src/theme.dart`, drawn on a
-canvas rather than shipped as an asset.
+Nobody has searched the registers for marks that are like it yet. That has to
+happen before the app is in a shop.
 
 ## Colour
 
@@ -44,10 +49,9 @@ an inversion.
 
 > **Black and white, for now.** The owner found turquoise too close to WhatsApp and
 > chose black and white on 26 December 2026. The new values are in
-> [`docs/design/app/kit/tokens.css`](design/app/kit/tokens.css). `theme.dart` still has
-> the old ones and changes when the approved design is built. People's pictures,
-> saffron and pomegranate keep their colour; everything else is ink on ground. The
-> mark is ink with its saffron centre.
+> [`docs/design/app/kit/tokens.css`](design/app/kit/tokens.css) and in `theme.dart`.
+> People's pictures, saffron and pomegranate keep their colour; everything else is
+> ink on ground, and so is the mark.
 >
 > | | Dark | Light |
 > | --- | --- | --- |
@@ -123,8 +127,7 @@ shouting is off-brief.
    This is also why stickers are high on the roadmap — see
    [`GROWTH.md`](GROWTH.md).
 3. **Motion settles, never bounces**, and the language it settles in is
-   [`MOTION.md`](MOTION.md) — three primitives derived from the fact that a
-   chorkhona is an opening that lets light in, so our way of saying something
+   [`MOTION.md`](MOTION.md) — three primitives: our way of saying something
    happened is to light it rather than move it. The vocabulary is
    `apps/mobile/lib/src/motion.dart`: durations named for what they are for
    (`quick`, `base`, `travel`, `long`), decelerating curves, and no springs or

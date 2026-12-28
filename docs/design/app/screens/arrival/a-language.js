@@ -10,7 +10,7 @@ Sakina.screen('arrival/language', {
     const rows = ['ru', 'tg', 'en'].map((l) => k.row({ title: c.t(`arrival.language.${l}`), act: l })
       .replace('class="row-title t-body"', `lang="${l}" class="row-title t-title"`));
     return k.page({
-      children: `<div class="arrival-lang"><div class="arrival-top">${k.mark({ size: 232 })}<h1 class="t-large">${c.esc(c.t('arrival.app_name'))}</h1></div>`
+      children: `<div class="arrival-lang"><div class="arrival-top"><div class="arrival-named">${k.mark({ size: 65 })}<h1 class="t-name">${c.esc(c.t('arrival.app_name'))}</h1></div></div>`
         + `<div class="arrival-langs" role="group" aria-label="${c.esc(c.t('arrival.language.list'))}">${rows.join('')}</div></div>`,
     });
   },

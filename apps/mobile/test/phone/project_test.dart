@@ -197,7 +197,10 @@ void main() {
       if (name != 'reduceTransparency') {
         expect(activity, contains('"$name" ->'), reason: 'Android: $name');
       }
-      expect(iphone, contains('case "$name":'), reason: 'iPhone: $name');
+      // The colour of the launch picture is Android's to be told.
+      if (name != 'launchIn') {
+        expect(iphone, contains('case "$name":'), reason: 'iPhone: $name');
+      }
     }
     for (final (channel, kotlin, swift) in [
       ('sakina/network', 'PhoneNetwork', 'PhoneNetwork'),

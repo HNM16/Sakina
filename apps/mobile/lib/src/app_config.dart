@@ -32,6 +32,7 @@ class AppConfig {
     this.introduce,
     this.around,
     this.observers = const [],
+    this.shopUrl,
   });
 
   /// Endpoints are compile-time so a release build cannot be pointed at a dev
@@ -51,7 +52,15 @@ class AppConfig {
       defaultValue: kReleaseMode ? '' : 'ws://10.0.2.2:4001/ws',
     );
     if (kReleaseMode) checkReleaseAddresses(apiUrl: api, wsUrl: ws);
-    return const AppConfig(apiUrl: api, wsUrl: ws);
+    const shop = String.fromEnvironment('SHOP_URL');
+    return AppConfig(apiUrl: api, wsUrl: ws, shopUrl: shopAddress(shop));
+  }
+
+  /// The address of the app's page in a shop, from --dart-define=SHOP_URL. Null
+  /// for none, and for anything that is not an https address.
+  static Uri? shopAddress(String address) {
+    final uri = Uri.tryParse(address);
+    return uri != null && uri.scheme == 'https' && uri.host.isNotEmpty ? uri : null;
   }
 
   /// What a release build asks of its two addresses. Throws a [StateError]
@@ -72,6 +81,10 @@ class AppConfig {
 
   final String apiUrl;
   final String wsUrl;
+
+  /// Where a new version is had, for the page that says this one is too old.
+  /// Null until the address exists: that page then has no button.
+  final Uri? shopUrl;
 
   /// Null in the real app, which then makes its own.
   final http.Client? httpClient;

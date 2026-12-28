@@ -8,6 +8,8 @@
         <item name="android:windowSplashScreenBackground">@color/sakina_ground</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_mark</item>
         <item name="android:windowLightStatusBar">@bool/sakina_dark_icons</item>
+        <!-- Without it the bar over the launch picture is black, whatever its colour. -->
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightNavigationBar">@bool/sakina_dark_icons</item>
@@ -16,6 +18,7 @@
     <style name="NormalTheme" parent="@android:style/Theme.Light.NoTitleBar">
         <item name="android:windowBackground">@color/sakina_ground</item>
         <item name="android:windowLightStatusBar">@bool/sakina_dark_icons</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightNavigationBar">@bool/sakina_dark_icons</item>

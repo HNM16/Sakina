@@ -83,6 +83,13 @@ abstract final class Phone {
   /// Keeps the screen from going dark while a video plays.
   static Future<void> keepScreenOn(bool on) => _ask<void>('keepScreenOn', {'on': on});
 
+  /// Has the phone draw the launch picture for [brightness], or for its own when
+  /// that is null. Android 12 and later; an iPhone always goes by its own.
+  static Future<void> launchIn(Brightness? brightness) async {
+    if (_isApple) return;
+    await _ask<void>('launchIn', {'brightness': brightness?.name});
+  }
+
   /// This app's page in the phone's settings.
   static Future<void> openSettings() => _ask<void>('openSettings');
 

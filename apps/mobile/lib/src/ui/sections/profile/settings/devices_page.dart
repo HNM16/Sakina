@@ -110,7 +110,7 @@ class _DevicesPageState extends State<DevicesPage> {
               title: title,
               banner: banner,
               body: failed == null
-                  ? const Center(child: TurningMark())
+                  ? const Center(child: PouringMark())
                   : EmptyState(
                       title: l10n.t('you.devices'),
                       body: l10n.problem(failed),

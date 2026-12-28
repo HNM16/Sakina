@@ -25,7 +25,8 @@ import { dirname, resolve } from 'node:path';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const out = (f) => resolve(root, 'docs/brand', f);
 
-// Kept deliberately in step with _ChorkhonaPainter in apps/mobile/lib/src/theme.dart.
+// The mark until 28 December 2026. The app has another one now: SakinaMark in
+// apps/mobile/lib/src/theme.dart. These pictures are the record of the old one.
 const PAINTER = String.raw`
 const FIR = '#32BBC8', SAF = '#E3AC55';
 function rr(g, c, half, unit, rot, fill, r) {

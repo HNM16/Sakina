@@ -116,7 +116,7 @@ S.strings({
   // about
   'you.about.name': w('Сакина', 'Сакина', 'Sakina'),
   'you.about.version': w('Версия {v}', 'Нашри {v}', 'Version {v}'),
-  'you.about.meaning': w('Сакина значит «спокойствие». Знак наверху: чорхона, окно в крыше памирского дома.', 'Сакина маънои оромӣ дорад. Нишони боло чорхона аст, равзанаи боми хонаи помирӣ.', 'Sakina means calm. The mark above is a chorkhona, the skylight of a Pamiri house.'),
+  'you.about.meaning': w('Сакина значит «спокойствие». Знак наверху: две буквы С, чёрная и белая, держатся друг за друга.', 'Сакина маънои оромӣ дорад. Нишони боло ду ҳарфи С аст: сиёҳ ва сафед, якдигарро доштаанд.', 'Sakina means calm. The mark above is two letters C, one black and one white, that hold each other.'),
   'you.about.who': w('Кто делает Сакину?', 'Сакинаро кӣ месозад?', 'Who makes Sakina?'),
   'you.about.who_a': w('Ещё не написано. Здесь будут имена тех, кто отвечает за приложение, и адрес для писем.', 'Ҳанӯз навишта нашудааст. Дар ин ҷо номи масъулони барнома ва суроға барои нома меояд.', 'Not written yet. The names of the people responsible, and an address to write to, will be here.'),
   'you.about.where': w('Где мои сообщения?', 'Паёмҳои ман дар куҷоянд?', 'Where are my messages?'),

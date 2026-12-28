@@ -2,15 +2,13 @@
 // in it.
 import 'package:flutter/material.dart';
 
+import '../../../../app_version.dart';
 import '../../../../l10n.dart';
 import '../../../../layout.dart';
 import '../../../../theme.dart';
 import '../../../page.dart';
 import '../../section.dart';
 import 'parts.dart';
-
-/// The version as pubspec.yaml has it; a test compares the two.
-const appVersion = '0.0.1';
 
 /// What Sakina is.
 class AboutPage extends StatelessWidget {
@@ -19,10 +17,6 @@ class AboutPage extends StatelessWidget {
   final SectionScope scope;
 
   static const _mark = 64.0;
-
-  /// The drawing starts this far in from its box, so the box is set out by it
-  /// and the drawing stands on the line of the words under it.
-  static const _inset = 6.0;
 
   static const _questions = [
     ('you.about.who', 'you.about.who_a'),
@@ -42,11 +36,11 @@ class AboutPage extends StatelessWidget {
         SliverList.list(
           children: [
             Padding(
-              padding: EdgeInsets.fromLTRB(side - _inset, SakinaSpace.x8, side, SakinaSpace.x8),
+              padding: EdgeInsets.fromLTRB(side, SakinaSpace.x8, side, SakinaSpace.x8),
               child: Row(
-                spacing: SakinaSpace.x16 - _inset,
+                spacing: SakinaSpace.x16,
                 children: [
-                  const ExcludeSemantics(child: ChorkhonaMark(size: _mark)),
+                  const ExcludeSemantics(child: SakinaMark(size: _mark)),
                   Expanded(
                     child: MergeSemantics(
                       child: Column(

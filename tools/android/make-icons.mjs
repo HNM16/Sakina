@@ -5,7 +5,7 @@
  *
  *   node tools/android/make-icons.mjs
  *
- * The description below is the geometry of ChorkhonaMark in
+ * The description below is the geometry of SakinaMark in
  * apps/mobile/lib/src/theme.dart, in a box of 100. Change it there and here
  * together, then run this again; the files it writes are kept in the
  * repository. No packages: vectors are written as text and the pictures are
@@ -23,69 +23,119 @@ const android = join(root, "apps/mobile/android/app/src");
 const assets = join(root, "apps/mobile/ios/Runner/Assets.xcassets");
 
 // ---------------------------------------------------------------- the mark --
-const STROKE = 5;
-const OUTER = { side: 76, radius: 3, turned: false };
-const MIDDLE = { side: 52, radius: 3, turned: true };
-const INNER = { side: 34, radius: 3, turned: false };
-const CORE = { side: 16, radius: 2, turned: true };
-/** How far the drawing reaches across, stroke included. */
-const EXTENT = OUTER.side + STROKE;
+// Two halves that hold each other. Black is above and white below; the edge
+// between them is an S.
+const CORNER = 22;
+const EDGE = 5;
+const [HIGH, MIDDLE, LOW] = [28.5, 50, 71.5];
+const [LEFT, RIGHT] = [40.5, 59.5];
+const ROUND = (MIDDLE - HIGH) / 2;
 
-/** As theme.dart: under 40 logical pixels the inner square is left out. */
-function mark({ inner = true, core = true } = {}) {
-  return {
-    outlines: inner ? [OUTER, MIDDLE, INNER] : [OUTER, MIDDLE],
-    filled: core ? [CORE] : [],
-  };
-}
-
+const BLACK = "#0C0C0C";
+const WHITE = "#FFFFFF";
+// As the app has them in lib/src/ui/themes: the ground of a page and the mark
+// on it, so that nothing changes colour when the app takes over.
 const NIGHT = "#0C0C0C";
-const NIGHT_MARK = "#ECECEC";
+const NIGHT_MARK = "#F2F2F3";
 const DAY = "#FBFBFB";
-const DAY_MARK = "#151515";
+const DAY_MARK = "#151517";
 
 // ------------------------------------------------------------------ vectors --
 const n = (value) => Number(value.toFixed(3)).toString();
 
-/** A rounded square as path data, turned about its centre if it says so. */
-function squarePath({ side, radius, turned }, centre, scale) {
-  const h = (side / 2) * scale;
-  const r = radius * scale;
-  const angle = turned ? Math.PI / 4 : 0;
-  const at = (x, y) =>
-    `${n(centre + x * Math.cos(angle) - y * Math.sin(angle))},${n(
-      centre + x * Math.sin(angle) + y * Math.cos(angle),
-    )}`;
-  const arc = (x, y) => `A${n(r)},${n(r)} 0 0 1 ${at(x, y)}`;
+/** Path data in a box of 100, put where [at] says. */
+const placed = ({ scale, x, y }) => ({
+  p: (px, py) => `${n(x + px * scale)},${n(y + py * scale)}`,
+  r: (r) => `${n(r * scale)},${n(r * scale)}`,
+});
+
+/** One half out to [reach] past the box on every side. */
+function halfPath(half, at, reach) {
+  const { p, r } = placed(at);
+  const far = half === "above" ? -reach : 100 + reach;
   return [
-    `M${at(-h + r, -h)}`,
-    `L${at(h - r, -h)}`,
-    arc(h, -h + r),
-    `L${at(h, h - r)}`,
-    arc(h - r, h),
-    `L${at(-h + r, h)}`,
-    arc(-h, h - r),
-    `L${at(-h, -h + r)}`,
-    arc(-h + r, -h),
+    `M${p(100 + reach, far)}`,
+    `L${p(100 + reach, HIGH)}`,
+    `L${p(LEFT, HIGH)}`,
+    `A${r(ROUND)} 0 0 0 ${p(LEFT, MIDDLE)}`,
+    `L${p(RIGHT, MIDDLE)}`,
+    `A${r(ROUND)} 0 0 1 ${p(RIGHT, LOW)}`,
+    `L${p(-reach, LOW)}`,
+    `L${p(-reach, far)}`,
     "Z",
   ].join(" ");
 }
 
-/** A vector drawable of [viewport] dp square with the mark in its middle. */
-function vector({ viewport, unit, colour, shape }) {
-  const centre = viewport / 2;
-  const outlines = shape.outlines.map(
-    (s) => `    <path
-        android:pathData="${squarePath(s, centre, unit)}"
-        android:strokeColor="${colour}"
-        android:strokeWidth="${n(STROKE * unit)}"
-        android:strokeLineJoin="round"/>`,
-  );
-  const filled = shape.filled.map(
-    (s) => `    <path
-        android:pathData="${squarePath(s, centre, unit)}"
-        android:fillColor="${colour}"/>`,
-  );
+/** One half with the corners of the tile. */
+function tileHalfPath(half, at) {
+  const { p, r } = placed(at);
+  const c = CORNER;
+  return half === "above"
+    ? [
+        `M${p(0, LOW)}`,
+        `L${p(0, c)}`,
+        `A${r(c)} 0 0 1 ${p(c, 0)}`,
+        `L${p(100 - c, 0)}`,
+        `A${r(c)} 0 0 1 ${p(100, c)}`,
+        `L${p(100, HIGH)}`,
+        `L${p(LEFT, HIGH)}`,
+        `A${r(ROUND)} 0 0 0 ${p(LEFT, MIDDLE)}`,
+        `L${p(RIGHT, MIDDLE)}`,
+        `A${r(ROUND)} 0 0 1 ${p(RIGHT, LOW)}`,
+        "Z",
+      ].join(" ")
+    : [
+        `M${p(100, HIGH)}`,
+        `L${p(100, 100 - c)}`,
+        `A${r(c)} 0 0 1 ${p(100 - c, 100)}`,
+        `L${p(c, 100)}`,
+        `A${r(c)} 0 0 1 ${p(0, 100 - c)}`,
+        `L${p(0, LOW)}`,
+        `L${p(RIGHT, LOW)}`,
+        `A${r(ROUND)} 0 0 0 ${p(RIGHT, MIDDLE)}`,
+        `L${p(LEFT, MIDDLE)}`,
+        `A${r(ROUND)} 0 0 1 ${p(LEFT, HIGH)}`,
+        "Z",
+      ].join(" ");
+}
+
+/** The thin edge round the tile, [width] of 100. */
+function edgePath(at, width) {
+  const { p, r } = placed(at);
+  const ring = (inset, sweep) => {
+    const [a, z, c] = [inset, 100 - inset, CORNER - inset];
+    return [
+      `M${p(a + c, a)}`,
+      ...(sweep
+        ? [
+            `L${p(z - c, a)}`,
+            `A${r(c)} 0 0 1 ${p(z, a + c)}`,
+            `L${p(z, z - c)}`,
+            `A${r(c)} 0 0 1 ${p(z - c, z)}`,
+            `L${p(a + c, z)}`,
+            `A${r(c)} 0 0 1 ${p(a, z - c)}`,
+            `L${p(a, a + c)}`,
+            `A${r(c)} 0 0 1 ${p(a + c, a)}`,
+          ]
+        : [
+            `A${r(c)} 0 0 0 ${p(a, a + c)}`,
+            `L${p(a, z - c)}`,
+            `A${r(c)} 0 0 0 ${p(a + c, z)}`,
+            `L${p(z - c, z)}`,
+            `A${r(c)} 0 0 0 ${p(z, z - c)}`,
+            `L${p(z, a + c)}`,
+            `A${r(c)} 0 0 0 ${p(z - c, a)}`,
+          ]),
+      "Z",
+    ].join(" ");
+  };
+  // The two go round in opposite ways, so the inside is left out whichever rule
+  // fills them.
+  return `${ring(0, true)} ${ring(width, false)}`;
+}
+
+/** A vector drawable of [viewport] dp square. */
+function vector({ viewport, colour, paths }) {
   return `<?xml version="1.0" encoding="utf-8"?>
 <!-- Written by tools/android/make-icons.mjs. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
@@ -93,75 +143,80 @@ function vector({ viewport, unit, colour, shape }) {
     android:height="${viewport}dp"
     android:viewportWidth="${viewport}"
     android:viewportHeight="${viewport}">
-${[...outlines, ...filled].join("\n")}
+${paths
+  .map(
+    (path) => `    <path
+        android:pathData="${path}"
+        android:fillColor="${colour}"/>`,
+  )
+  .join("\n")}
 </vector>
 `;
 }
 
+/** The mark in the middle of [viewport], [size] across. */
+const middle = (viewport, size) => ({
+  scale: size / 100,
+  x: (viewport - size) / 2,
+  y: (viewport - size) / 2,
+});
+
+/** The mark on a page: one half and the edge, the page shows through the rest. */
+const markPaths = (half, at, edge = EDGE) => [tileHalfPath(half, at), edgePath(at, edge)];
+
 // ----------------------------------------------------------------- pictures --
 const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 
-/** Signed distance from a point to a rounded square's edge. */
-function distance(x, y, half, radius) {
-  const qx = Math.abs(x) - (half - radius);
-  const qy = Math.abs(y) - (half - radius);
+/** Signed distance to the border of the tile, [inset] in from its outside. */
+function distance(x, y, inset) {
+  const half = 50 - inset;
+  const radius = CORNER - inset;
+  const qx = Math.abs(x - 50) - (half - radius);
+  const qy = Math.abs(y - 50) - (half - radius);
   return (
-    Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) +
-    Math.min(Math.max(qx, qy), 0) -
-    radius
+    Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - radius
   );
 }
 
-/** Whether a point, in mark units from the centre, is inked. */
-function inked(shape, x, y) {
-  const d = ({ side, radius, turned }) => {
-    const c = Math.SQRT1_2;
-    const [px, py] = turned ? [c * x + c * y, -c * x + c * y] : [x, y];
-    return distance(px, py, side / 2, radius);
-  };
-  return (
-    shape.outlines.some((s) => Math.abs(d(s)) <= STROKE / 2) ||
-    shape.filled.some((s) => d(s) <= 0)
-  );
+/** Whether a point of the box is over the S. */
+function above(x, y) {
+  if (y < HIGH) return true;
+  if (y > LOW) return false;
+  if (y < MIDDLE) return x < LEFT && Math.hypot(x - LEFT, y - (HIGH + ROUND)) > ROUND;
+  return x < RIGHT || Math.hypot(x - RIGHT, y - (MIDDLE + ROUND)) < ROUND;
 }
 
 /**
- * A PNG of [size] pixels. [ground] null leaves what is not inked see-through;
- * [plate] draws the ground as a rounded square of that share of the picture.
+ * A PNG of [size] pixels, each point of the mark's box coloured by [paint]: a
+ * colour, or null for nothing.
  */
-function picture({ size, unit, colour, shape, ground = null, plate = null }) {
-  const samples = 4;
-  const opaque = ground !== null && plate === null;
+function picture({ size, mark, opaque = false, paint }) {
+  const samples = 6;
   const channels = opaque ? 3 : 4;
-  const ink = rgb(colour);
-  const back = ground === null ? null : rgb(ground);
   const rows = Buffer.alloc(size * (size * channels + 1));
+  const unit = mark / 100;
+  const start = (size - mark) / 2;
 
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
-      let marked = 0;
+      const sum = [0, 0, 0];
       let covered = 0;
       for (let sy = 0; sy < samples; sy++) {
         for (let sx = 0; sx < samples; sx++) {
-          const px = x + (sx + 0.5) / samples - size / 2;
-          const py = y + (sy + 0.5) / samples - size / 2;
-          const onPlate =
-            plate === null
-              ? back !== null
-              : distance(px, py, (size * plate) / 2, size * 0.21) <= 0;
-          if (inked(shape, px / unit, py / unit)) marked++;
-          else if (onPlate) covered++;
+          const colour = paint(
+            (x + (sx + 0.5) / samples - start) / unit,
+            (y + (sy + 0.5) / samples - start) / unit,
+          );
+          if (colour === null) continue;
+          covered++;
+          for (let i = 0; i < 3; i++) sum[i] += colour[i];
         }
       }
-      const total = marked + covered;
       const at = y * (size * channels + 1) + 1 + x * channels;
       for (let i = 0; i < 3; i++) {
-        rows[at + i] =
-          total === 0
-            ? ink[i]
-            : Math.round((ink[i] * marked + (back?.[i] ?? 0) * covered) / total);
+        rows[at + i] = covered === 0 ? 0 : Math.round(sum[i] / covered);
       }
-      if (!opaque) rows[at + 3] = Math.round((total / samples ** 2) * 255);
+      if (!opaque) rows[at + 3] = Math.round((covered / samples ** 2) * 255);
     }
   }
 
@@ -195,16 +250,14 @@ function write(path, content) {
 
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
 
-// Android launcher. The mark keeps inside the circle of 66 in 108 that every
-// launcher's mask leaves: its farthest corner is 55 units from the centre.
-const ADAPTIVE_UNIT = 33 / 55;
+// Android launcher: a layer of 108 dp of which a mask of the phone's own shape
+// leaves the 72 in the middle, and that is the tile. The black runs on past it
+// on all sides, for a launcher that shifts the layers against each other. The
+// trial app has the same icon; its name says that it is one.
+const launcher = halfPath("above", middle(108, 72), 40);
 const DENSITIES = { mdpi: 1, hdpi: 1.5, xhdpi: 2, xxhdpi: 3, xxxhdpi: 4 };
 
-for (const [folder, ground, colour, shape] of [
-  ["real", NIGHT, NIGHT_MARK, mark()],
-  // The trial app: inverted, and the core left open.
-  ["demo", DAY, DAY_MARK, mark({ core: false })],
-]) {
+for (const folder of ["real", "demo"]) {
   const res = join(android, folder, "res");
   write(
     join(res, "mipmap-anydpi-v26/ic_launcher.xml"),
@@ -219,63 +272,71 @@ for (const [folder, ground, colour, shape] of [
   );
   write(
     join(res, "drawable/ic_launcher_mark.xml"),
-    vector({ viewport: 108, unit: ADAPTIVE_UNIT, colour, shape }),
+    vector({ viewport: 108, colour: BLACK, paths: [launcher] }),
   );
   write(
     join(res, "values/ic_launcher.xml"),
     `<?xml version="1.0" encoding="utf-8"?>
 <!-- Written by tools/android/make-icons.mjs. -->
 <resources>
-    <color name="ic_launcher_ground">${ground}</color>
+    <color name="ic_launcher_ground">${WHITE}</color>
 </resources>
 `,
   );
-  // Android 7 has no adaptive icons.
+  // Android 7 has no adaptive icons: the shape is ours, so it has its edge and
+  // is whole on a white wallpaper.
   for (const [density, factor] of Object.entries(DENSITIES)) {
     write(
       join(res, `mipmap-${density}/ic_launcher.png`),
       picture({
         size: 48 * factor,
-        unit: (44 * 0.675 * factor) / EXTENT,
-        colour,
-        shape,
-        ground,
-        plate: 44 / 48,
+        mark: 42 * factor,
+        paint: (x, y) =>
+          distance(x, y, 0) > 0
+            ? null
+            : rgb(above(x, y) || distance(x, y, EDGE) > 0 ? BLACK : WHITE),
       }),
     );
   }
 }
 
-// The status bar icon: white only, and at 24 dp without the inner square.
+// The status bar icon: Android keeps only its shape. The edge is a little
+// thicker there, or it would be one pixel.
 write(
   join(android, "main/res/drawable/ic_notification.xml"),
   vector({
     viewport: 24,
-    unit: 20 / EXTENT,
     colour: "#FFFFFF",
-    shape: mark({ inner: false }),
+    paths: markPaths("above", middle(24, 20), 7),
   }),
 );
 
-// The launch screen: the mark in a box of 96 dp, the same size before Android
-// 12 (a layer list) and after (the system's splash screen, 288 dp wide).
-const LAUNCH_UNIT = 96 / 100;
-for (const [name, viewport] of [["launch_mark", 96], ["splash_mark", 288]]) {
-  write(
-    join(android, `main/res/drawable/${name}.xml`),
-    vector({ viewport, unit: LAUNCH_UNIT, colour: "@color/sakina_mark", shape: mark() }),
-  );
+// The launch screen: the mark 84 across in the middle, where the opening of the
+// app has it (SakinaOpening.mark). A box of 96 dp before Android 12, where a
+// layer list draws it, and 288 after, for the system's own splash screen. At
+// night the lower half is the light one: black stays above.
+const LAUNCH = 84;
+for (const [folder, half] of [["drawable", "above"], ["drawable-night", "below"]]) {
+  for (const [name, viewport] of [["launch_mark", 96], ["splash_mark", 288]]) {
+    write(
+      join(android, `main/res/${folder}/${name}.xml`),
+      vector({
+        viewport,
+        colour: "@color/sakina_mark",
+        paths: markPaths(half, middle(viewport, LAUNCH)),
+      }),
+    );
+  }
 }
 
-// iPhone icon: 1024 with no transparency.
+// iPhone icon: 1024, no transparency and no corners; the phone rounds it.
 write(
   join(assets, "AppIcon.appiconset/AppIcon-1024.png"),
   picture({
     size: 1024,
-    unit: (1024 * 0.62) / EXTENT,
-    colour: NIGHT_MARK,
-    shape: mark(),
-    ground: NIGHT,
+    mark: 1024,
+    opaque: true,
+    paint: (x, y) => rgb(above(x, y) ? BLACK : WHITE),
   }),
 );
 write(
@@ -291,14 +352,21 @@ write(
 const dark = [{ appearance: "luminosity", value: "dark" }];
 const launchImages = [];
 for (const scale of [1, 2, 3]) {
-  for (const [suffix, colour, appearances] of [
-    ["", DAY_MARK, undefined],
-    ["-dark", NIGHT_MARK, dark],
+  for (const [suffix, colour, light, appearances] of [
+    ["", DAY_MARK, false, undefined],
+    ["-dark", NIGHT_MARK, true, dark],
   ]) {
     const filename = `LaunchImage${suffix}@${scale}x.png`;
     write(
       join(assets, "LaunchImage.imageset", filename),
-      picture({ size: 96 * scale, unit: LAUNCH_UNIT * scale, colour, shape: mark() }),
+      picture({
+        size: 96 * scale,
+        mark: LAUNCH * scale,
+        paint: (x, y) =>
+          distance(x, y, 0) <= 0 && (above(x, y) !== light || distance(x, y, EDGE) > 0)
+            ? rgb(colour)
+            : null,
+      }),
     );
     launchImages.push({ appearances, filename, idiom: "universal", scale: `${scale}x` });
   }

@@ -13,19 +13,18 @@ the build if either is bypassed.
 
 ## Where this comes from
 
-Not from a mood board. From one fact about our own mark, already written down in
-[`BRAND.md`](BRAND.md): **a chorkhona is not a shape, it is an opening that lets
-light into a house.**
+Every other messenger expresses change by *moving* something: Telegram springs,
+iMessage inflates, Material slides a container. Our way of saying something
+happened is to **light it**.
 
-Take that literally and the motion language follows. Every other messenger
-expresses change by *moving* something — Telegram springs, iMessage inflates,
-Material slides a container. If our mark is an opening for light, then our way
-of saying something happened is to **light it**.
+That is both the more distinctive choice and the quieter one, which is the first
+time on this project those two have pointed the same way. A bubble that lights up
+does not move; nothing reflows; the conversation stays still. An app named for
+stillness should probably not bounce.
 
-That turns out to be both the more distinctive choice and the quieter one, which
-is the first time on this project those two have pointed the same way. A bubble
-that lights up does not move; nothing reflows; the conversation stays still. An
-app named for stillness should probably not bounce.
+The idea came from the first mark, a skylight. The mark is another one since
+[28 December 2026](decisions/2026-12-28-logo-and-opening.md), and the light stayed.
+Only the mark itself moves, and only while something works.
 
 ## The three primitives
 
@@ -61,20 +60,39 @@ of every cycle and that snap is exactly the flashing this avoids.
 Applies to a pending message, an upload in flight, and the skeleton blocks that
 were already doing this before the language had a name for it.
 
-### ЧАРХ — the turn
+### ЧАРХ — black and white change places
 
-The mark rotates 45° and holds. Eight positions, 110ms of turn and 120ms of
-hold, 1840ms to a revolution.
+The black half of the mark runs down, the white one comes after it, and once they
+have changed places the mark stands. **950 ms of pouring and 550 of standing**, and
+then the same way back: 3 seconds for a round. While it pours the S gives a little:
+it leans to the left and is 12% taller half way.
 
-Every loading indicator in the world spins smoothly. Ours steps, and the reason
-is not only stylistic: **the chorkhona has four-fold symmetry, so a smooth spin
-would look almost static.** Stepping makes it visibly turn, and 45° is the
-smallest rotation that returns the shape to a face — so the silhouette
-alternates square and diamond on every step. It reads as deliberate rather than
-anxious, which is the difference between a spinner and a clock.
+It is the mark at every stop, never a shape on the way to one. That is what makes
+it read as deliberate rather than anxious.
 
 Used only where there is no object to breathe: app-level loading, and a refresh
-already in flight. Where there is one, use НАФАС.
+already in flight. Where there is one, use НАФАС. Under 32 pixels a plain ring
+turns instead, an eighth at a time.
+
+Pulling a list down fills the mark with ink under the finger. Full, it can be let
+go, and pours for as long as the list is read.
+
+### The opening
+
+`apps/mobile/lib/src/ui/opening.dart`. The mark is on the screen from the first
+frame, where the phone's own launch picture has it, and what is on the phone is
+read behind it.
+
+| When | What is seen |
+| --- | --- |
+| until the app is ready, **3 s** at the most | the mark, pouring |
+| ready | the mark comes to rest in 110 ms, its halves go apart in 290, and the page is between them |
+| not ready after 3 s | the same, and the page is the chat list with rows still to come and the word for loading |
+| not ready after 10 s, or it failed | the mark at rest, a sentence, and a button that tries again |
+| the first time on a phone | the halves fly to the mark's place beside the name, 560 ms, one 110 after the other |
+
+A tap goes through to the page as soon as it is there. With reduced motion the
+mark stands still and the pages change at once.
 
 ## Where each one goes
 
@@ -87,7 +105,7 @@ already in flight. Where there is one, use НАФАС.
 | Upload in flight | НАФАС |
 | Skeleton loading | НАФАС |
 | Refresh working | ЧАРХ |
-| Cold start | ЧАРХ |
+| Opening the app | ЧАРХ, and then its halves open the page |
 | Navigating, sending, arriving | none of them — hero, lift and settle already cover it |
 
 That last row is the important one. **Light is only ever for truth.** The moment

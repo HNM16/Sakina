@@ -602,7 +602,7 @@ class AllParts {
         PersonListSkeleton(rows: 2),
         MessageListSkeleton(rows: 3),
         SizedBox(height: 24),
-        Center(child: TurningMark()),
+        Center(child: PouringMark()),
       ];
 
   List<Widget> _qr(BuildContext context) => [

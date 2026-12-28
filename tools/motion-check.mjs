@@ -145,7 +145,7 @@ const ALLOWED_DURATION = [
 const MOTION_KINDS = {
   "ТОБ": "the light pass — fires once when something becomes true, never loops",
   "НАФАС": "the breath — the object in doubt expresses its own waiting",
-  "ЧАРХ": "the turn — the mark stepping while something works",
+  "ЧАРХ": "the mark at work — its black and white change places",
   PAGE: "hierarchical navigation — full-width travel meaning deeper, or back",
   SECTION: "lateral navigation — the strip moves sideways, nothing fades",
   ENTRANCE: "a one-shot arrival of a row or a bubble",

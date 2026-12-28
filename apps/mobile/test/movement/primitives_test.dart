@@ -113,25 +113,35 @@ void main() {
   });
 
   group('the mark', () {
-    testWidgets('turns, and is not drawn under 32', (tester) async {
-      await tester.pumpWidget(app(const Scaffold(body: TurningMark())));
-      expect(find.byType(ChorkhonaMark), findsOneWidget);
+    testWidgets('pours, and is not drawn under 32', (tester) async {
+      await tester.pumpWidget(app(const Scaffold(body: PouringMark())));
+      expect(find.byType(SakinaMark), findsOneWidget);
       expect(find.text('Загрузка'), findsNothing);
       expect(tester.binding.transientCallbackCount, greaterThan(0));
 
-      await tester.pumpWidget(app(const Scaffold(body: TurningMark(size: 32))));
-      expect(find.byType(ChorkhonaMark), findsOneWidget);
-      await tester.pumpWidget(app(const Scaffold(body: TurningMark(size: 20))));
-      expect(find.byType(ChorkhonaMark), findsNothing);
-      expect(tester.getSize(find.byType(TurningMark)), const Size(20, 20));
+      await tester.pumpWidget(app(const Scaffold(body: PouringMark(size: 32))));
+      expect(find.byType(SakinaMark), findsOneWidget);
+      await tester.pumpWidget(app(const Scaffold(body: PouringMark(size: 20))));
+      expect(find.byType(SakinaMark), findsNothing);
+      expect(tester.getSize(find.byType(PouringMark)), const Size(20, 20));
     });
 
-    test('stands still between two turns of an eighth', () {
+    test('black and white change places and back, and stand in between', () {
+      const poured = SakinaMotion.charkhPour / 2;
+      expect(PouringMark.pouredAt(0), 0);
+      expect(PouringMark.pouredAt(poured / 2), moreOrLessEquals(.5, epsilon: .03));
+      expect(PouringMark.pouredAt(poured + .01), 1);
+      expect(PouringMark.pouredAt(.499), 1);
+      expect(PouringMark.pouredAt(.5 + poured / 2), moreOrLessEquals(1.5, epsilon: .03));
+      expect(PouringMark.pouredAt(.999), 2);
+    });
+
+    test('the ring stands still between two turns of an eighth', () {
       const step = 1 / SakinaMotion.charkhPositions;
-      expect(TurningMark.angleAt(0), 0);
+      expect(PouringMark.angleAt(0), 0);
       expect(
-        TurningMark.angleAt(step * .8),
-        moreOrLessEquals(TurningMark.angleAt(step * .99), epsilon: .0001),
+        PouringMark.angleAt(step * .8),
+        moreOrLessEquals(PouringMark.angleAt(step * .99), epsilon: .0001),
       );
     });
   });

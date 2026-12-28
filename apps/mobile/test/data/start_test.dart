@@ -569,6 +569,34 @@ void main() {
     await phone.close();
   });
 
+  testWidgets('a version turned away is told at once at the next start', (tester) async {
+    final phone = _Phone(tester, FakeServer(), tokens: _signedIn);
+    var tooOld = true;
+    phone.server.onFrame = (wire, kind, data) {
+      if (!tooOld || kind != 'hello') return false;
+      wire.say('error', {'code': 'update_required', 'message': 'too old'});
+      return true;
+    };
+    await phone.prepare(owner: me, chats: [chat('c1', kind: 'group', title: 'Оила')]);
+    await phone.start();
+    await phone.pass(const Duration(seconds: 1));
+    expect(find.byType(UpdateScreen), findsOneWidget);
+
+    // Closed and opened again, with a server that says nothing yet.
+    await tester.pumpWidget(const SizedBox());
+    await phone.pass(const Duration(seconds: 1));
+    phone.server.onFrame = (wire, kind, data) => kind == 'hello' && tooOld;
+    await phone.start();
+    await phone.pass(const Duration(seconds: 1));
+    expect(find.byType(UpdateScreen), findsOneWidget);
+
+    // The server takes this version again.
+    tooOld = false;
+    await phone.pass(const Duration(seconds: 90));
+    expect(find.byType(UpdateScreen), findsNothing);
+    await phone.close();
+  });
+
   testWidgets('who has just come is known, also at the next start', (tester) async {
     final phone = _Phone(tester, FakeServer());
     await phone.prepare();

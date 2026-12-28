@@ -88,7 +88,7 @@ Damping / stiffness. Time to settle within 1% and overshoot are **ours**, comput
 
 - Adaptive icon layers 108 dp, mark 48 to 66 dp. Add a `monochrome` layer: users can theme
   icons from Android 13, and from 16 QPR2 Android tints apps that lack one by itself
-  ([icons][icon]). **Ours:** ship a monochrome chorkhona.
+  ([icons][icon]). **Ours:** the black half of the mark.
 - Dynamic colour exists from Android 12 and takes its colours from the wallpaper
   ([views][dyn]). Google asks for a static fallback, lets an app keep its brand colours,
   and says to have one primary source, dynamic **or** custom ([themes][thm],

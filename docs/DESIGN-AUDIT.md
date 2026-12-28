@@ -239,6 +239,11 @@ FIX       none — keep
 
 ### The mark
 
+> **Closed on 28 December 2026.** The mark these findings are about is gone:
+> [the owner chose another one](decisions/2026-12-28-logo-and-opening.md), drawn to
+> be read at the size of an icon. The search of the registers is still open, now
+> for the new mark. What follows is kept as it was written.
+
 Added after a prior-art and legibility check on `ChorkhonaMark`. The evidence —
 silhouettes, the size ramp at true pixel size, the squint test, and the two
 alternatives that were drawn — is [`docs/brand/mark-check.png`](brand/mark-check.png),

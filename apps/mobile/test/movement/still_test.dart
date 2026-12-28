@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sakina/src/motion.dart';
 import 'package:sakina/src/ui/bubble.dart';
-import 'package:sakina/src/ui/chorkhona_refresh.dart';
+import 'package:sakina/src/ui/mark_refresh.dart';
 import 'package:sakina/src/ui/motion_primitives.dart';
 import 'package:sakina/src/ui/sections/chats/list/chats_page.dart';
 import 'package:sakina/src/ui/sections/profile/you/profile_page.dart';
@@ -163,9 +163,9 @@ void main() {
       testWidgets('what waits stands still and says so in words', (tester) async {
         lessMovement(tester, how);
         for (final (what, words) in [
-          (const TurningMark(), 'Загрузка'),
-          (const TurningMark(size: 20), 'Загрузка'),
-          (const TurningMark(label: 'Отправка'), 'Отправка'),
+          (const PouringMark(), 'Загрузка'),
+          (const PouringMark(size: 20), 'Загрузка'),
+          (const PouringMark(label: 'Отправка'), 'Отправка'),
           (const ChatListSkeleton(), 'Загрузка'),
           (const MessageListSkeleton(), 'Загрузка'),
         ]) {
@@ -195,7 +195,7 @@ void main() {
             body: CustomScrollView(
               physics: const BouncingScrollPhysics(),
               slivers: [
-                ChorkhonaRefresh(
+                MarkRefresh(
                   onRefresh: () async {
                     await Future<void>.delayed(ms(2000));
                     done = true;

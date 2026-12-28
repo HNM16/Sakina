@@ -27,6 +27,7 @@ import 'src/ui/auth/auth_screen.dart';
 import 'src/ui/auth/name_later.dart';
 import 'src/ui/auth/update_screen.dart';
 import 'src/ui/keyboard.dart';
+import 'src/ui/opening.dart';
 import 'src/ui/sections/section.dart';
 import 'src/ui/sections/sections.dart';
 import 'src/ui/shell.dart';
@@ -35,14 +36,47 @@ import 'src/voice/voice_player.dart';
 
 Future<void> main() => runSakina(AppConfig.fromEnvironment());
 
-/// Starts the app.
+/// Starts the app. Done when what is on the phone has been read, or could not be.
 ///
-/// What is on the phone is read before the first frame, and nothing else is
-/// waited for: a signed-in person sees their chats at once, with a network or
-/// without one, and anybody else the sign-in page.
+/// Something is on the screen before that: the mark, see [SakinaOpening]. Behind
+/// it the phone is read, and nothing else is waited for: a signed-in person sees
+/// their chats, with a network or without one, and anybody else the sign-in
+/// page.
 Future<void> runSakina(AppConfig config) async {
   WidgetsFlutterBinding.ensureInitialized();
 
+  final look = await Session.look();
+  final start = SakinaStart(() => _readPhone(config));
+  final app = SakinaOpening(
+    start: start,
+    look: OpeningLook(
+      theme: look.theme,
+      language: look.language,
+      textSize: look.textSize,
+      knownPerson: look.known,
+    ),
+    builder: (_, phone) => SakinaApp(
+      config: config,
+      session: phone.session,
+      settings: phone.settings,
+      store: phone.store,
+      known: phone.known,
+      arrival: phone.arrival,
+    ),
+  );
+  runApp(config.around?.call(app) ?? app);
+  await start.tried;
+}
+
+typedef _OnPhone = ({
+  Session session,
+  SakinaSettings settings,
+  LocalStore store,
+  List<ChatSummary> known,
+  Arrival? arrival,
+});
+
+Future<_OnPhone> _readPhone(AppConfig config) async {
   final session = await Session.load(vault: config.vault);
   final settings = await SakinaSettings.open();
   final store = await LocalStore.open(name: config.databaseName);
@@ -56,15 +90,13 @@ Future<void> runSakina(AppConfig config) async {
     arrival = await store.arrival();
   }
 
-  final app = SakinaApp(
-    config: config,
+  return (
     session: session,
     settings: settings,
     store: store,
     known: known,
     arrival: arrival,
   );
-  runApp(config.around?.call(app) ?? app);
 }
 
 class SakinaApp extends StatefulWidget {
@@ -158,6 +190,7 @@ class _SakinaAppState extends State<SakinaApp> with WidgetsBindingObserver {
     final saved = widget.session.language;
     if (saved != null) _locale = Locale(saved);
     _themeId = widget.session.theme;
+    _tellThemeToPhone();
 
     WidgetsBinding.instance.addObserver(this);
     _keyboard.start();
@@ -212,7 +245,10 @@ class _SakinaAppState extends State<SakinaApp> with WidgetsBindingObserver {
   /// nobody sees.
   @override
   Future<bool> didPopRoute() async {
-    if (_repository?.mustUpdate != true) return false;
+    final repository = _repository;
+    if (repository == null || !widget.session.tooOld(repository.connection)) {
+      return false;
+    }
     await SystemNavigator.pop();
     return true;
   }
@@ -270,7 +306,14 @@ class _SakinaAppState extends State<SakinaApp> with WidgetsBindingObserver {
     await widget.session.setTheme(id);
     if (!mounted) return;
     setState(() => _themeId = id);
+    _tellThemeToPhone();
   }
+
+  /// The launch picture is the phone's to draw, before the app runs: it is told
+  /// whether to draw it black or white.
+  void _tellThemeToPhone() => unawaited(
+        Phone.launchIn(SakinaThemes.byId(_themeId)?.brightness),
+      );
 
   Future<void> _setLanguage(String? code) async {
     await widget.session.setLanguage(code);
@@ -341,6 +384,9 @@ class _SakinaAppState extends State<SakinaApp> with WidgetsBindingObserver {
 
     _socket = socket;
     _repository = repository;
+    repository.addListener(
+      () => unawaited(widget.session.hearOfVersion(repository.connection)),
+    );
     _voices = VoicePlayer(repository: repository, media: _media);
     _ended = null;
     if (_alerts case final FollowsChats follower) follower.follow(repository);
@@ -579,7 +625,12 @@ class _SakinaAppState extends State<SakinaApp> with WidgetsBindingObserver {
       builder: (context, child) => SakinaReduceMotion(
         child: SakinaTextSize(
           choice: widget.session.textSize,
-          child: _UnderUpdate(repository: repository, child: child!),
+          child: _UnderUpdate(
+            repository: repository,
+            session: widget.session,
+            shopUrl: widget.config.shopUrl,
+            child: child!,
+          ),
         ),
       ),
       // Not `home`, which would come in a page of Flutter's own: the first page
@@ -601,9 +652,16 @@ class _SakinaAppState extends State<SakinaApp> with WidgetsBindingObserver {
 /// The whole app, and over it the page for one that is too old. What is beneath
 /// stays as it was and cannot be reached.
 class _UnderUpdate extends StatelessWidget {
-  const _UnderUpdate({required this.repository, required this.child});
+  const _UnderUpdate({
+    required this.repository,
+    required this.session,
+    required this.shopUrl,
+    required this.child,
+  });
 
   final ChatRepository? repository;
+  final Session session;
+  final Uri? shopUrl;
   final Widget child;
 
   @override
@@ -612,7 +670,7 @@ class _UnderUpdate extends StatelessWidget {
     if (repository == null) return _over(false);
     return ListenableBuilder(
       listenable: repository,
-      builder: (context, _) => _over(repository.mustUpdate),
+      builder: (context, _) => _over(session.tooOld(repository.connection)),
     );
   }
 
@@ -626,7 +684,7 @@ class _UnderUpdate extends StatelessWidget {
               child: AbsorbPointer(absorbing: outdated, child: child),
             ),
           ),
-          if (outdated) Overlay.wrap(child: const UpdateScreen()),
+          if (outdated) Overlay.wrap(child: UpdateScreen(shopUrl: shopUrl)),
         ],
       );
 }

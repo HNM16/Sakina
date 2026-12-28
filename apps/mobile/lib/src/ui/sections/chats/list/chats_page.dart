@@ -14,7 +14,7 @@ import '../../../../still.dart';
 import '../../../../text_size.dart';
 import '../../../../theme.dart';
 import '../../../button.dart';
-import '../../../chorkhona_refresh.dart';
+import '../../../mark_refresh.dart';
 import '../../../empty_state.dart';
 import '../../../icons.dart';
 import '../../../indicators.dart';
@@ -130,9 +130,10 @@ class _ChatsPageState extends State<ChatsPage> {
       _picked = null;
       return FirstList(scope: _scope);
     }
-    // Somebody who comes back waits for their chats.
+    // Somebody who comes back waits for their chats, and that page says itself
+    // when nothing comes.
     if (all.isEmpty &&
-        repository.loading &&
+        (repository.loading || repository.firstLoadFailed) &&
         repository.arrival?.newcomer == false) {
       return RestoringList(scope: _scope);
     }
@@ -213,7 +214,7 @@ class _ChatsPageState extends State<ChatsPage> {
           SliverToBoxAdapter(child: _NotLoaded(onRetry: repository.resync)),
         ],
       _Shows.asideOnly => [
-          ChorkhonaRefresh(onRefresh: repository.resync),
+          MarkRefresh(onRefresh: repository.resync),
           if (line != null) line,
           SliverToBoxAdapter(
             child: EmptyState(
@@ -229,7 +230,7 @@ class _ChatsPageState extends State<ChatsPage> {
           ),
         ],
       _Shows.chats => [
-          if (picked == null) ChorkhonaRefresh(onRefresh: repository.resync),
+          if (picked == null) MarkRefresh(onRefresh: repository.resync),
           if (line != null) line,
           Turning(
             key: const ValueKey('rows'),

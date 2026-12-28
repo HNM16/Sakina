@@ -1,7 +1,9 @@
 // Why a sign-in ended, over the page of the address; and the app that is too old.
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sakina/src/api_exception.dart';
+import 'package:sakina/src/theme.dart';
 import 'package:sakina/src/ui/auth/update_screen.dart';
 import 'package:sakina/src/ui/button.dart';
 
@@ -100,7 +102,7 @@ void main() {
     await openSignIn(tester, over: const UpdateScreen());
     expect(find.text(ru.t('arrival.update.title')), findsOneWidget);
     expect(find.text(ru.t('arrival.update.body')), findsOneWidget);
-    expect(find.text(ru.t('arrival.update.nolink')), findsOneWidget);
+    expect(find.byType(SakinaMark), findsWidgets);
     expect(
       find.descendant(
         of: find.byType(UpdateScreen),
@@ -109,4 +111,41 @@ void main() {
       findsNothing,
     );
   });
+
+  testWidgets('with an address it has one button, which opens it', (tester) async {
+    final opened = <Object?>[];
+    var takes = true;
+    await openSignIn(tester,
+        over: UpdateScreen(shopUrl: Uri.parse('https://shop.example/sakina')));
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('sakina/phone'),
+      (call) async {
+        opened.add((call.arguments as Map)['address']);
+        return takes;
+      },
+    );
+    await press(tester, ru.t('arrival.update.do'));
+    expect(opened, ['https://shop.example/sakina']);
+    expect(find.text(ru.t('app.link_not_opened')), findsNothing);
+
+    takes = false;
+    await press(tester, ru.t('arrival.update.do'));
+    expect(find.text(ru.t('app.link_not_opened')), findsOneWidget);
+  });
+
+  for (final language in ['ru', 'tg', 'en']) {
+    testWidgets('it fits at 320 in the largest letters ($language)', (tester) async {
+      await openSignIn(tester,
+          language: language,
+          size: const Size(320, 568),
+          textSize: 1.6,
+          over: UpdateScreen(shopUrl: Uri.parse('https://shop.example/sakina')));
+      expect(tester.takeException(), isNull);
+      final button = find.descendant(
+        of: find.byType(UpdateScreen),
+        matching: find.byType(SakinaButton),
+      );
+      expect(tester.getRect(button).bottom, lessThanOrEqualTo(568));
+    });
+  }
 }

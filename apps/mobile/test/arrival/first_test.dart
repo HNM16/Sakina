@@ -250,7 +250,7 @@ void main() {
   });
 
   group('the chats on their way back', () {
-    testWidgets('the shapes of the chats stand under the note', (tester) async {
+    testWidgets('the shapes of the chats stand where the chats will', (tester) async {
       final empty = await Bench.open(tester, newcomer: true);
       await empty.show(RestoringList(scope: empty.scope));
       expect(find.text(ru.t('arrival.restoring.title')), findsOneWidget);
@@ -259,8 +259,11 @@ void main() {
       final shapes = find.byType(ChatListSkeleton);
       expect(tester.widget<ChatListSkeleton>(shapes).rows, 8);
       final note = tester.getRect(find.text(ru.t('arrival.restoring.note')));
-      expect(tester.getTopLeft(shapes).dy, note.bottom + 8);
       expect(tester.getSize(shapes).height, 8 * 72);
+      final title = tester.getRect(find.text(ru.t('kit.tab.chats')).first);
+      expect(tester.getTopLeft(shapes).dy, inInclusiveRange(title.bottom, title.bottom + 40));
+      // What is said about them is at the foot, and moves none of them.
+      expect(note.top, greaterThan(tester.getRect(shapes).top + 6 * 72));
       await empty.close();
     });
 

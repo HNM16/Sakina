@@ -5,7 +5,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
 import 'account_models.dart';
+import 'app_version.dart';
 import 'models.dart';
+import 'socket_client.dart';
 import 'token_vault.dart';
 
 /// Persisted credentials and device identity.
@@ -33,9 +35,31 @@ class Session {
   static const _kTheme = 'theme';
   static const _kTextSize = 'text_size';
 
+  /// The version of the app the server turned away.
+  static const _kTooOld = 'too_old_version';
+
   /// Where the tokens were before there was a vault.
   static const _kAccessToken = 'access_token';
   static const _kRefreshToken = 'refresh_token';
+
+  /// How the app looks on this phone, and whether somebody is signed in: all that
+  /// is needed to draw something before the rest is read. Never throws; what
+  /// cannot be read is as on a new phone.
+  static Future<({String? theme, String? language, double? textSize, bool known})>
+      look() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return (
+        theme: prefs.getString(_kTheme),
+        language: prefs.getString(_kLanguage),
+        textSize: prefs.getDouble(_kTextSize),
+        known: prefs.getString(_kUserId) != null && prefs.getString(_kNameless) == null,
+      );
+    } catch (err) {
+      debugPrint('the settings could not be read (${err.runtimeType})');
+      return (theme: null, language: null, textSize: null, known: false);
+    }
+  }
 
   static Future<Session> load({TokenVault? vault}) async {
     final prefs = await SharedPreferences.getInstance();
@@ -97,6 +121,28 @@ class Session {
       await _vault.clear();
     } catch (err) {
       debugPrint('the vault could not be emptied (${err.runtimeType})');
+    }
+  }
+
+  /// Whether the page for a version that is too old belongs over the app: the
+  /// server says so now, or said so of this version before and has not taken it
+  /// since. So it is there at the start, before the server has been asked.
+  ///
+  /// It is of the install, as the device id is: signing out leaves it.
+  bool tooOld(SocketStatus connection) =>
+      connection == SocketStatus.mustUpdate ||
+      (connection != SocketStatus.connected &&
+          _prefs.getString(_kTooOld) == appVersion);
+
+  /// Keeps what the server says of this version. Another version is not held to
+  /// it, and one that is taken again is forgotten.
+  Future<void> hearOfVersion(SocketStatus connection) async {
+    if (connection == SocketStatus.mustUpdate) {
+      if (_prefs.getString(_kTooOld) != appVersion) {
+        await _prefs.setString(_kTooOld, appVersion);
+      }
+    } else if (connection == SocketStatus.connected && _prefs.containsKey(_kTooOld)) {
+      await _prefs.remove(_kTooOld);
     }
   }
 

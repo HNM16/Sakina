@@ -822,8 +822,13 @@
 
   K.mark = ({ size = 56 } = {}) => {
     if (size < 40) { console.warn(`Sakina: the mark is never drawn under 40px (asked for ${size})`); size = 40; }
-    const square = (half, turn) => `<rect x="${50 - half}" y="${50 - half}" width="${half * 2}" height="${half * 2}" rx="3"${turn ? ' transform="rotate(45 50 50)"' : ''}/>`;
-    return `<svg class="sakina-mark" width="${size}" height="${size}" viewBox="0 0 100 100" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="5" stroke-linejoin="round">${square(38)}${square(26, true)}${square(17)}</g><rect class="core" x="42" y="42" width="16" height="16" rx="2" transform="rotate(45 50 50)"/></svg>`;
+    // Black is above and white below: at night the ink is the lower half. The edge
+    // between them is an S. A second band of ink waits above, for when it pours.
+    const line = (y, back) => back
+      ? `V${y + 28.5}H40.5a10.75 10.75 0 0 0 0 21.5H59.5a10.75 10.75 0 0 1 0 21.5H0`
+      : `V${y + 71.5}H59.5a10.75 10.75 0 0 0 0 -21.5H40.5a10.75 10.75 0 0 1 0 -21.5H100`;
+    const ink = (y) => `M0 ${y + 171.5 - 100}${line(y - 100)}${line(y, true)}Z`;
+    return `<svg class="sakina-mark" width="${size}" height="${size}" viewBox="0 0 100 100" aria-hidden="true" fill="currentColor"><g class="mark-ink"><path class="mark-day" d="${ink(0)}${ink(-200)}"/><path class="mark-night" d="${ink(100)}${ink(-100)}"/></g><rect x="2.5" y="2.5" width="95" height="95" rx="19.5" fill="none" stroke="currentColor" stroke-width="5"/></svg>`;
   };
   K.working = ({ label, size = 56 } = {}) =>
     `<div class="working" role="status">${K.mark({ size })}<span class="t-sub">${esc(label ?? t('kit.loading'))}</span></div>`;

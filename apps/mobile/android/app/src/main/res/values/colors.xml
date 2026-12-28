@@ -2,6 +2,6 @@
 <!-- The launch screen, day and night, by the phone's own setting. -->
 <resources>
     <color name="sakina_ground">#FBFBFB</color>
-    <color name="sakina_mark">#151515</color>
+    <color name="sakina_mark">#151517</color>
     <bool name="sakina_dark_icons">true</bool>
 </resources>

@@ -19,4 +19,3 @@
 .you-price .row[aria-disabled=true] .row-sub { color: var(--ink-off); }
 .you-num { display: inline-block; } /* so the light band crosses the number only */
 .you-end { height: 24px; }
-.you-about > .sakina-mark { margin-inline: -6px; } /* the drawing starts 10% in from its box */
