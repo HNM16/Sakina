@@ -24,12 +24,20 @@ import 'room_form_page.dart';
 import 'people_parts.dart';
 
 class NewChatPage extends StatefulWidget {
-  const NewChatPage({super.key, required this.scope, this.find = false});
+  const NewChatPage({
+    super.key,
+    required this.scope,
+    this.find = false,
+    this.words = '',
+  });
 
   final SectionScope scope;
 
   /// Opened to look for somebody: the keyboard comes with the page.
   final bool find;
+
+  /// What the field holds as the page opens, and is looked for at once.
+  final String words;
 
   /// How long after the last letter of a whole @name the server is asked.
   static const pause = Duration(milliseconds: 400);
@@ -69,6 +77,10 @@ class _NewChatPageState extends State<NewChatPage> {
     super.initState();
     _wasOffline = isOffline(_scope.repository);
     _scope.repository.addListener(_heard);
+    if (widget.words.isNotEmpty) {
+      _find.text = widget.words;
+      _typed(widget.words);
+    }
   }
 
   @override

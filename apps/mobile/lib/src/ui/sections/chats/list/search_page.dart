@@ -298,7 +298,11 @@ class _SearchPageState extends State<SearchPage> {
               wide: false,
               onPressed: inside
                   ? _everywhere
-                  : () => _scope.pages.newChat(context, _scope),
+                  : () => _scope.pages.newChat(
+                        context,
+                        _scope,
+                        words: _words.text.trim(),
+                      ),
             ),
           ),
         ),

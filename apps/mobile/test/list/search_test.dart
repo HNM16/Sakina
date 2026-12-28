@@ -168,6 +168,26 @@ void main() {
     await tester.tap(said('conversations.find_person'));
     await bench.wait(const Duration(seconds: 1));
     expect(find.byType(NewChatPage), findsOneWidget);
+    // With what was typed, and looked for: nobody here is called that.
+    expect(
+      tester.widget<TextField>(find.byType(TextField).last).controller!.text,
+      'самолёт',
+    );
+    expect(said('people.new.none_title', {'q': 'самолёт'}), findsOneWidget);
+    await bench.close();
+  });
+
+  testWidgets('a whole @name that was searched for is asked of the server there',
+      (tester) async {
+    final bench = await openSearch(tester);
+    await type(bench, '@qzxwvj');
+    await tester.tap(said('conversations.find_person'));
+    // Before the pause is over, the page says it is looking.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(said('people.new.looking', {'handle': 'qzxwvj'}), findsOneWidget);
+    await bench.wait(const Duration(seconds: 2));
+    expect(said('people.new.looking', {'handle': 'qzxwvj'}), findsNothing);
     await bench.close();
   });
 

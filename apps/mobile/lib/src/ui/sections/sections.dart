@@ -131,8 +131,9 @@ class SakinaSectionPages extends SakinaPages {
     BuildContext context,
     SectionScope scope, {
     bool find = false,
+    String words = '',
   }) =>
-      _open(context, (_) => NewChatPage(scope: scope, find: find));
+      _open(context, (_) => NewChatPage(scope: scope, find: find, words: words));
 
   @override
   Future<void> invite(BuildContext context, SectionScope scope) =>

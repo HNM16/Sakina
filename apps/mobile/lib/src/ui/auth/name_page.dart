@@ -1,5 +1,6 @@
 // For a new account: what people should call you, and a photo if you like.
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 
@@ -50,7 +51,7 @@ class _NamePageState extends State<NamePage> {
   late final _photos = PhotoStore(_signIn.api);
   late final _again = TryAgain(() => unawaited(_look()));
 
-  PickedMedia? _photo;
+  File? _photo;
   String? _error;
   String? _photoError;
   bool _busy = false;
@@ -60,7 +61,30 @@ class _NamePageState extends State<NamePage> {
   void initState() {
     super.initState();
     _me = _signIn.signedIn!.user.id;
+    _restore();
     unawaited(_look());
+  }
+
+  /// What was here when the app was left.
+  void _restore() {
+    final draft = _signIn.session.nameDraft;
+    if (draft == null) return;
+    _name.value = TextEditingValue(
+      text: draft.name,
+      selection: TextSelection.collapsed(offset: draft.name.length),
+    );
+    final path = draft.photo;
+    if (path != null && File(path).existsSync()) _photo = File(path);
+  }
+
+  /// Kept with every change: the phone may close the app without a word.
+  void _keepDraft() {
+    // The sign-in has ended, and what was typed went with it.
+    if (_signIn.signedIn == null) return;
+    unawaited(_signIn.session.setNameDraft(
+      name: _name.text,
+      photo: _photo?.path,
+    ));
   }
 
   @override
@@ -117,9 +141,10 @@ class _NamePageState extends State<NamePage> {
     if (!mounted) return;
     if (!opens) return _unreadable();
     setState(() {
-      _photo = photo;
+      _photo = photo.file;
       _photoError = null;
     });
+    _keepDraft();
   }
 
   void _unreadable() {
@@ -163,7 +188,7 @@ class _NamePageState extends State<NamePage> {
     final photo = _photo;
     if (photo != null) {
       try {
-        await _signIn.api.setMyPhoto(await _signIn.api.uploadPhoto(photo.file.path));
+        await _signIn.api.setMyPhoto(await _signIn.api.uploadPhoto(photo.path));
       } on ApiException catch (err) {
         if (err.isNetwork) return _later();
         if (err.details['photo'] == 'unreadable' && mounted) {
@@ -171,6 +196,7 @@ class _NamePageState extends State<NamePage> {
             _photo = null;
             _busy = false;
           });
+          _keepDraft();
           return _unreadable();
         }
         // A photo is never a reason to be stopped here.
@@ -186,7 +212,7 @@ class _NamePageState extends State<NamePage> {
     await NameLater.keep(
       _me,
       name: name,
-      photo: _photo?.file.path,
+      photo: _photo?.path,
     );
     unawaited(NameLater.send(_signIn.api, _signIn.session));
     _signIn.finish();
@@ -208,7 +234,7 @@ class _NamePageState extends State<NamePage> {
       photos: _photos,
       id: _me,
       name: typed,
-      file: photo?.file,
+      file: photo,
       size: _face,
     );
   }
@@ -239,7 +265,9 @@ class _NamePageState extends State<NamePage> {
               valueListenable: _name,
               builder: (context, value, _) => SakinaRow(
                 face: _picture(value.text.trim()),
-                title: l10n.t(has ? 'arrival.name.photo.other' : 'arrival.name.photo'),
+                // The short words: the longer ones of this page were cut in
+                // Tajik, and a title here has one line.
+                title: l10n.t(has ? 'you.edit.another' : 'arrival.name.photo'),
                 sub: _photoError ?? (has ? null : l10n.t('arrival.name.photo.later')),
                 subLines: 3,
                 trailing: has
@@ -248,7 +276,10 @@ class _NamePageState extends State<NamePage> {
                         label: l10n.t('arrival.name.photo.remove'),
                         onPressed: _busy
                             ? null
-                            : () => setState(() => _photo = null),
+                            : () {
+                                setState(() => _photo = null);
+                                _keepDraft();
+                              },
                       )
                     : null,
                 onTap: _busy ? null : () => _choose(context),
@@ -269,6 +300,7 @@ class _NamePageState extends State<NamePage> {
             autofill: const [AutofillHints.name],
             action: TextInputAction.done,
             onChanged: (_) {
+              _keepDraft();
               if (_error != null) setState(() => _error = null);
             },
             onSubmitted: (_) => unawaited(_save()),

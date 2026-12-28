@@ -28,6 +28,7 @@ class Session {
   static const _kDisplayName = 'display_name';
   static const _kEmail = 'email';
   static const _kNameless = 'arrival.nameless';
+  static const _kNameDraft = 'arrival.name_draft';
   static const _kLanguage = 'language';
   static const _kTheme = 'theme';
   static const _kTextSize = 'text_size';
@@ -122,10 +123,25 @@ class Session {
   Future<void> setNameless(Arrival? arrival) async {
     if (arrival == null) {
       await _prefs.remove(_kNameless);
+      await _prefs.remove(_kNameDraft);
     } else {
       await _prefs.setString(_kNameless, jsonEncode(arrival.toJson()));
     }
   }
+
+  /// What stands at the question for a name and has not been said yet: the
+  /// words of the field, and where the chosen photo is. It is only for showing
+  /// again. Nothing sends it, and it goes with the question, the sign-in and the
+  /// account.
+  ({String name, String? photo})? get nameDraft {
+    final kept = _prefs.getString(_kNameDraft);
+    if (kept == null) return null;
+    final draft = jsonDecode(kept) as Map;
+    return (name: draft['name'] as String, photo: draft['photo'] as String?);
+  }
+
+  Future<void> setNameDraft({required String name, String? photo}) =>
+      _prefs.setString(_kNameDraft, jsonEncode({'name': name, 'photo': photo}));
 
   /// The language the user picked, or null to follow the phone.
   ///
@@ -202,6 +218,7 @@ class Session {
     await _keep(_tokens!);
     // To the server this phone has one sign-in, and this is it now.
     await keepGoodbye(null);
+    if (user.id != userId) await _prefs.remove(_kNameDraft);
     await _prefs.setString(_kUserId, user.id);
     await _prefs.setString(_kDisplayName, user.displayName);
   }
@@ -224,6 +241,7 @@ class Session {
       _kDisplayName,
       _kEmail,
       _kNameless,
+      _kNameDraft,
     ]) {
       await _prefs.remove(key);
     }

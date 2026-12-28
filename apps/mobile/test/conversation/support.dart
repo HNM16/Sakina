@@ -473,7 +473,8 @@ class Led extends SakinaPages {
   Future<void> channel(BuildContext context, SectionScope scope, ChannelCard card) async =>
       to.add('channel');
   @override
-  Future<void> newChat(BuildContext context, SectionScope scope, {bool find = false}) async =>
+  Future<void> newChat(BuildContext context, SectionScope scope,
+          {bool find = false, String words = ''}) async =>
       to.add('new chat');
   @override
   Future<void> invite(BuildContext context, SectionScope scope) async => to.add('invite');

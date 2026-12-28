@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sakina/src/ui/face.dart';
 import 'package:sakina/src/models.dart';
 import 'package:sakina/src/ui/auth/language_page.dart';
 import 'package:sakina/src/ui/auth/sign_in.dart';
@@ -58,13 +59,161 @@ Future<void> pickPhoto(WidgetTester tester, String Function(String) said) async 
         () => Future<void>.delayed(const Duration(milliseconds: 20)));
     await tester.pump(const Duration(milliseconds: 100));
   }
-  expect(find.text(said('arrival.name.photo.other')), findsOneWidget);
+  expect(find.text(said('you.edit.another')), findsOneWidget);
 }
 
 void main() {
   final ru = words('ru');
   String said(String key, [Map<String, Object> with_ = const {}]) => ru.t(key, with_);
   setUpAll(loadFonts);
+
+  group('what was entered at the name is there when the app is opened again', () {
+    Server newcomer() => Server()..newcomer = true;
+
+    Future<Opened> atName(WidgetTester tester, Server server) async {
+      final app = await openSignIn(tester, server: server);
+      await toCode(app);
+      await writeCode(app);
+      return app;
+    }
+
+    File? shownPhoto(WidgetTester tester) {
+      final faces = find.byType(SakinaFace).evaluate();
+      return faces.isEmpty ? null : (faces.single.widget as SakinaFace).file;
+    }
+
+    testWidgets('the name and the photo, after Back left the app', (tester) async {
+      final file = (await tester.runAsync(picture8))!;
+      addTearDown(() => file.parent.deleteSync(recursive: true));
+      phoneGives(tester, file.path);
+      final app = await atName(tester, newcomer());
+      await pickPhoto(tester, said);
+      await tester.enterText(find.byType(TextField), 'Некруз');
+      await phoneBack(tester);
+
+      final again = await startAgain(app);
+      expect(find.text(said('arrival.name.title')), findsOneWidget);
+      expect(typed(tester), 'Некруз');
+      expect(box(tester).selection.baseOffset, 6);
+      expect(shownPhoto(tester)?.path, file.path);
+      expect(find.text(said('you.edit.another')), findsOneWidget);
+      // Shown, and nothing more: it is for the person to send.
+      expect(again.server.count('PATCH /v1/me'), 0);
+      expect(again.done, isEmpty);
+
+      // The step is finished: the photo that was brought back goes with the
+      // press, and nothing of the draft is left.
+      const phone = MethodChannel('sakina/phone');
+      final prepared = <String>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(phone,
+          (call) async {
+        if (call.method != 'cleanJpeg') return null;
+        prepared.add((call.arguments as Map)['path'] as String);
+        return file.readAsBytesSync();
+      });
+      await tester.tap(find.text(said('arrival.name.submit')));
+      for (var i = 0; i < 20; i += 1) {
+        await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(prepared.toSet(), {file.path});
+      expect(again.done, hasLength(1));
+      expect(again.session.nameDraft, isNull);
+    });
+
+    testWidgets('a photo that was removed stays removed', (tester) async {
+      final file = (await tester.runAsync(picture8))!;
+      addTearDown(() => file.parent.deleteSync(recursive: true));
+      phoneGives(tester, file.path);
+      final app = await atName(tester, newcomer());
+      await pickPhoto(tester, said);
+      await tester.tap(find.byTooltip(said('arrival.name.photo.remove')));
+      await settle(tester);
+      await startAgain(app);
+      expect(shownPhoto(tester), isNull);
+      expect(find.text(said('arrival.name.photo')), findsOneWidget);
+    });
+
+    testWidgets('a photo that is gone from the phone is not shown', (tester) async {
+      final file = (await tester.runAsync(picture8))!;
+      addTearDown(() => file.parent.deleteSync(recursive: true));
+      phoneGives(tester, file.path);
+      final app = await atName(tester, newcomer());
+      await pickPhoto(tester, said);
+      await tester.enterText(find.byType(TextField), 'Некруз');
+      file.deleteSync();
+      await startAgain(app);
+      expect(typed(tester), 'Некруз');
+      expect(shownPhoto(tester), isNull);
+      expect(find.text(said('arrival.name.photo')), findsOneWidget);
+    });
+
+    testWidgets('nothing of it after the sign-in lapsed', (tester) async {
+      final server = newcomer();
+      final app = await atName(tester, server);
+      await tester.enterText(find.byType(TextField), 'Некруз');
+      server.refuseName = refusal('unauthorized', 'this sign-in is over', status: 401);
+      await press(tester, said('arrival.name.submit'));
+      await settle(tester);
+      expect(find.text(said('arrival.address.title')), findsOneWidget);
+      expect(app.session.nameDraft, isNull);
+    });
+
+    testWidgets('nothing of it for another account', (tester) async {
+      final app = await atName(tester, newcomer());
+      await tester.enterText(find.byType(TextField), 'Некруз');
+      await app.session.save(
+        accessToken: 'access',
+        refreshToken: 'refresh',
+        user: const PublicUser(id: 'me', displayName: ''),
+      );
+      expect(app.session.nameDraft?.name, 'Некруз');
+      await app.session.save(
+        accessToken: 'access',
+        refreshToken: 'refresh',
+        user: const PublicUser(id: 'other', displayName: ''),
+      );
+      expect(app.session.nameDraft, isNull);
+    });
+  });
+
+  group('the title of the photo row is never cut', () {
+    for (final language in ['ru', 'tg', 'en']) {
+      for (final textSize in [1.0, 1.29, 1.5, 2.0]) {
+        testWidgets('$language at $textSize, 320 wide', (tester) async {
+          final l10n = words(language);
+          String there(String key) => l10n.t(key);
+          final file = (await tester.runAsync(picture8))!;
+          addTearDown(() => file.parent.deleteSync(recursive: true));
+          phoneGives(tester, file.path);
+          final app = await openSignIn(
+            tester,
+            server: Server()..newcomer = true,
+            language: language,
+            size: const Size(320, 568),
+            textSize: textSize,
+          );
+          await toCode(app);
+          await writeCode(app);
+
+          void whole(String key) {
+            final line = tester.renderObject<RenderParagraph>(find.descendant(
+              of: find.text(there(key)),
+              matching: find.byType(RichText),
+            ));
+            expect(line.didExceedMaxLines, isFalse, reason: there(key));
+          }
+
+          whole('arrival.name.photo');
+          await tester.ensureVisible(find.text(there('arrival.name.photo')));
+          await pickPhoto(tester, there);
+          whole('you.edit.another');
+          expect(tester.takeException(), isNull);
+        });
+      }
+    }
+  });
 
   group('the way back', () {
     testWidgets('by the arrow: code, address, language', (tester) async {

@@ -51,8 +51,14 @@ abstract class SakinaPages {
     ChannelCard card,
   );
 
-  /// Whom to write to. [find]: with the keyboard up, to type a name.
-  Future<void> newChat(BuildContext context, SectionScope scope, {bool find = false});
+  /// Whom to write to. [find]: with the keyboard up, to type a name. [words]:
+  /// what was typed already; it stands in the field and is looked for.
+  Future<void> newChat(
+    BuildContext context,
+    SectionScope scope, {
+    bool find = false,
+    String words = '',
+  });
   Future<void> invite(BuildContext context, SectionScope scope);
   Future<void> scan(BuildContext context, SectionScope scope);
 

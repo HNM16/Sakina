@@ -32,7 +32,8 @@ class _Pages extends SakinaPages {
       _note('chat $chatId');
 
   @override
-  Future<void> newChat(BuildContext context, SectionScope scope, {bool find = false}) =>
+  Future<void> newChat(BuildContext context, SectionScope scope,
+          {bool find = false, String words = ''}) =>
       _note(find ? 'newChat, to find' : 'newChat');
 
   @override
