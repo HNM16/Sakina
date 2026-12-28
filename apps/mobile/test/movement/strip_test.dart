@@ -2,16 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show debugPrintLayouts;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sakina/src/motion.dart';
-import 'package:sakina/src/ui/sections/chats/chat_list_screen.dart';
-import 'package:sakina/src/ui/sections/profile/profile_screen.dart';
+import 'package:sakina/src/ui/sections/chats/list/chats_page.dart';
+import 'package:sakina/src/ui/sections/profile/you/profile_page.dart';
 import 'package:sakina/src/ui/sections/sections.dart';
 import 'package:sakina/src/ui/shell.dart';
 import 'package:sakina/src/ui/tab_bar.dart';
 
 import 'support.dart';
 
-final _chats = find.byType(ChatListScreen, skipOffstage: false);
-final _profile = find.byType(ProfileScreen, skipOffstage: false);
+final _chats = find.byType(ChatsPage, skipOffstage: false);
+final _profile = find.byType(ProfilePage, skipOffstage: false);
 
 double _x(WidgetTester tester, Finder section) => tester.getTopLeft(section).dx;
 

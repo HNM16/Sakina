@@ -1,17 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sakina/src/api_client.dart';
+import 'package:sakina/src/account_book.dart';
+import 'package:sakina/src/account_models.dart';
 import 'package:sakina/src/chat_repository.dart';
 import 'package:sakina/src/l10n.dart';
-import 'package:sakina/src/media_service.dart';
 import 'package:sakina/src/models.dart';
 import 'package:sakina/src/motion.dart';
-import 'package:sakina/src/photo_store.dart';
 import 'package:sakina/src/socket_client.dart';
 import 'package:sakina/src/text_size.dart';
 import 'package:sakina/src/theme.dart';
 import 'package:sakina/src/ui/sections/section.dart';
+
+import '../fakes.dart' as repairs;
 
 export '../fonts.dart';
 
@@ -154,7 +155,32 @@ class FakeRepository extends ChangeNotifier implements ChatRepository {
   String get selfId => 'me';
 
   @override
+  Stream<Map<String, dynamic>> get notices => const Stream.empty();
+
+  @override
   bool get mustUpdate => false;
+
+  @override
+  LineState get line => LineState.fine;
+
+  @override
+  Arrival? get arrival => null;
+
+  @override
+  late final AccountBook account = AccountBook(this);
+
+  @override
+  String? nameOf(String userId) => null;
+
+  @override
+  List<String> typingIn(String chatId) => const [];
+
+  @override
+  Future<void> changeSettings(String chatId,
+      {bool? muted, bool? pinned, bool? archived}) async {}
+
+  @override
+  Draft? draftOf(String chatId) => null;
 
   @override
   bool get firstLoadFailed => false;
@@ -187,21 +213,10 @@ ChatSummary chat(
       members: const [],
     );
 
-SectionScope scope(ChatRepository repository) {
-  final api = ApiClient(baseUrl: 'http://localhost');
-  return SectionScope(
-    repository: repository,
-    media: MediaService(api),
-    photos: PhotoStore(api),
-    selfName: 'Нигора',
-    language: 'ru',
-    onLanguageChanged: (_) async {},
-    themeId: null,
-    onThemeChanged: (_) async {},
-    onTextSizeChanged: (_) async {},
-    onSignOut: () {},
-  );
-}
+SectionScope scope(ChatRepository repository) => repairs.scopeWith(
+      repository: repository,
+      selfName: 'Нигора',
+    );
 
 /// The layers round [what] that draw it aside first and then fade, filter or
 /// clip it.

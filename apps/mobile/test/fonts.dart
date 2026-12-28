@@ -16,6 +16,7 @@ Future<void> loadFonts() async {
     plex.addFont(read('assets/fonts/IBMPlexSans-$weight.ttf'));
   }
   await plex.load();
+  await (FontLoader('Sakina Icons')..addFont(read('assets/icons/SakinaIcons.ttf'))).load();
 
   final flutter = Platform.environment['FLUTTER_ROOT'];
   final icons = File(

@@ -356,6 +356,39 @@ class SakinaGlaze {
   final String name;
   final Color ground;
   final Color ink;
+
+  static final _words = Expando<Map<SakinaGlaze, Color>>();
+
+  /// The same colour as words in a message of [palette]: of the hue of
+  /// [ground], and lighter or darker than it by as little as makes the words
+  /// 4.5 to 1 on the message, on a quotation in it and on the page behind it.
+  Color words(SakinaPalette palette) => (_words[palette] ??= {})[this] ??= () {
+        final grounds = [palette.theirs, palette.theirsIn, palette.raised];
+        final dark = palette.theirs.computeLuminance() < .18;
+        var words = HSLColor.fromColor(ground);
+        while (grounds.any((g) => contrastOf(words.toColor(), g) < 4.5)) {
+          final next = words.lightness + (dark ? .01 : -.01);
+          if (next < 0 || next > 1) break;
+          words = words.withLightness(next);
+        }
+        return words.toColor();
+      }();
+}
+
+/// The dark over a page while a sheet, a question or a menu lies over it. An
+/// iPhone has less of it by day.
+Color sakinaDark(BuildContext context) {
+  final palette = SakinaPalette.of(context);
+  if (!isApple(context)) return palette.scrim;
+  final night = Theme.of(context).brightness == Brightness.dark;
+  return palette.viewer.withValues(alpha: night ? .48 : .26);
+}
+
+/// How far two colours stand apart, 1 to 21, as WCAG counts it.
+double contrastOf(Color one, Color other) {
+  final a = one.computeLuminance() + .05;
+  final b = other.computeLuminance() + .05;
+  return a > b ? a / b : b / a;
 }
 
 /// The colours of the drawn pictures. The same in every theme.
@@ -516,8 +549,14 @@ class SakinaShape {
   /// Buttons, fields, menus and notices.
   double get control => _apple ? 14 : 16;
 
-  double get sheet => _apple ? 22 : 28;
-  double get dialog => _apple ? 14 : 28;
+  double get sheet => _apple ? 34 : 28;
+  double get dialog => _apple ? 30 : 28;
+
+  /// What opens over a page out of the thing that was pressed.
+  double get menu => _apple ? 26 : 16;
+
+  /// A notice over a page.
+  double get snack => _apple ? 22 : 16;
 
   /// A control under a finger; 12 when it is taller than 56.
   double get held => 8;
@@ -536,11 +575,6 @@ abstract final class SakinaTheme {
   /// For anything outside the bundled subset — emoji, CJK, Perso-Arabic — the
   /// platform still answers.
   static const fontFallback = <String>['Roboto', 'Noto Sans'];
-
-  /// Short and soft. The vocabulary is in `motion.dart`; these two are kept for
-  /// whoever already reads them here.
-  static const motionDuration = SakinaMotion.base;
-  static const motionCurve = Curves.easeOutCubic;
 
   static ThemeData night({TargetPlatform? platform}) => build(
         brightness: Brightness.dark,
@@ -963,6 +997,10 @@ abstract final class SakinaTheme {
         focusedErrorBorder: fieldEdge(p.loss),
         hintStyle: style(SakinaType.body, p.ink2),
         labelStyle: style(SakinaType.body, p.ink2),
+        // No field has words that rise out of it. Flutter would still build a
+        // field again in every frame of that, each time it takes or loses the
+        // keyboard.
+        floatingLabelBehavior: FloatingLabelBehavior.never,
         floatingLabelStyle: WidgetStateTextStyle.resolveWith(
           (states) => style(
             SakinaType.label,

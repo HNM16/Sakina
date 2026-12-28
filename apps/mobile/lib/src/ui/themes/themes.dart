@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'day_theme.dart';
@@ -22,6 +23,16 @@ abstract final class SakinaThemes {
   /// And for light.
   static SakinaThemeOption get systemLight =>
       sakinaThemes.firstWhere((t) => t.brightness == Brightness.light);
+
+  static final _built = <(String, TargetPlatform), ThemeData>{};
+
+  /// [option] as the app wears it, put together once.
+  ///
+  /// Two themes that were put together from the same colours are not equal to
+  /// Flutter, since what they say about a pressed button is a closure. The app
+  /// would then dress itself anew every time anything about it is set.
+  static ThemeData of(SakinaThemeOption option) =>
+      _built[(option.id, defaultTargetPlatform)] ??= option.build();
 
   /// The stored choice, or null for "follow the phone".
   ///

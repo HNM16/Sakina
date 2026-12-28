@@ -2,14 +2,17 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:sakina/src/account_models.dart';
 import 'package:sakina/src/api_client.dart';
 import 'package:sakina/src/chat_repository.dart';
 import 'package:sakina/src/local_store.dart';
 import 'package:sakina/src/models.dart';
+import 'package:sakina/src/network.dart';
 import 'package:sakina/src/socket_client.dart';
 import 'package:sakina/src/wire.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -206,7 +209,19 @@ class FakeServer {
     final asked = RegExp(r'^/v1/chats/([^/]+)/messages$').firstMatch(path);
     if (asked != null && request.method == 'GET') {
       final before = int.tryParse(request.url.queryParameters['before_seq'] ?? '');
+      final after = int.tryParse(request.url.queryParameters['after_seq'] ?? '');
       final limit = int.parse(request.url.queryParameters['limit'] ?? '50');
+      if (after != null) {
+        final all = [
+          for (final m in history[asked[1]] ?? const <Json>[])
+            if ((m['seq'] as int) > after) m,
+        ];
+        return answer({
+          'chat_id': asked[1],
+          'messages': all.take(limit).toList(),
+          'has_more': all.length > limit,
+        });
+      }
       final all = [
         for (final m in history[asked[1]] ?? const <Json>[])
           if (before == null || (m['seq'] as int) < before) m,
@@ -303,6 +318,15 @@ class FakeServer {
       ];
 }
 
+class _Longest implements Random {
+  @override
+  int nextInt(int max) => max - 1;
+  @override
+  double nextDouble() => 1;
+  @override
+  bool nextBool() => true;
+}
+
 /// The data half of a signed-in phone, connected to a [FakeServer].
 class TestPhone {
   TestPhone._(this.server, this.store, this.api, this.socket, this.repository);
@@ -313,6 +337,8 @@ class TestPhone {
     String? database,
     String self = me,
     bool connect = true,
+    PhoneNetwork? network,
+    Arrival? arrival,
     Future<void> Function(LocalStore store)? before,
   }) async {
     final store = (await tester.runAsync(
@@ -322,9 +348,18 @@ class TestPhone {
     final api = ApiClient(baseUrl: 'https://test', client: server.client)
       ..accessToken = 'access'
       ..refreshToken = 'refresh';
-    final socket = SocketClient(wsUrl: 'wss://test/ws', open: server.open);
-    final repository =
-        ChatRepository(api: api, store: store, socket: socket, selfId: self);
+    // The random part of a wait is always the whole of it.
+    final chance = _Longest();
+    final socket = SocketClient(wsUrl: 'wss://test/ws', open: server.open, chance: chance);
+    final repository = ChatRepository(
+      api: api,
+      store: store,
+      socket: socket,
+      selfId: self,
+      network: network,
+      arrival: arrival,
+      chance: chance,
+    );
     final phone = TestPhone._(server, store, api, socket, repository);
     _running.add(phone);
     await repository.bootstrap();

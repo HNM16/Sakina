@@ -3,12 +3,16 @@ library;
 
 import 'dart:async';
 import 'dart:io';
+import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:sakina/src/api_account.dart';
 import 'package:sakina/src/api_client.dart';
 import 'package:sakina/src/api_people.dart';
+import 'package:sakina/src/demo/demo_alerts.dart';
+import 'package:sakina/src/demo/demo_app.dart';
 import 'package:sakina/src/demo/demo_server.dart';
 import 'package:sakina/src/demo/demo_world.dart';
 import 'package:sakina/src/models.dart';
@@ -88,7 +92,7 @@ void main() {
       await _try(() => api.byName('zarina_kitob'));
       await _try(() => api.nameStatus('nekruz_new'));
       await _try(() => api.person(ocha));
-      await _try(() => api.openLink('demo-link-2'));
+      await _try(() => api.openLink('demo-link-to-me-2'));
       await _try(() => api.block(ocha));
       await _try(api.blocked);
       await _try(() => api.unblock(ocha));
@@ -160,11 +164,45 @@ void main() {
       server.dispose();
     });
 
+    test('somebody new needs the invitation, and starts with nothing', () async {
+      final server = demoServer();
+      final api = ApiClient(baseUrl: 'https://$demoHost', client: server.client);
+      Future<({PublicUser user, AuthTokens tokens, bool isNewUser})> verify(String? code) =>
+          api.verifyOtp(
+            email: 'New@example.com',
+            code: demoCode,
+            deviceId: demoId(9),
+            inviteCode: code,
+          );
+      for (final (typed, answer) in [
+        (null, 'required'),
+        ('ABCD2345', 'unknown'),
+      ]) {
+        await expectLater(
+          verify(typed),
+          throwsA(isA<ApiException>()
+              .having((e) => e.code, 'code', 'forbidden')
+              .having((e) => e.invite, 'invite', answer)),
+        );
+      }
+      final result = await verify('test-23 45');
+      expect(result.isNewUser, isTrue);
+      expect(result.user.displayName, isEmpty);
+      expect(result.tokens.invitedBy!.id, demoPerson('zarina').id);
+      api.accessToken = result.tokens.accessToken;
+      expect(await api.listChats(), isEmpty);
+      expect((await api.me()).devices, hasLength(1));
+      // The channels are there to be joined.
+      final channel = await api.joinChannel('guliston_mahalla');
+      expect(channel.memberCount, 184);
+      server.dispose();
+    });
+
     test('the list is the one of the design', () async {
       final server = demoServer();
       final api = await signedIn(server);
       final chats = await api.listChats();
-      expect(chats, hasLength(10), reason: 'the nine, and the long one to scroll');
+      expect(chats, hasLength(9), reason: 'the eight, and the long one to scroll');
       int unread(String key) =>
           chats.singleWhere((c) => c.id == demoChatIds[key]).unread;
       expect(
@@ -302,6 +340,20 @@ void main() {
       server.dispose();
     });
 
+    test('somebody writes a little after the app has left the front', () async {
+      final server = demoServer();
+      final alerts = demoConfig(server: server).alerts!() as DemoAlerts;
+      await signedIn(server);
+      final socket = await Socket.open(server);
+      alerts.onAway!();
+      final from = demoPerson('ocha');
+      final message = await socket.next('message', (data) => data['sender_id'] == from.id);
+      expect(message['chat_id'], demoChatIds['ocha']);
+      expect((message['payload'] as Map)['text'], from.answers.first);
+      await socket.close();
+      server.dispose();
+    });
+
     test('what was written is there after a restart', () async {
       final memory = DemoMemoryInPlace();
       var server = demoServer(memory: memory);
@@ -323,6 +375,35 @@ void main() {
       expect(texts, containsAllInOrder(['Пагоҳ меоям', demoPerson('ocha').answers.first]));
       await socket.close();
       server.dispose();
+    });
+
+    test('and a file that was sent, and nothing new takes its number', () async {
+      final memory = DemoMemoryInPlace();
+      final oila = demoChatIds['oila']!;
+      final ids = <String>{};
+      late String sent;
+      for (var start = 0; start < 3; start += 1) {
+        final server = demoServer(memory: memory);
+        final api = start == 0
+            ? await signedIn(server)
+            : (ApiClient(baseUrl: 'https://$demoHost', client: server.client)
+              ..accessToken = 'demo-access-1');
+        if (start > 0) {
+          final url = await api.mediaUrl(chatId: oila, key: sent);
+          expect((await server.client.get(Uri.parse(url))).bodyBytes, [1, 2, 3, 4]);
+        }
+        final ticket = await api.requestUpload(
+            chatId: oila, name: 'a.txt', mime: 'text/plain', size: 4);
+        expect(ids.add(ticket.key), isTrue, reason: 'start $start');
+        if (start == 0) sent = ticket.key;
+        await server.client.put(Uri.parse(ticket.url),
+            headers: ticket.headers, body: [1, 2, 3, 4]);
+        final socket = await Socket.open(server);
+        final ack = await socket.say('oila', demoId(0x7100 + start), 'раз');
+        expect(ids.add('${ack['id']}'), isTrue, reason: 'start $start');
+        await socket.close();
+        server.dispose();
+      }
     });
 
     test('a count the phone holds beyond the server is taken up', () async {
@@ -415,6 +496,133 @@ void main() {
       expect((await server.client.get(Uri.parse(url))).bodyBytes, [1, 2, 3, 4]);
       server.dispose();
     });
+  });
+
+  group('the way to it', () {
+    test('without a network nothing gets through, and what is open breaks off', () async {
+      final server = demoServer();
+      final api = await signedIn(server);
+      final socket = await Socket.open(server);
+      final waiting = api.listChats();
+      server.offline = true;
+      await expectLater(
+          waiting, throwsA(isA<ApiException>().having((e) => e.code, 'code', 'network')));
+      await expectLater(api.listChats(), throwsA(isA<ApiException>()));
+      await expectLater(
+          server.open(Uri.parse('wss://$demoHost/ws')), throwsA(isA<http.ClientException>()));
+      expect(socket.wire.closeCode, 1006);
+      server.offline = false;
+      expect(await api.listChats(), isNotEmpty);
+      await (await Socket.open(server)).close();
+      server.dispose();
+    });
+
+    test('a silent server takes everything and answers nothing', () async {
+      final server = demoServer();
+      final api = await signedIn(server);
+      final socket = await Socket.open(server);
+      socket.seen.clear();
+      server.silent = true;
+      socket.send('ping', const {});
+      var answered = false;
+      unawaited(api.listChats().then((_) => answered = true, onError: (_) => answered = true));
+      await Future<void>.delayed(second * 5);
+      expect(answered, isFalse);
+      expect(socket.seen, isEmpty);
+      server.silent = false;
+      socket.send('ping', const {});
+      await socket.next('pong');
+      await socket.close();
+      server.dispose();
+    });
+
+    test('a file goes up in its own time, and stops when it is given up', () async {
+      final server = demoServer();
+      final api = await signedIn(server);
+      const size = 256 * 1024;
+      Future<String> ticket() async => (await api.requestUpload(
+              chatId: demoChatIds['oila']!, name: 'a.bin', mime: 'application/zip', size: size))
+          .url;
+      var taken = 0;
+      Stream<List<int>> file() async* {
+        for (var i = 0; i < 8; i++) {
+          taken++;
+          yield List.filled(size ~/ 8, i);
+        }
+      }
+
+      Future<http.StreamedResponse> put(String url, [Future<void>? giveUp]) async {
+        final request =
+            http.AbortableStreamedRequest('PUT', Uri.parse(url), abortTrigger: giveUp);
+        unawaited(request.sink.addStream(file()).then((_) => request.sink.close()));
+        return server.client.send(request);
+      }
+
+      final clock = Stopwatch()..start();
+      expect((await put(await ticket())).statusCode, 204);
+      expect(clock.elapsed, greaterThan(second * 2));
+
+      taken = 0;
+      final giveUp = Completer<void>();
+      final url = await ticket();
+      final given = put(url, giveUp.future);
+      await Future<void>.delayed(second);
+      giveUp.complete();
+      await expectLater(given, throwsA(isA<http.RequestAbortedException>()));
+      await Future<void>.delayed(second * 6);
+      expect(taken, lessThan(8));
+      expect((await server.client.get(Uri.parse(url))).statusCode, 404);
+      server.dispose();
+    });
+
+    test('somebody who was away long gets what they missed in parts', () async {
+      final server = demoServer();
+      await signedIn(server);
+      final socket = await Socket.open(server);
+      final long = demoChatIds['long']!;
+      final got = <int>[];
+      for (var more = true; more;) {
+        socket.seen.clear();
+        socket.send('sync', {
+          'cursors': [
+            {'chat_id': long, 'last_seq': got.lastOrNull ?? 0},
+          ],
+        });
+        final answer = await socket.next('sync', (d) => d['chat_id'] == long);
+        got.addAll([for (final m in answer['messages'] as List) (m as Map)['seq'] as int]);
+        more = answer['has_more'] as bool;
+      }
+      expect(got, [for (var seq = 1; seq <= demoLongLength; seq++) seq]);
+      await socket.close();
+      server.dispose();
+    });
+  });
+
+  test('a voice is a soft tone, as long and as large as its message says', () async {
+    final server = demoServer(pace: const Duration(microseconds: 100));
+    final api = await signedIn(server);
+    var voices = 0;
+    for (final chat in await api.listChats()) {
+      for (final message in (await api.history(chat.id)).messages) {
+        if (message.payload['type'] != 'voice') continue;
+        voices++;
+        final url = await api.mediaUrl(chatId: chat.id, key: message.payload['key'] as String);
+        final bytes = (await server.client.get(Uri.parse(url))).bodyBytes;
+        expect(bytes, hasLength(message.payload['size'] as int));
+        final view = ByteData.sublistView(bytes);
+        expect(String.fromCharCodes(bytes.take(4)), 'RIFF');
+        final rate = view.getUint32(28, Endian.little);
+        expect((bytes.length - 44) * 1000 / rate, message.payload['duration_ms']);
+
+        // Soft at its ends, and never loud.
+        final samples = bytes.sublist(44);
+        expect(samples.first, 128);
+        final widest = samples.map((s) => (s - 128).abs()).reduce(max);
+        expect(widest, inInclusiveRange(16, 48));
+      }
+    }
+    expect(voices, 3);
+    server.dispose();
   });
 
   test('after dispose no timer is left', () async {

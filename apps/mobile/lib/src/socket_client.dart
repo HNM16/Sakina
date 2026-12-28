@@ -24,11 +24,15 @@ class SocketClient {
     WireOpener? open,
     String Function()? locale,
     Random? chance,
+    this.onBytes,
   })  : _openWire = open ?? openWebSocket,
         _locale = locale,
         _chance = chance ?? Random();
 
   final String wsUrl;
+
+  /// Told how many bytes each frame has, those sent and those heard.
+  final void Function(int count)? onBytes;
   final WireOpener _openWire;
   final String Function()? _locale;
   final Random _chance;
@@ -52,6 +56,9 @@ class SocketClient {
 
   String? _token;
   String? _deviceId;
+
+  /// This phone's own id, by which the server knows it.
+  String? get deviceId => _deviceId;
   int _attempt = 0;
   bool _closed = false;
 
@@ -144,10 +151,12 @@ class SocketClient {
     }
   }
 
-  /// Closes the connection and opens another: a new `hello` says what changed.
+  /// Closes the connection and opens another: a new `hello` says what changed,
+  /// or the phone is on another network than the one this was opened over.
   void reopen() {
     if (_closed || _token == null || _awaitingToken) return;
     if (_current == SocketStatus.mustUpdate) return;
+    _attempt = 0;
     unawaited(_open());
   }
 
@@ -200,6 +209,7 @@ class SocketClient {
   }
 
   void _onData(String raw) {
+    if (onBytes != null) onBytes!(utf8.encode(raw).length);
     final Map<String, dynamic> frame;
     try {
       frame = jsonDecode(raw) as Map<String, dynamic>;
@@ -312,7 +322,9 @@ class SocketClient {
     final wire = _wire;
     if (wire == null) return false;
     try {
-      wire.send(jsonEncode(frame));
+      final raw = jsonEncode(frame);
+      wire.send(raw);
+      if (onBytes != null) onBytes!(utf8.encode(raw).length);
       return true;
     } catch (_) {
       return false;

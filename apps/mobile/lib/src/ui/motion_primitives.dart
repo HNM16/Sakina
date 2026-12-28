@@ -12,6 +12,7 @@ import 'package:flutter/material.dart';
 import '../l10n.dart';
 import '../motion.dart';
 import '../theme.dart';
+import 'moving.dart';
 
 /// The widget layer of Sakina's motion language. `motion.dart` holds the
 /// numbers; this holds the three things they animate.
@@ -114,24 +115,14 @@ class _LightPassState extends State<LightPass> with SingleTickerProviderStateMix
         widget.child,
         Positioned.fill(
           child: IgnorePointer(
-            child: AnimatedBuilder(
-              animation: _controller,
-              builder: (context, _) {
-                // Painting nothing at rest, which is almost always, so a
-                // conversation full of settled bubbles costs no paint work.
-                if (_controller.value == 0 || _controller.isCompleted) {
-                  return const SizedBox.shrink();
-                }
-                return ClipRRect(
-                  borderRadius: BorderRadius.circular(widget.borderRadius),
-                  child: CustomPaint(
-                    painter: _LightPassPainter(
-                      progress: _controller.value,
-                      colour: light,
-                    ),
-                  ),
-                );
-              },
+            // The light is painted anew and nothing is built for it. At rest,
+            // which is almost always, nothing is painted either.
+            child: CustomPaint(
+              painter: _LightPassPainter(
+                way: _controller,
+                colour: light,
+                corner: widget.borderRadius,
+              ),
             ),
           ),
         ),
@@ -141,15 +132,22 @@ class _LightPassState extends State<LightPass> with SingleTickerProviderStateMix
 }
 
 class _LightPassPainter extends CustomPainter {
-  _LightPassPainter({required this.progress, required this.colour});
+  _LightPassPainter({required this.way, required this.colour, required this.corner})
+      : super(repaint: way);
 
-  final double progress;
+  final Animation<double> way;
+  final double corner;
+
+  /// Whether there is anything of it to be seen.
+  bool get isLit => way.value > 0 && way.value < 1;
 
   /// The band where it is strongest.
   final Color colour;
 
   @override
   void paint(Canvas canvas, Size size) {
+    if (!isLit) return;
+    final progress = way.value;
     // Eased here rather than by the controller, so the envelope below stays on
     // a linear clock and the fade in and out are symmetrical.
     final t = SakinaMotion.settle.transform(progress);
@@ -177,8 +175,8 @@ class _LightPassPainter extends CustomPainter {
     final lit = colour.withValues(alpha: colour.a * envelope.clamp(0.0, 1.0));
     final clear = colour.withValues(alpha: 0);
 
-    canvas.drawRect(
-      Offset.zero & size,
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(corner)),
       Paint()
         ..shader = ui.Gradient.linear(
           from,
@@ -191,7 +189,7 @@ class _LightPassPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_LightPassPainter old) =>
-      old.progress != progress || old.colour != colour;
+      old.way != way || old.colour != colour || old.corner != corner;
 }
 
 // ---------------------------------------------------------------------------
@@ -208,10 +206,18 @@ class _LightPassPainter extends CustomPainter {
 /// Under reduce-motion it holds a single dimmed opacity, so "waiting" stays
 /// legible with nothing moving. Reduced motion is not reduced information.
 class Breathing extends StatefulWidget {
-  const Breathing({super.key, required this.child, required this.waiting});
+  const Breathing({
+    super.key,
+    required this.child,
+    required this.waiting,
+    this.words = false,
+  });
 
   final Widget child;
   final bool waiting;
+
+  /// The [child] is words, which stay strong enough to be read.
+  final bool words;
 
   @override
   State<Breathing> createState() => _BreathingState();
@@ -256,12 +262,13 @@ class _BreathingState extends State<Breathing> with SingleTickerProviderStateMix
   @override
   Widget build(BuildContext context) {
     if (!widget.waiting) return widget.child;
+    final floor = widget.words ? SakinaMotion.nafasWords : SakinaMotion.nafasFloor;
     if (SakinaMotion.reduced(context)) {
-      return Opacity(opacity: SakinaMotion.nafasFloor + 0.17, child: widget.child);
+      return Opacity(opacity: math.min(1, floor + 0.17), child: widget.child);
     }
     return FadeTransition(
       opacity: _controller.drive(
-        Tween(begin: SakinaMotion.nafasFloor, end: 1.0)
+        Tween(begin: floor, end: 1.0)
             .chain(CurveTween(curve: SakinaMotion.both)),
       ),
       child: widget.child,
@@ -290,7 +297,13 @@ class _BreathingState extends State<Breathing> with SingleTickerProviderStateMix
 /// The mark cannot be read under [smallest]. Where there is less room than
 /// that, a plain ring turns in its place.
 class TurningMark extends StatefulWidget {
-  const TurningMark({super.key, this.size = 40, this.working = true, this.label});
+  const TurningMark({
+    super.key,
+    this.size = 40,
+    this.working = true,
+    this.label,
+    this.color,
+  });
 
   final double size;
   final bool working;
@@ -302,6 +315,10 @@ class TurningMark extends StatefulWidget {
   /// indicator, so the state has to be carried by words when it cannot be
   /// carried by movement.
   final String? label;
+
+  /// Of the ring, where it does not stand on the page: on a button of the
+  /// accent the quiet ink could not be seen.
+  final Color? color;
 
   static const double smallest = 32;
 
@@ -360,16 +377,15 @@ class _TurningMarkState extends State<TurningMark> with SingleTickerProviderStat
   @override
   Widget build(BuildContext context) {
     final small = widget.size < TurningMark.smallest;
-    final mark = small ? _Ring(size: widget.size) : ChorkhonaMark(size: widget.size);
+    final mark = small
+        ? _Ring(size: widget.size, color: widget.color)
+        : ChorkhonaMark(size: widget.size);
 
     if (!SakinaMotion.reduced(context)) {
-      return AnimatedBuilder(
-        animation: _controller,
-        builder: (context, child) => Transform.rotate(
-          angle: TurningMark.angleAt(_controller.value),
-          child: child,
-        ),
-        // Built once and rotated, rather than rebuilt every frame.
+      // Built and painted once, and turned.
+      return Moved.turned(
+        on: _controller,
+        by: () => TurningMark.angleAt(_controller.value),
         child: mark,
       );
     }
@@ -390,14 +406,15 @@ class _TurningMarkState extends State<TurningMark> with SingleTickerProviderStat
 
 /// A ring with a gap, for where the mark is too small to be read.
 class _Ring extends StatelessWidget {
-  const _Ring({required this.size});
+  const _Ring({required this.size, this.color});
 
   final double size;
+  final Color? color;
 
   @override
   Widget build(BuildContext context) => CustomPaint(
         size: Size.square(size),
-        painter: _RingPainter(SakinaPalette.of(context).ink2),
+        painter: _RingPainter(color ?? SakinaPalette.of(context).ink2),
       );
 }
 

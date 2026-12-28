@@ -1,5 +1,6 @@
 "CFBundleDisplayName" = "Сакина";
-"NSCameraUsageDescription" = "Чтобы снять фото и отправить его.";
+"NSCameraUsageDescription" = "Чтобы снимать фото для отправки и читать QR-коды.";
 "NSPhotoLibraryUsageDescription" = "Чтобы выбрать фото или видео и отправить его.";
+"NSPhotoLibraryAddUsageDescription" = "Чтобы сохранять фото и видео из чатов среди ваших.";
 "NSMicrophoneUsageDescription" = "Чтобы записывать звук, когда вы сами начинаете запись.";
 "NSAppleMusicUsageDescription" = "Чтобы выбрать музыку и отправить её.";

@@ -9,8 +9,12 @@ import 'package:sakina/src/ui/skeletons.dart';
 
 import 'support.dart';
 
+/// The light, while there is something of it to be seen.
 final _light = find.byWidgetPredicate(
-  (w) => w is CustomPaint && '${w.painter.runtimeType}' == '_LightPassPainter',
+  (w) =>
+      w is CustomPaint &&
+      '${w.painter.runtimeType}' == '_LightPassPainter' &&
+      (w.painter as dynamic).isLit as bool,
 );
 
 /// A message of mine, as the server and this phone have it.

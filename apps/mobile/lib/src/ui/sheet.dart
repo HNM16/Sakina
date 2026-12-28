@@ -7,7 +7,11 @@ import 'package:flutter/material.dart';
 import '../l10n.dart';
 import '../layout.dart';
 import '../motion.dart';
+import '../still.dart';
 import '../theme.dart';
+import 'button.dart';
+import 'icons.dart';
+import 'moving.dart';
 
 /// Opens a sheet over everything, the tab bar included.
 ///
@@ -20,17 +24,30 @@ import '../theme.dart';
 /// content is given exactly that: for a list that scrolls by itself, or one
 /// that is still being read.
 ///
+/// With a [title] the sheet has a head: the title, and a [cross] that closes it.
+/// Without the cross one of the [actions] is the way out.
+/// [actions] stand at its foot, under one another, and are not scrolled.
+///
 /// It closes with a tap beside it, with Back, or when it is pulled down.
+///
+/// On an iPhone a sheet floats, 8 from the edges of the screen, and a [tall]
+/// one meets them.
 Future<T?> showSakinaSheet<T>(
   BuildContext context, {
   required WidgetBuilder builder,
   bool tall = false,
+  String? title,
+  bool cross = true,
+  List<Widget> actions = const [],
 }) {
   final navigator = Navigator.of(context, rootNavigator: true);
   return navigator.push(
     _SheetRoute<T>(
       builder: builder,
       tall: tall,
+      title: title,
+      cross: cross,
+      actions: actions,
       closeLabel: L10n.of(context).t('kit.close'),
       themes: InheritedTheme.capture(from: context, to: navigator.context),
     ),
@@ -66,18 +83,28 @@ class _SheetRoute<T> extends PopupRoute<T> {
   _SheetRoute({
     required this.builder,
     required this.tall,
+    required this.title,
+    required this.cross,
+    required this.actions,
     required this.closeLabel,
     required this.themes,
   });
 
   final WidgetBuilder builder;
   final bool tall;
+  final String? title;
+  final bool cross;
+  final List<Widget> actions;
   final String closeLabel;
   final CapturedThemes themes;
 
   /// True while the second tap of a double tap would land on the sheet or
   /// beside it.
   final held = ValueNotifier<bool>(true);
+
+  /// On an iPhone: it is too high to float, and meets the edges of the screen as
+  /// a [tall] one does.
+  final meets = ValueNotifier<bool>(false);
   Timer? _guard;
   late final _Dark _dark = _Dark.of(navigator!);
 
@@ -122,7 +149,11 @@ class _SheetRoute<T> extends PopupRoute<T> {
       if (status.isCompleted && _dark.sheets.length == 1) _found = 0;
     });
     _guard = Timer(SakinaMotion.tapGuard, () => held.value = false);
+    _crossing = Crossing(_place);
   }
+
+  late final Crossing _crossing;
+  final _picture = KeptPicture();
 
   @override
   bool didPop(T? result) {
@@ -132,9 +163,11 @@ class _SheetRoute<T> extends PopupRoute<T> {
 
   @override
   void dispose() {
+    _crossing.dispose();
     _dark.sheets.remove(this);
     _guard?.cancel();
     held.dispose();
+    meets.dispose();
     super.dispose();
   }
 
@@ -189,7 +222,7 @@ class _SheetRoute<T> extends PopupRoute<T> {
           builder: (context) => CustomPaint(
             painter: _DarkPainter(
               sheet: this,
-              color: SakinaPalette.of(context).scrim,
+              color: sakinaDark(context),
             ),
             child: _WhileHeld(held: held, child: super.buildModalBarrier()),
           ),
@@ -205,7 +238,7 @@ class _SheetRoute<T> extends PopupRoute<T> {
       Semantics(
         scopesRoute: true,
         explicitChildNodes: true,
-        child: themes.wrap(_Paper(route: this)),
+        child: RouteHere(route: this, child: themes.wrap(_Paper(route: this))),
       );
 
   @override
@@ -214,14 +247,34 @@ class _SheetRoute<T> extends PopupRoute<T> {
     Animation<double> animation,
     Animation<double> secondaryAnimation,
     Widget child,
+  ) =>
+      _picture.of(
+        animation,
+        secondaryAnimation,
+        child,
+        () => OnStatus(
+          of: [animation, secondaryAnimation],
+          builder: (context) => ListenableBuilder(
+            listenable: meets,
+            builder: (context, _) =>
+                _stands(context, animation, secondaryAnimation, child),
+          ),
+        ),
+      );
+
+  Widget _stands(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
   ) {
-    final media = MediaQuery.of(context);
-    final size = media.size;
-    final keyboard = media.viewInsets.bottom;
+    final size = MediaQuery.sizeOf(context);
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
     final most = math.min(
       size.height * _Paper.mostHeight,
-      size.height - keyboard - media.viewPadding.top,
+      size.height - keyboard - MediaQuery.viewPaddingOf(context).top,
     );
+    final gap = _Paper.gapOf(context, tall: tall || meets.value);
     // Another sheet has come in the place of this one.
     final covered = secondaryAnimation.isForwardOrCompleted;
 
@@ -237,18 +290,23 @@ class _SheetRoute<T> extends PopupRoute<T> {
           alignment: Alignment.bottomCenter,
           child: Padding(
             padding: EdgeInsets.only(bottom: keyboard),
-            child: FractionalTranslation(
-              translation: Offset(0, 1 - animation.value),
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  minWidth: math.min(size.width, _Paper.mostWidth),
-                  maxWidth: size.width >= SakinaLayout.compactWidth
-                      ? _Paper.mostWidth
-                      : double.infinity,
-                  minHeight: tall ? math.max(0, most) : 0,
-                  maxHeight: math.max(0, most),
+            child: Moved.aside(
+              on: animation,
+              by: (size) => Offset(0, (1 - animation.value) * size.height),
+              child: Padding(
+                // Goes down with the sheet, so that nothing is left of it.
+                padding: EdgeInsets.fromLTRB(gap, 0, gap, gap),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    minWidth: math.min(size.width - gap * 2, _Paper.mostWidth),
+                    maxWidth: size.width >= SakinaLayout.compactWidth
+                        ? _Paper.mostWidth
+                        : double.infinity,
+                    minHeight: tall ? math.max(0, most) : 0,
+                    maxHeight: math.max(0, most - gap),
+                  ),
+                  child: Visibility.maintain(visible: !covered, child: child),
                 ),
-                child: Visibility.maintain(visible: !covered, child: child),
               ),
             ),
           ),
@@ -309,6 +367,9 @@ class _Paper extends StatefulWidget {
   static const double mostHeight = .88;
   static const double mostWidth = SakinaLayout.readableColumnWidth;
 
+  /// One that floats takes no more of the screen than this.
+  static const double floatsTo = .72;
+
   /// Pulled further than this, it closes.
   static const double far = 80;
 
@@ -319,6 +380,11 @@ class _Paper extends StatefulWidget {
   /// From the top edge to the handle.
   static const double overHandle = 8;
   static const double underHandle = 12;
+  static const double overHandleApple = 6;
+
+  /// Between a sheet that floats and the edges of the screen.
+  static double gapOf(BuildContext context, {required bool tall}) =>
+      isApple(context) && !tall ? SakinaSpace.x8 : 0;
 
   @override
   State<_Paper> createState() => _PaperState();
@@ -334,12 +400,37 @@ class _PaperState extends State<_Paper> {
 
   AnimationController get _place => widget.route._place;
 
+  /// All the way from up to gone.
+  double get _height =>
+      context.size!.height + _Paper.gapOf(context, tall: _meets);
+
+  bool get _meets => widget.route.tall || widget.route.meets.value;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _measure();
+  }
+
+  /// Its height is known once it has been laid out, and that is before any of it
+  /// is in sight. It can grow while it is open, and does not float again.
+  bool _measure() {
+    if (_meets || !isApple(context)) return true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _meets) return;
+      final most = MediaQuery.sizeOf(context).height * _Paper.floatsTo;
+      if (context.size!.height <= most) return;
+      setState(() => widget.route.meets.value = true);
+    });
+    return true;
+  }
+
   bool get _mayPull =>
       widget.route.isCurrent && _place.status != AnimationStatus.reverse;
 
   void _take() {
     if (!_mayPull) return;
-    _taken = (1 - _place.value) * context.size!.height;
+    _taken = (1 - _place.value) * _height;
     _way = 0;
     _place.stop();
   }
@@ -349,7 +440,7 @@ class _PaperState extends State<_Paper> {
     if (taken == null || !_mayPull) return;
     _way += by;
     if (SakinaMotion.reduced(context)) return;
-    _place.value = 1 - math.max(0, taken + _way) / context.size!.height;
+    _place.value = 1 - math.max(0, taken + _way) / _height;
   }
 
   void _letGo(double pace) {
@@ -386,17 +477,78 @@ class _PaperState extends State<_Paper> {
   @override
   Widget build(BuildContext context) {
     final palette = SakinaPalette.of(context);
-    final theme = Theme.of(context).bottomSheetTheme;
-    final corners = BorderRadius.vertical(
-      top: Radius.circular(SakinaShape.of(context).sheet),
+    final route = widget.route;
+    final tall = route.tall;
+    final floats = _Paper.gapOf(context, tall: _meets) > 0;
+    final apple = isApple(context);
+    final corner = Radius.circular(SakinaShape.of(context).sheet);
+    final corners =
+        floats ? BorderRadius.all(corner) : BorderRadius.vertical(top: corner);
+
+    Widget content = Builder(builder: route.builder);
+    if (!tall) {
+      content = SingleChildScrollView(
+        padding: const EdgeInsets.only(bottom: SakinaSpace.x8),
+        child: content,
+      );
+    }
+    content = NotificationListener<ScrollNotification>(
+      onNotification: _onScroll,
+      child: ScrollConfiguration(
+        behavior: ScrollConfiguration.of(context).copyWith(
+          physics: const ClampingScrollPhysics(),
+          overscroll: false,
+        ),
+        child: content,
+      ),
     );
-    final handle = theme.dragHandleSize ?? const Size(32, 4);
-    final tall = widget.route.tall;
 
-    Widget content = Builder(builder: widget.route.builder);
-    if (!tall) content = SingleChildScrollView(child: content);
+    final handle = SizedBox.fromSize(
+      size: apple ? const Size(36, 5) : const Size(32, 4),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: apple ? palette.ink.withValues(alpha: .28) : palette.switchOff,
+          borderRadius: BorderRadius.circular(3),
+        ),
+      ),
+    );
+    final overHandle = apple ? _Paper.overHandleApple : _Paper.overHandle;
+    final title = route.title;
 
-    return GestureDetector(
+    final body = Column(
+      mainAxisSize: tall ? MainAxisSize.max : MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (title == null)
+          const SizedBox(
+            height: _Paper.overHandle + 4 + _Paper.underHandle,
+          )
+        else
+          _Head(title: title, cross: route.cross),
+        Flexible(
+          fit: tall ? FlexFit.tight : FlexFit.loose,
+          child: content,
+        ),
+        if (route.actions.isNotEmpty)
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              SakinaLayout.of(context).gutter,
+              SakinaSpace.x8,
+              SakinaLayout.of(context).gutter,
+              SakinaSpace.x16,
+            ),
+            child: SakinaFootScope(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: SakinaSpace.x8,
+                children: route.actions,
+              ),
+            ),
+          ),
+      ],
+    );
+
+    final paper = GestureDetector(
       // Opaque, so that a tap on bare paper is not a tap beside the sheet.
       behavior: HitTestBehavior.opaque,
       excludeFromSemantics: true,
@@ -405,7 +557,7 @@ class _PaperState extends State<_Paper> {
       onVerticalDragEnd: (details) => _letGo(details.velocity.pixelsPerSecond.dy),
       onVerticalDragCancel: () => _letGo(double.negativeInfinity),
       child: _WhileHeld(
-        held: widget.route.held,
+        held: route.held,
         child: DecoratedBox(
           decoration: BoxDecoration(
             borderRadius: corners,
@@ -413,54 +565,100 @@ class _PaperState extends State<_Paper> {
           ),
           child: Material(
             color: palette.paper,
-            borderRadius: corners,
+            // The rim says where it ends at night, when all around is as dark.
+            shape: RoundedRectangleBorder(
+              borderRadius: corners,
+              side: MediaQuery.highContrastOf(context)
+                  ? BorderSide(color: palette.ink, width: 2)
+                  : floats
+                      ? BorderSide(
+                          color: palette.ink.withValues(alpha: .16),
+                          width: .5,
+                        )
+                      : BorderSide.none,
+            ),
             clipBehavior: Clip.antiAlias,
             child: MediaQuery.removeViewInsets(
               context: context,
               removeBottom: true,
               child: SafeArea(
                 top: false,
-                child: Column(
-                  mainAxisSize: tall ? MainAxisSize.max : MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                // One that floats is over the line of the phone already.
+                bottom: !floats,
+                left: !floats,
+                right: !floats,
+                minimum: EdgeInsets.only(bottom: floats ? SakinaSpace.x8 : 0),
+                child: Stack(
                   children: [
-                    if (theme.showDragHandle ?? true)
-                      Padding(
-                        padding: const EdgeInsets.only(
-                          top: _Paper.overHandle,
-                          bottom: _Paper.underHandle,
-                        ),
-                        child: Center(
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: theme.dragHandleColor ?? palette.switchOff,
-                              borderRadius:
-                                  BorderRadius.circular(handle.height / 2),
-                            ),
-                            child: SizedBox.fromSize(size: handle),
-                          ),
-                        ),
-                      )
-                    else
-                      const SizedBox(height: _Paper.overHandle),
-                    Flexible(
-                      fit: tall ? FlexFit.tight : FlexFit.loose,
-                      child: NotificationListener<ScrollNotification>(
-                        onNotification: _onScroll,
-                        child: ScrollConfiguration(
-                          behavior: ScrollConfiguration.of(context).copyWith(
-                            physics: const ClampingScrollPhysics(),
-                            overscroll: false,
-                          ),
-                          child: content,
-                        ),
-                      ),
+                    body,
+                    Positioned(
+                      top: overHandle,
+                      left: 0,
+                      right: 0,
+                      child: Center(child: handle),
                     ),
                   ],
                 ),
               ),
             ),
           ),
+        ),
+      ),
+    );
+    return NotificationListener<SizeChangedLayoutNotification>(
+      onNotification: (_) => _measure(),
+      child: SizeChangedLayoutNotifier(child: paper),
+    );
+  }
+}
+
+/// The title of a sheet and the cross that closes it.
+class _Head extends StatelessWidget {
+  const _Head({required this.title, required this.cross});
+
+  final String title;
+  final bool cross;
+
+  @override
+  Widget build(BuildContext context) {
+    final apple = isApple(context);
+    return ConstrainedBox(
+      constraints: BoxConstraints(minHeight: apple ? 56 : 64),
+      child: Padding(
+        padding: EdgeInsets.only(
+          left: SakinaLayout.of(context).gutter,
+          // The cross is drawn 30 in 48 on an iPhone: its edge stands where the
+          // words of the sheet end.
+          right: apple ? SakinaSpace.x8 : SakinaSpace.x4,
+          top: apple ? SakinaSpace.x8 : SakinaSpace.x12,
+        ),
+        child: Row(
+          spacing: SakinaSpace.x8,
+          children: [
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: SakinaSpace.x8),
+                child: Semantics(
+                  header: true,
+                  namesRoute: true,
+                  child: Text(
+                    title,
+                    style: SakinaType.title
+                        .copyWith(color: SakinaPalette.of(context).ink),
+                  ),
+                ),
+              ),
+            ),
+            if (cross)
+              SakinaPlateScope(
+                plate: SakinaPlate.round,
+                child: SakinaIconButton(
+                  icon: SakinaIcons.close,
+                  label: L10n.of(context).t('kit.close'),
+                  onPressed: () => Navigator.of(context).maybePop(),
+                ),
+              ),
+          ],
         ),
       ),
     );

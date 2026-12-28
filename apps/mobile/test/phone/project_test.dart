@@ -128,9 +128,22 @@ void main() {
         ['Сакина: проба', 'Сакина: санҷиш', 'Sakina: trial']);
   });
 
-  test('the manifest asks for two permissions and takes one out', () {
+  test('the manifest asks for exactly these permissions, and says why', () {
+    const why = {
+      'INTERNET': 'messages',
+      'ACCESS_NETWORK_STATE':
+          'to say that there is no internet, to try at once when it is back, and '
+              'to load nothing by itself on a mobile network',
+      'POST_NOTIFICATIONS': 'alerts, once the person said yes to them',
+      'RECORD_AUDIO': 'a voice message, while the person records it',
+      'CAMERA': 'to read the code of another person. The photo itself is taken by '
+          'the camera app of the phone; with this line here image_picker asks '
+          'before it opens that',
+      'WRITE_EXTERNAL_STORAGE':
+          'to save a photo among the person’s own, on Android 9 and older alone',
+    };
     final manifest = xml('$main/AndroidManifest.xml');
-    final entries = RegExp(r'<uses-permission[^>]*/>')
+    final entries = RegExp(r'<uses-permission[^>]*/>', dotAll: true)
         .allMatches(manifest)
         .map((m) => m[0]!)
         .toList();
@@ -138,14 +151,64 @@ void main() {
         RegExp(r'android\.permission\.(\w+)').firstMatch(entry)![1]!;
     expect(
       entries.where((e) => !e.contains('tools:node="remove"')).map(name),
-      ['INTERNET', 'POST_NOTIFICATIONS'],
+      unorderedEquals(why.keys),
+    );
+    expect(
+      {
+        for (final e in entries)
+          if (RegExp(r'android:maxSdkVersion="(\d+)"').firstMatch(e) case final m?)
+            name(e): m[1],
+      },
+      {'WRITE_EXTERNAL_STORAGE': '28'},
     );
     expect(
       entries.where((e) => e.contains('tools:node="remove"')).map(name),
       ['VIBRATE'],
     );
+    // A permission for hardware would keep the app from phones without it.
+    expect(
+      {
+        for (final m in RegExp(r'<uses-feature android:name="([^"]+)" android:required="false"/>')
+            .allMatches(manifest))
+          m[1],
+      },
+      {
+        'android.hardware.camera',
+        'android.hardware.camera.autofocus',
+        'android.hardware.microphone',
+      },
+    );
     expect(manifest, contains('android:allowBackup="false"'));
     expect(manifest, contains('android:enableOnBackInvokedCallback="true"'));
+  });
+
+  test('both halves answer to every name the app calls', () {
+    Set<String> called(String file) => {
+          for (final m in RegExp(r"(?:_ask(?:<[^(]*>)?|invokeMethod(?:<[^(]*>)?)\(\s*'(\w+)'")
+              .allMatches(read(file)))
+            m[1]!,
+        };
+    final activity = read('$main/kotlin/tj/sakina/MainActivity.kt');
+    final iphone = read('$runner/PhoneChannel.swift');
+    final asked = called('lib/src/phone.dart');
+    expect(asked, containsAll(['share', 'openWeb', 'smallerPicture', 'saveToGallery']));
+    for (final name in asked) {
+      // Transparency is an iPhone's.
+      if (name != 'reduceTransparency') {
+        expect(activity, contains('"$name" ->'), reason: 'Android: $name');
+      }
+      expect(iphone, contains('case "$name":'), reason: 'iPhone: $name');
+    }
+    for (final (channel, kotlin, swift) in [
+      ('sakina/network', 'PhoneNetwork', 'PhoneNetwork'),
+      ('sakina/voice', 'VoiceRecorder', 'VoiceRecorder'),
+      ('sakina/scan', 'QrCamera', 'QrCamera'),
+    ]) {
+      expect(read('$main/kotlin/tj/sakina/$kotlin.kt'), contains('"$channel"'));
+      expect(activity, contains('$kotlin('));
+      expect(read('$runner/$swift.swift'), contains('"$channel"'));
+      expect(read('$runner/AppDelegate.swift'), contains('$swift('));
+    }
   });
 
   test('a release speaks only over encrypted connections; a debug build also '
@@ -188,8 +251,12 @@ void main() {
       'PrivacyInfo.xcprivacy in Resources',
       'InfoPlist.strings in Resources',
       'PhoneChannel.swift in Sources',
+      'PhoneNetwork.swift in Sources',
+      'VoiceRecorder.swift in Sources',
+      'QrCamera.swift in Sources',
     ]) {
-      expect(project, contains(file));
+      // Named, and built.
+      expect('/* $file */'.allMatches(project), hasLength(2), reason: file);
     }
     final info = plist('$runner/Info.plist') as Map<String, Object>;
     expect(info['CFBundleLocalizations'], languages);
@@ -212,6 +279,8 @@ void main() {
       'NSAppleMusicUsageDescription',
       'NSCameraUsageDescription',
       'NSPhotoLibraryUsageDescription',
+      // To save a photo of a chat among one's own.
+      'NSPhotoLibraryAddUsageDescription',
       'NSMicrophoneUsageDescription',
     ];
     final info = plist('$runner/Info.plist') as Map<String, Object>;

@@ -83,3 +83,10 @@ flutter:
           weight: 600
         - asset: assets/fonts/IBMPlexSans-Bold.ttf
           weight: 700
+
+    # The drawings of the approved design: Material Symbols Rounded by Google,
+    # Apache License 2.0, only the ones the app shows. Made by
+    # assets/icons/build.py, which also writes lib/src/ui/icons.dart.
+    - family: Sakina Icons
+      fonts:
+        - asset: assets/icons/SakinaIcons.ttf

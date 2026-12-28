@@ -1,25 +1,37 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
+import 'src/account_models.dart';
+import 'src/alerts.dart';
 import 'src/api_client.dart';
 import 'src/app_config.dart';
 import 'src/chat_repository.dart';
+import 'src/data_use.dart';
 import 'src/l10n.dart';
 import 'src/local_store.dart';
 import 'src/media_service.dart';
 import 'src/models.dart';
 import 'src/motion.dart';
+import 'src/network.dart';
 import 'src/phone.dart';
 import 'src/photo_store.dart';
 import 'src/push_service.dart';
 import 'src/session.dart';
+import 'src/settings.dart';
 import 'src/socket_client.dart';
+import 'src/still.dart';
 import 'src/text_size.dart';
 import 'src/ui/auth/auth_screen.dart';
+import 'src/ui/auth/name_later.dart';
+import 'src/ui/auth/update_screen.dart';
+import 'src/ui/keyboard.dart';
 import 'src/ui/sections/section.dart';
+import 'src/ui/sections/sections.dart';
 import 'src/ui/shell.dart';
 import 'src/ui/themes/themes.dart';
+import 'src/voice/voice_player.dart';
 
 Future<void> main() => runSakina(AppConfig.fromEnvironment());
 
@@ -32,16 +44,26 @@ Future<void> runSakina(AppConfig config) async {
   WidgetsFlutterBinding.ensureInitialized();
 
   final session = await Session.load(vault: config.vault);
+  final settings = await SakinaSettings.open();
   final store = await LocalStore.open(name: config.databaseName);
   unawaited(Phone.keepOutOfBackups(store.folder));
 
   var known = const <ChatSummary>[];
+  Arrival? arrival;
   if (session.isAuthenticated) {
-    await store.claim(session.userId!);
+    if (await store.claim(session.userId!)) await settings.clear();
     known = await store.loadChats();
+    arrival = await store.arrival();
   }
 
-  final app = SakinaApp(config: config, session: session, store: store, known: known);
+  final app = SakinaApp(
+    config: config,
+    session: session,
+    settings: settings,
+    store: store,
+    known: known,
+    arrival: arrival,
+  );
   runApp(config.around?.call(app) ?? app);
 }
 
@@ -50,38 +72,75 @@ class SakinaApp extends StatefulWidget {
     super.key,
     required this.config,
     required this.session,
+    required this.settings,
     required this.store,
     this.known = const [],
+    this.arrival,
   });
 
   final AppConfig config;
   final Session session;
+  final SakinaSettings settings;
   final LocalStore store;
 
   /// The chat list as it was on the phone when the app started.
   final List<ChatSummary> known;
 
+  /// How this person came to Sakina, when it was on this phone.
+  final Arrival? arrival;
+
   @override
   State<SakinaApp> createState() => _SakinaAppState();
 }
 
-class _SakinaAppState extends State<SakinaApp> {
+class _SakinaAppState extends State<SakinaApp> with WidgetsBindingObserver {
+  late final PhoneNetwork _network = widget.config.network?.call() ?? PhoneNetwork();
+  late final DataUse _use = DataUse(
+    store: widget.store,
+    settings: widget.settings,
+    network: _network,
+  );
   late final ApiClient _api = ApiClient(
     baseUrl: widget.config.apiUrl,
     client: widget.config.httpClient,
     about: Phone.about,
     locale: _language,
+    onBytes: _use.countWords,
+    onPhotoBytes: (bytes) => _use.count(LoadSort.photos, bytes),
   );
-  late final MediaService _media = MediaService(_api);
-  late final PhotoStore _photos = PhotoStore(_api);
+  late final MediaService _media = MediaService(
+    _api,
+    store: widget.store,
+    settings: widget.settings,
+    onBytes: _use.count,
+  );
+  late final PhotoStore _photos = PhotoStore(
+    _api,
+    onBytes: (bytes) => _use.count(LoadSort.photos, bytes),
+  );
+
+  /// The alerts of this phone, for as long as the app runs.
+  late final SakinaAlerts _alerts = widget.config.alerts?.call() ??
+      (widget.config.push
+          ? PushService(
+              api: _api,
+              // A push only says which chat changed; the repository does the rest.
+              onMessageForChat: (_) => unawaited(_repository?.catchUp()),
+              language: _language,
+            )
+          : NoAlerts());
+
+  /// The section that is shown. See [SectionScope.tab].
+  final _tab = ValueNotifier('chats');
 
   /// The one navigator. Every page lies over the shell and its tab bar.
   final _navigator = GlobalKey<NavigatorState>();
   late final AppLifecycleListener _lifecycle;
+  final _keyboard = KeyboardStaysAway();
 
   SocketClient? _socket;
   ChatRepository? _repository;
-  PushService? _push;
+  VoicePlayer? _voices;
 
   /// Why the last sign-in is over, when the server ended it.
   ApiException? _ended;
@@ -100,26 +159,97 @@ class _SakinaAppState extends State<SakinaApp> {
     if (saved != null) _locale = Locale(saved);
     _themeId = widget.session.theme;
 
+    WidgetsBinding.instance.addObserver(this);
+    _keyboard.start();
     // Back in front, a connection that waits is tried now.
-    _lifecycle = AppLifecycleListener(onResume: () {
-      _socket?.wake();
-      unawaited(_sayGoodbye());
-    });
+    _lifecycle = AppLifecycleListener(
+      onResume: () {
+        _socket?.wake();
+        unawaited(_sayGoodbye());
+        unawaited(_alerts.refresh());
+      },
+      onHide: () => unawaited(_putDown()),
+    );
+    _alerts.onOpenChat = _openChat;
+    if (_alerts case final PushService push) push.onOpenDevices = _openDevices;
+    unawaited(_use.load());
 
-    if (widget.session.isAuthenticated) _begin(widget.known);
+    // Whoever has not said a name yet is asked for it first.
+    if (widget.session.isAuthenticated && widget.session.nameless == null) {
+      _begin(widget.known, widget.arrival);
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      unawaited(_startPush());
+      unawaited(_afterFirstFrame());
       unawaited(_sayGoodbye());
     });
   }
 
+  /// What may still change is written down before the phone may close the app.
+  Future<void> _putDown() async {
+    final repository = _repository;
+    await _use.write();
+    await repository?.putDown();
+  }
+
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _keyboard.stop();
     _lifecycle.dispose();
-    unawaited(_push?.dispose());
+    _alerts.dispose();
+    unawaited(_putDown());
     unawaited(_socket?.dispose());
+    _voices?.dispose();
     _repository?.dispose();
+    _media.dispose();
+    _use.dispose();
+    _network.dispose();
+    _tab.dispose();
     super.dispose();
+  }
+
+  /// The app is too old for the server: Back leaves it, and moves no page that
+  /// nobody sees.
+  @override
+  Future<bool> didPopRoute() async {
+    if (_repository?.mustUpdate != true) return false;
+    await SystemNavigator.pop();
+    return true;
+  }
+
+  // --------------------------------------------------------------- opened from outside
+
+  /// What opened the app, once there is something to open it on: an alert that
+  /// was tapped while the app was closed, or the camera, which Android had
+  /// closed the app under.
+  Future<void> _afterFirstFrame() async {
+    // So that the answer is there before a page needs it.
+    const SakinaSectionPages().scans;
+    await _startAlerts();
+    final chatId = _alerts.takeOpened();
+    if (chatId != null) _openChat(chatId);
+    if (_alerts case final PushService push when push.takeOpenedDevices()) _openDevices();
+    if (_repository == null) return;
+    final late = await _media.takeLostPhoto();
+    if (late != null) _openChat(late.chatId, arrived: late.photo);
+  }
+
+  /// A chat over the list, so that Back leads there.
+  void _openChat(String chatId, {PickedMedia? arrived}) {
+    final repository = _repository;
+    final navigator = _navigator.currentContext;
+    if (repository == null || navigator == null || !navigator.mounted || _leaving) return;
+    final scope = _scope(repository);
+    unawaited(scope.pages.chat(navigator, scope, chatId, fresh: true, arrived: arrived));
+  }
+
+  /// The devices, over whatever is open: an alert said that one was added.
+  void _openDevices() {
+    final repository = _repository;
+    final navigator = _navigator.currentContext;
+    if (repository == null || navigator == null || !navigator.mounted || _leaving) return;
+    final scope = _scope(repository);
+    unawaited(scope.pages.devices(navigator, scope));
   }
 
   // ------------------------------------------------------------------- settings
@@ -149,7 +279,8 @@ class _SakinaAppState extends State<SakinaApp> {
     // The server writes notifications in the language it was last told: with
     // `hello`, and with the push token.
     _socket?.reopen();
-    unawaited(_push?.languageChanged());
+    final alerts = _alerts;
+    if (alerts is PushService) unawaited(alerts.languageChanged());
   }
 
   Future<void> _setTextSize(double? value) async {
@@ -178,13 +309,14 @@ class _SakinaAppState extends State<SakinaApp> {
 
   /// Sets everything a signed-in person needs going. Waits for nothing: the
   /// screen is there with what is on the phone, and the rest comes behind it.
-  void _begin([List<ChatSummary> known = const []]) {
+  void _begin([List<ChatSummary> known = const [], Arrival? arrival]) {
     _armTokenRotation();
 
     final socket = SocketClient(
       wsUrl: widget.config.wsUrl,
       open: widget.config.openWire,
       locale: _language,
+      onBytes: _use.countWords,
     );
     // When the gateway refuses the token, ask the API client to rotate. A
     // successful rotation hands the socket its new token through
@@ -202,66 +334,60 @@ class _SakinaAppState extends State<SakinaApp> {
       onMyself: _onMyself,
       onEmail: _onEmail,
       media: _media,
+      photos: _photos,
+      network: _network,
+      arrival: arrival,
     );
 
     _socket = socket;
     _repository = repository;
+    _voices = VoicePlayer(repository: repository, media: _media);
     _ended = null;
+    if (_alerts case final FollowsChats follower) follower.follow(repository);
 
     unawaited(repository.bootstrap());
     unawaited(socket.connect(
       token: widget.session.accessToken!,
       deviceId: widget.session.deviceId,
     ));
+    // A name or a photo that was chosen without a connection.
+    unawaited(NameLater.send(_api, widget.session));
   }
 
-  Future<void> _onSignedIn() async {
+  Future<void> _onSignedIn({required bool newcomer, PublicUser? invitedBy}) async {
     // What the person before left is gone by the time this one comes in.
     await _takenDown;
-    await widget.store.claim(widget.session.userId!);
+    if (await widget.store.claim(widget.session.userId!)) await widget.settings.clear();
+    final arrival = Arrival(newcomer: newcomer, invitedBy: invitedBy);
+    await widget.store.putArrival(arrival);
     if (!mounted) return;
-    setState(_begin);
-    unawaited(_startPush());
+    _tab.value = 'chats';
+    setState(() => _begin(const [], arrival));
+    unawaited(_startAlerts());
   }
 
   void _onMyself(PublicUser me) {
     if (me.displayName == widget.session.displayName) return;
-    unawaited(widget.session.setDisplayName(me.displayName).then((_) {
-      if (mounted) setState(() {});
-    }));
+    unawaited(
+      widget.session.setDisplayName(me.displayName).then((_) => takeWhenStill(() {})),
+    );
   }
 
   void _onEmail(String email) {
     if (email == widget.session.email) return;
-    unawaited(widget.session.setEmail(email).then((_) {
-      if (mounted) setState(() {});
-    }));
+    unawaited(widget.session.setEmail(email).then((_) => takeWhenStill(() {})));
   }
 
-  Future<bool>? _pushPrepared;
-
-  /// After the first frame and once somebody is signed in, not on the splash. A
-  /// permission prompt makes far more sense once someone can see what it is they
-  /// would be notified about.
-  ///
-  /// Push is optional at build time: without a Firebase config the app still
-  /// runs, it just never notifies.
-  Future<void> _startPush() async {
-    final repository = _repository;
-    if (!widget.config.push || repository == null || _push != null) return;
-    if (!await (_pushPrepared ??= PushService.prepare())) return;
-    if (!mounted || !identical(repository, _repository) || _push != null) return;
-
-    final push = _push = PushService(
-      api: _api,
-      // A push only says which chat changed; the repository does the rest.
-      onMessageForChat: (_) => unawaited(repository.catchUp()),
-      language: _language,
-    );
+  /// After the first frame and once somebody is signed in. It asks the person
+  /// nothing: that is for a screen, with [SakinaAlerts.ask].
+  Future<void> _startAlerts() async {
+    final alerts = _alerts;
+    if (_repository == null) return;
     try {
-      await push.start(widget.session.deviceId);
+      if (alerts is PushService) await alerts.start(widget.session.deviceId);
+      await alerts.refresh();
     } catch (err) {
-      debugPrint('push did not start (${err.runtimeType})');
+      debugPrint('alerts did not start (${err.runtimeType})');
     }
   }
 
@@ -269,17 +395,25 @@ class _SakinaAppState extends State<SakinaApp> {
 
   bool _leaving = false;
   Future<void>? _takenDown;
+  Future<void>? _signingOut;
 
-  /// The person signs out.
-  Future<void> _signOut() async {
+  /// The person signs out. Done when this phone holds nothing of theirs; the
+  /// server is given five seconds in all, and hears later what it did not hear
+  /// now.
+  Future<void> _signOut() => _signingOut ??= _signOutOnce().whenComplete(() {
+        _signingOut = null;
+      });
+
+  Future<void> _signOutOnce() async {
     if (_leaving || _repository == null) return;
     _leaving = true;
     try {
-      await _attempt(_api.clearPushToken);
       // Kept until the server has heard it.
       await _attempt(() => widget.session.keepGoodbye(widget.session.refreshToken));
+      // With the sign-in goes its place in the list of phones to notify.
       await _attempt(_sayGoodbye);
       await (_takenDown = _takeDown(keepUnsent: false));
+      await _attempt(widget.settings.clear);
     } finally {
       _leaving = false;
     }
@@ -336,19 +470,29 @@ class _SakinaAppState extends State<SakinaApp> {
   }
 
   Future<void> _takeDown({required bool keepUnsent}) async {
-    final push = _push;
+    final alerts = _alerts;
     final socket = _socket;
     final repository = _repository;
+    final voices = _voices;
 
-    if (push != null) await _attempt(push.dispose);
+    if (alerts is PushService) await _attempt(alerts.stop);
+    if (alerts case final FollowsChats follower) follower.follow(null);
+    // What was typed stays with what was not sent, for the same person.
+    if (keepUnsent) {
+      if (voices != null) await _attempt(voices.desk.keep);
+      if (repository != null) await _attempt(repository.putDown);
+    } else {
+      voices?.desk.forgetAll();
+    }
     if (socket != null) await _attempt(socket.dispose);
 
     // Back to the first page, and only then another first page.
     _navigator.currentState?.popUntil((route) => route.isFirst);
-    _push = null;
     _socket = null;
     _repository = null;
+    _voices = null;
     if (mounted) setState(() {});
+    voices?.dispose();
     repository?.dispose();
 
     _api
@@ -363,52 +507,63 @@ class _SakinaAppState extends State<SakinaApp> {
 
   // -------------------------------------------------------------------- the screen
 
+  SectionScope _scope(ChatRepository repository) => SectionScope(
+        repository: repository,
+        media: _media,
+        photos: _photos,
+        pages: const SakinaSectionPages(),
+        tab: _tab,
+        settings: widget.settings,
+        network: _network,
+        use: _use,
+        alerts: _alerts,
+        voices: _voices!,
+        deviceId: widget.session.deviceId,
+        selfName: widget.session.displayName,
+        selfEmail: widget.session.email,
+        language: widget.session.language,
+        onLanguageChanged: _setLanguage,
+        themeId: _themeId,
+        onThemeChanged: _setTheme,
+        textSize: widget.session.textSize,
+        onTextSizeChanged: _setTextSize,
+        onSignOut: _signOut,
+      );
+
   @override
   Widget build(BuildContext context) {
     final repository = _repository;
     final chosenTheme = SakinaThemes.byId(_themeId);
     final introduce = widget.config.introduce;
 
-    final first = SakinaFirstPage(
+    _first = SakinaFirstPage(
       under: AuthScreen(
         api: _api,
         session: widget.session,
-        onSignedIn: () => unawaited(_onSignedIn()),
+        onSignedIn: ({required newcomer, invitedBy}) =>
+            unawaited(_onSignedIn(newcomer: newcomer, invitedBy: invitedBy)),
         onLanguageChanged: _setLanguage,
         ended: _ended,
       ),
       over: repository == null
           ? null
-          : SakinaShell(
-              key: ObjectKey(repository),
-              scope: SectionScope(
-                repository: repository,
-                media: _media,
-                photos: _photos,
-                selfName: widget.session.displayName,
-                selfEmail: widget.session.email,
-                language: widget.session.language,
-                onLanguageChanged: _setLanguage,
-                themeId: _themeId,
-                onThemeChanged: _setTheme,
-                textSize: widget.session.textSize,
-                onTextSizeChanged: _setTextSize,
-                onSignOut: () => unawaited(_signOut()),
-              ),
-            ),
+          : SakinaShell(key: ObjectKey(repository), scope: _scope(repository)),
     );
 
     return MaterialApp(
       title: 'Sakina',
       debugShowCheckedModeBanner: false,
       navigatorKey: _navigator,
-      navigatorObservers: widget.config.observers,
+      navigatorObservers: [_keyboard, ...widget.config.observers],
       // A chosen theme is served whatever the phone is set to; no choice hands
       // the decision back to the phone. `themeMode` used to be pinned to dark,
       // which made the light theme unreachable — it was fully written and no
       // user could ever see it.
-      theme: (chosenTheme ?? SakinaThemes.systemLight).build(),
-      darkTheme: (chosenTheme ?? SakinaThemes.systemDark).build(),
+      theme: SakinaThemes.of(chosenTheme ?? SakinaThemes.systemLight),
+      darkTheme: SakinaThemes.of(chosenTheme ?? SakinaThemes.systemDark),
+      // Other colours are there at once. On their way from one to the other every
+      // word and every line of the app would be built again in each frame.
+      themeAnimationStyle: AnimationStyle.noAnimation,
       themeMode: chosenTheme == null
           ? ThemeMode.system
           : (chosenTheme.brightness == Brightness.dark
@@ -422,13 +577,56 @@ class _SakinaAppState extends State<SakinaApp> {
       // first supported locale — Russian.
       locale: _locale,
       builder: (context, child) => SakinaReduceMotion(
-        child: SakinaTextSize(choice: widget.session.textSize, child: child!),
+        child: SakinaTextSize(
+          choice: widget.session.textSize,
+          child: _UnderUpdate(repository: repository, child: child!),
+        ),
       ),
-      home: introduce == null
-          ? first
-          : Builder(
-              builder: (context) => introduce(context, first, _setLanguage),
-            ),
+      // Not `home`, which would come in a page of Flutter's own: the first page
+      // moves as every other does. It is asked for again each time the app is
+      // built, and is then the newest.
+      onGenerateRoute: (settings) => settings.name == Navigator.defaultRouteName
+          ? SakinaPageRoute<void>(
+              settings: settings,
+              builder: (context) =>
+                  introduce?.call(context, _first, _setLanguage) ?? _first,
+            )
+          : null,
     );
   }
+
+  late Widget _first;
+}
+
+/// The whole app, and over it the page for one that is too old. What is beneath
+/// stays as it was and cannot be reached.
+class _UnderUpdate extends StatelessWidget {
+  const _UnderUpdate({required this.repository, required this.child});
+
+  final ChatRepository? repository;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final repository = this.repository;
+    if (repository == null) return _over(false);
+    return ListenableBuilder(
+      listenable: repository,
+      builder: (context, _) => _over(repository.mustUpdate),
+    );
+  }
+
+  Widget _over(bool outdated) => Stack(
+        fit: StackFit.expand,
+        children: [
+          ExcludeSemantics(
+            excluding: outdated,
+            child: ExcludeFocus(
+              excluding: outdated,
+              child: AbsorbPointer(absorbing: outdated, child: child),
+            ),
+          ),
+          if (outdated) Overlay.wrap(child: const UpdateScreen()),
+        ],
+      );
 }

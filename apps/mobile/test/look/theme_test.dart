@@ -294,9 +294,9 @@ void main() {
             .x;
 
     expect(radius(android.dialogTheme.shape), 28);
-    expect(radius(iphone.dialogTheme.shape), 14);
+    expect(radius(iphone.dialogTheme.shape), 30);
     expect(radius(android.bottomSheetTheme.shape), 28);
-    expect(radius(iphone.bottomSheetTheme.shape), 22);
+    expect(radius(iphone.bottomSheetTheme.shape), 34);
     expect(android.appBarTheme.toolbarHeight, 64);
     expect(iphone.appBarTheme.toolbarHeight, 56);
     expect(android.appBarTheme.centerTitle, isFalse);

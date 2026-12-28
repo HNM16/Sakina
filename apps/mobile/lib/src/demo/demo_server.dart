@@ -25,6 +25,11 @@ export 'demo_state.dart' show DemoMemory, DemoMemoryInPlace;
 /// The code that signs anybody in.
 const demoCode = '111111';
 
+/// The address, or rather the beginning of any, that signs in somebody who has
+/// no account yet, and the invitation the server then asks for.
+const demoNewcomer = 'new@';
+const demoInvitation = 'TEST2345';
+
 /// The host that every address of the demo is under. It never resolves.
 const demoHost = 'demo.invalid';
 
@@ -83,16 +88,45 @@ class DemoServer {
   DemoState? _loaded;
   Future<DemoState>? _loading;
 
-  /// Bytes that were uploaded, and drawings already painted, by key.
+  /// Drawings already painted and documents already made, by key. What somebody
+  /// sent is with [_memory].
   final Map<String, Uint8List> _bytes = {};
 
   /// Upload addresses given out: key to the largest size it takes.
   final Map<String, int> _tickets = {};
 
+  bool _offline = false;
+
+  /// Whether there is no way to the server. What is open then breaks off, and
+  /// nothing new gets through.
+  bool get offline => _offline;
+  set offline(bool value) {
+    if (_offline == value) return;
+    _offline = value;
+    if (!value) return;
+    for (final wire in _wires.toList()) {
+      wire.breakOff();
+      _closed(wire);
+    }
+    _cut.complete();
+    _cut = Completer<void>();
+  }
+
+  /// Completes when the way to the server is lost.
+  Completer<void> _cut = Completer<void>();
+
+  /// Whether the server is reached and says nothing: every question waits until
+  /// whoever asked gives up, and nothing comes over the socket.
+  bool silent = false;
+
   final Set<_DemoWire> _wires = {};
   final Set<Timer> _waits = {};
   final List<_Later> _later = [];
   final Random _random = Random(11);
+
+  /// Never the same twice, or a message of this start would take the place of
+  /// one from the last.
+  final Random _ids = Random();
   final Map<String, Future<void>> _inTurn = {};
 
   /// The first message to Умед in each start does not go.
@@ -104,6 +138,7 @@ class DemoServer {
 
   Future<Wire> open(Uri address) async {
     await _wait(_latency());
+    if (_offline) throw http.ClientException('the demo is without a network', address);
     final wire = _DemoWire(this);
     _wires.add(wire);
     return wire;
@@ -143,6 +178,21 @@ class DemoServer {
     });
     _waits.add(timer);
     return done.future;
+  }
+
+  /// Somebody writes a little after the app has left the front, so that the
+  /// trial app shows what an alert looks like.
+  void writesWhileAway() {
+    unawaited(_state().then((s) {
+      _after(10, () {
+        final from = demoPerson('ocha');
+        final chat = _directWith(s, from.id);
+        final message =
+            _append(chat, from.id, {'type': 'text', 'text': from.answers.first});
+        _pushChat(s, chat);
+        _push('message', message);
+      });
+    }));
   }
 
   void _after(num seconds, void Function() act) {
@@ -193,10 +243,10 @@ class DemoServer {
   void _save() {
     final state = _loaded;
     if (state == null || _disposed) return;
-    unawaited(_memory.write(jsonEncode(state.toJson())).catchError((Object err) {
-      debugPrint('demo: could not keep what happened: $err');
-    }));
+    unawaited(_memory.write(jsonEncode(state.toJson())).catchError(_notKept));
   }
+
+  void _notKept(Object err) => debugPrint('demo: could not keep what happened: $err');
 
   int get _ms => now().millisecondsSinceEpoch;
 
@@ -299,6 +349,7 @@ class DemoServer {
       'unread': unread,
       'change_seq': chat.changeSeq,
       'hide_seq': chat.hideSeq,
+      if (chat.kind == 'group') 'new_members_see_history': chat.openToNew,
       if (_blockedChat(s, chat)) 'blocked': true,
     };
   }
@@ -325,7 +376,7 @@ class DemoServer {
     return message;
   }
 
-  String _newId() => demoId(0x80000000 + _random.nextInt(0x7fffffff));
+  String _newId() => demoId(0x80000000 + _ids.nextInt(0x7fffffff));
 
   /// A notice in the thread, sent on as any message is.
   void _notice(DemoChat chat, String event, Map<String, String> meta) {
@@ -345,6 +396,7 @@ class DemoServer {
   }
 
   void _frame(_DemoWire wire, String text) {
+    if (silent) return;
     Map<String, dynamic> frame;
     try {
       frame = jsonDecode(text) as Map<String, dynamic>;
@@ -538,6 +590,9 @@ class DemoServer {
     });
   }
 
+  /// How many messages one answer to `sync` has.
+  static const _atOnce = 200;
+
   void _sync(DemoState s, _DemoWire wire, Map<String, dynamic> d) {
     for (final raw in (d['cursors'] as List? ?? const [])) {
       final cursor = Map<String, dynamic>.from(raw as Map);
@@ -556,17 +611,18 @@ class DemoServer {
       void answer() {
         final changeSeq = (cursor['change_seq'] as num?)?.toInt();
         final hideSeq = (cursor['hide_seq'] as num?)?.toInt();
+        final missed = [
+          for (final m in chat.messages)
+            if ((m['seq'] as int) > lastSeq) m,
+        ];
         wire.add({
           't': 'sync',
           'd': {
             'chat_id': chat.id,
             'messages': [
-              for (final m in chat.messages
-                  .where((m) => (m['seq'] as int) > lastSeq)
-                  .take(200))
-                _view(chat, m),
+              for (final m in missed.take(_atOnce)) _view(chat, m),
             ],
-            'has_more': false,
+            'has_more': missed.length > _atOnce,
             if (changeSeq != null || hideSeq != null)
               ..._changes(chat, changeSeq ?? chat.changeSeq, hideSeq ?? chat.hideSeq, lastSeq),
           },
@@ -602,17 +658,43 @@ class DemoServer {
 
   // --- HTTP ------------------------------------------------------------------
 
-  Future<http.StreamedResponse> _request(http.BaseRequest request) async {
-    final sent = await request.finalize().toBytes();
+  /// The answer to [request], unless whoever asked gives up or the network goes
+  /// before it is there.
+  Future<http.StreamedResponse> _request(http.BaseRequest request) {
     final url = request.url;
-    final path = url.pathSegments;
     if (url.host != demoHost) {
       throw http.ClientException('the demo has no network', url);
     }
-
-    if (path.length > 1 && path.first == 'media') {
-      return _storage(request, path.skip(1).join('/'), sent);
+    final lost = http.ClientException('the demo is without a network', url);
+    final given = Completer<http.StreamedResponse>();
+    void end(Object why) {
+      if (!given.isCompleted) given.completeError(why);
     }
+
+    if (request case http.Abortable(:final abortTrigger?)) {
+      unawaited(abortTrigger.then((_) => end(http.RequestAbortedException(url))));
+    }
+    if (_offline) {
+      unawaited(_wait(_latency()).then((_) => end(lost)));
+      return given.future;
+    }
+    unawaited(_cut.future.then((_) => end(lost)));
+    unawaited(_answerTo(request, () => given.isCompleted).then<void>((answer) {
+      if (!given.isCompleted && !silent) given.complete(answer);
+    }, onError: end));
+    return given.future;
+  }
+
+  /// [gone] says whether nobody waits for the answer any more.
+  Future<http.StreamedResponse> _answerTo(
+      http.BaseRequest request, bool Function() gone) async {
+    final url = request.url;
+    final path = url.pathSegments;
+    if (path.length > 1 && path.first == 'media') {
+      return _storage(request, path.skip(1).join('/'), gone);
+    }
+
+    final sent = await request.finalize().toBytes();
 
     final slow = request.method == 'GET' &&
         path.length == 4 &&
@@ -686,8 +768,8 @@ class DemoServer {
       ('PATCH', ['me']) => _changeMe(s, body),
       ('PUT', ['me', 'photo']) => _setMyPhoto(s, '${body['key']}'),
       ('DELETE', ['me', 'photo']) => _setMyPhoto(s, null),
-      ('GET', ['me', 'link']) => _ok({'token': 'demo-link-${s.linkNumber}'}),
-      ('POST', ['me', 'link']) => _ok({'token': 'demo-link-${++s.linkNumber}'}),
+      ('GET', ['me', 'link']) => _ok({'token': 'demo-link-to-me-${s.linkNumber}'}),
+      ('POST', ['me', 'link']) => _ok({'token': 'demo-link-to-me-${++s.linkNumber}'}),
       ('POST' || 'DELETE', ['devices', 'push-token']) => _done,
       ('POST', ['devices', 'code']) => _ok(_codeSent()),
       ('DELETE', ['devices', 'others']) => _signOutOthers(s, body),
@@ -761,29 +843,44 @@ class DemoServer {
     final device = Map<String, dynamic>.from(body['device'] as Map);
     final email = '${(body['identity'] as Map)['value']}';
     final old = _loaded;
-    final s = DemoState.fresh(now(),
-        email: email, deviceId: '${device['device_id']}'.toLowerCase());
+    final newcomer = email.toLowerCase().startsWith(demoNewcomer);
+    if (newcomer) _checkInvitation(body['invite_code']);
+    final id = '${device['device_id']}'.toLowerCase();
+    final s = newcomer
+        ? DemoState.newcomer(now(), email: email, deviceId: id)
+        : DemoState.fresh(now(), email: email, deviceId: id);
     final name = '${device['name'] ?? ''}'.trim();
     if (name.isNotEmpty) {
       s.devices.first['name'] = name.length > 40 ? name.substring(0, 40) : name;
     }
     s
       ..tokens = old?.tokens ?? 0
-      ..madinaWrites = true
-      ..toSeed = true;
+      ..madinaWrites = !newcomer
+      ..toSeed = !newcomer;
     _later
       ..forEach((task) => task.timer?.cancel())
       ..clear();
     _madinaQueued = false;
     _bytes.clear();
+    unawaited(_memory.letGo().catchError(_notKept));
     _loaded = s;
     final answer = _ok({
       'user': _user(s, demoMe),
       'tokens': _tokens(s),
-      'is_new_user': false,
+      'is_new_user': newcomer,
+      if (newcomer) 'invited_by': _user(s, demoPerson('zarina').id),
     });
     _save();
     return answer;
+  }
+
+  /// Somebody new needs an invitation. Spaces, dashes and small letters in it
+  /// are read past.
+  void _checkInvitation(Object? typed) {
+    final code = '${typed ?? ''}'.toUpperCase().replaceAll(RegExp('[^A-Z0-9]'), '');
+    if (code == demoInvitation) return;
+    throw _Refusal(403, 'forbidden', 'an invite is needed',
+        {'invite': code.isEmpty ? 'required' : 'unknown'});
   }
 
   _Answer _refresh(DemoState s, Map<String, dynamic> body) {
@@ -808,14 +905,14 @@ class DemoServer {
     s
       ..invited = true
       ..invitedAt ??= _ms;
-    return _ok({'code': 'DEMO2345', 'remaining_uses': 5}, 201);
+    return _ok({'code': demoInvitation, 'remaining_uses': 5}, 201);
   }
 
   _Answer _invites(DemoState s) => _ok({
         'invites': [
           if (s.invited)
             {
-              'code': 'DEMO2345',
+              'code': demoInvitation,
               'remaining_uses': 5,
               'note': null,
               'created_at': s.invitedAt,
@@ -888,7 +985,7 @@ class DemoServer {
   }
 
   _Answer _setMyPhoto(DemoState s, String? key) {
-    if (key != null) _checkPhoto(key);
+    if (key != null) _checkPhoto(s, key);
     s.photo = key;
     _push('user', _user(s, demoMe));
     return _ok({'user': _meUser(s)});
@@ -976,7 +1073,7 @@ class DemoServer {
   }
 
   _Answer _findLink(DemoState s, String token) {
-    if (token != 'demo-link-${s.linkNumber}') throw _notFound;
+    if (token != 'demo-link-to-me-${s.linkNumber}') throw _notFound;
     return _ok({'kind': 'person', 'user': _card(s, demoMe)});
   }
 
@@ -1133,6 +1230,13 @@ class DemoServer {
       final name = body['username'] == null ? null : _typedName(body['username']);
       if (name != null && _statusOf(s, name, chat.id) == 'taken') throw _takenName(name);
       chat.username = name;
+    }
+    if (body['new_members_see_history'] case final bool open) {
+      if (chat.kind != 'group') throw _bad('a channel is open to whoever joins it');
+      if (chat.role != 'owner') {
+        throw const _Refusal(403, 'forbidden', 'only the owner can change what new members see');
+      }
+      chat.openToNew = open;
     }
     if (body.containsKey('description')) {
       final about = '${body['description'] ?? ''}'.trim();
@@ -1386,7 +1490,7 @@ class DemoServer {
     if (!key.startsWith('chat/${chat.id}/')) {
       throw const _Refusal(403, 'forbidden', 'that key does not belong to this chat');
     }
-    if (!_bytes.containsKey(key) && !_files.containsKey(key)) {
+    if (!s.uploads.contains(key) && !_files.containsKey(key)) {
       throw const _Refusal(404, 'not_found', 'media not found');
     }
     return _ok({
@@ -1413,8 +1517,8 @@ class DemoServer {
     }, 201);
   }
 
-  void _checkPhoto(String key) {
-    if (!_bytes.containsKey('$key/large') || !_bytes.containsKey('$key/small')) {
+  void _checkPhoto(DemoState s, String key) {
+    if (!s.uploads.contains('$key/large') || !s.uploads.contains('$key/small')) {
       throw _bad('upload both files of the photo first');
     }
   }
@@ -1422,7 +1526,7 @@ class DemoServer {
   _Answer _setChatPhoto(DemoState s, DemoChat chat, String? key) {
     _admin(chat);
     if (chat.kind == 'direct') throw _bad('a direct chat has no picture of its own');
-    if (key != null) _checkPhoto(key);
+    if (key != null) _checkPhoto(s, key);
     chat.avatarKey = key;
     _pushChat(s, chat);
     return _ok(_summary(s, chat));
@@ -1431,7 +1535,7 @@ class DemoServer {
   _Answer _photoAddress(DemoState s, Map<String, String> query) {
     final key = query['key'] ?? '';
     final size = query['size'] == 'small' ? 'small' : 'large';
-    final known = demoPhotoKeys.containsKey(key) || _bytes.containsKey('$key/$size');
+    final known = demoPhotoKeys.containsKey(key) || s.uploads.contains('$key/$size');
     final shown = key == s.photo ||
         demoPeople.any((p) => demoPhotoKey(p.art) == key) ||
         s.chats.values.any((c) => c.joined && c.avatarKey == key);
@@ -1448,6 +1552,7 @@ class DemoServer {
   Future<Uint8List?> _make(String key) async {
     final held = _bytes[key];
     if (held != null) return held;
+    if (_loaded?.uploads.contains(key) ?? false) return _memory.kept(key);
 
     final cut = key.lastIndexOf('/');
     final art = cut < 0 ? null : demoPhotoKeys[key.substring(0, cut)];
@@ -1461,16 +1566,38 @@ class DemoServer {
     if (file == null) return null;
     final wide = file.art == 'map';
     return _bytes[key] = switch (file.kind) {
-      'voice' => demoSound(file.size),
+      'voice' => demoSound(file.seconds, file.wave),
       'pdf' => demoDocument(file.size),
       'thumb' => await demoDrawing(file.art!, 240, wide ? 135 : 180),
       _ => padPng(await demoDrawing(file.art!, 960, wide ? 540 : 720), file.size),
     };
   }
 
+  /// Takes a file in as it comes, a small one in two seconds and a large one in
+  /// eight at most. What nobody waits for is let go of. Null when it is larger
+  /// than was said.
+  Future<Uint8List?> _takeIn(
+      http.BaseRequest request, int max, bool Function() gone) async {
+    final taken = BytesBuilder(copy: false);
+    final whole = max / (1024 * 1024);
+    final lasts = (2 + whole).clamp(2, 8);
+    await for (final piece in request.finalize()) {
+      if (gone()) return null;
+      // Sixteen kilobytes at a time, as a phone hands them over.
+      for (var from = 0; from < piece.length; from += 16 * 1024) {
+        final part = min(16 * 1024, piece.length - from);
+        await _wait(_seconds(lasts * part / max));
+        if (gone()) return null;
+      }
+      taken.add(piece);
+      if (taken.length > max) return null;
+    }
+    return taken.takeBytes();
+  }
+
   /// The file store: the address itself is the permission.
   Future<http.StreamedResponse> _storage(
-      http.BaseRequest request, String key, Uint8List sent) async {
+      http.BaseRequest request, String key, bool Function() gone) async {
     http.StreamedResponse empty(int status) => http.StreamedResponse(
         const Stream.empty(), status,
         contentLength: 0, request: request);
@@ -1478,8 +1605,11 @@ class DemoServer {
     await _wait(_latency());
     if (request.method == 'PUT') {
       final max = _tickets[key];
-      if (max == null || sent.length > max) return empty(403);
-      _bytes[key] = sent;
+      final sent = max == null ? null : await _takeIn(request, max, gone);
+      if (sent == null) return empty(403);
+      await _memory.keep(key, sent);
+      _loaded?.uploads.add(key);
+      _save();
       return empty(204);
     }
     final bytes = await _make(key);
@@ -1499,6 +1629,7 @@ class DemoServer {
     final step = max(1, (bytes.length / count).ceil());
     for (var from = 0; from < bytes.length; from += step) {
       await _wait(_seconds(2 / count));
+      if (_offline) throw http.ClientException('the demo is without a network');
       yield Uint8List.sublistView(bytes, from, min(bytes.length, from + step));
     }
   }
@@ -1520,12 +1651,13 @@ class _DemoWire implements Wire {
   final _out = StreamController<String>();
   bool greeted = false;
   bool _closed = false;
+  bool _broken = false;
 
   @override
   Stream<String> get frames => _out.stream;
 
   @override
-  int? get closeCode => _closed ? 1000 : null;
+  int? get closeCode => _broken ? 1006 : (_closed ? 1000 : null);
 
   @override
   void send(String text) {
@@ -1533,7 +1665,7 @@ class _DemoWire implements Wire {
   }
 
   void add(Map<String, Object?> frame) {
-    if (!_closed) _out.add(jsonEncode(frame));
+    if (!_closed && !_server.silent) _out.add(jsonEncode(frame));
   }
 
   void error(String code, String message, [Object? ref]) => add({
@@ -1546,6 +1678,12 @@ class _DemoWire implements Wire {
     _closed = true;
     // Not awaited: with nobody listening it would never complete.
     unawaited(_out.close());
+  }
+
+  /// The network went from under it.
+  void breakOff() {
+    _broken = true;
+    end();
   }
 
   @override

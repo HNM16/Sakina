@@ -1,5 +1,7 @@
 // MOTION: SECTION — the sections stand side by side and the strip moves
 // sideways. Nothing fades, and the bar stands still.
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 
@@ -7,6 +9,8 @@ import '../chat_repository.dart';
 import '../l10n.dart';
 import '../layout.dart';
 import '../motion.dart';
+import '../still.dart';
+import 'moving.dart';
 import 'sections/section.dart';
 import 'sections/sections.dart';
 import 'tab_bar.dart';
@@ -50,6 +54,7 @@ class _SakinaShellState extends State<SakinaShell>
   late final AnimationController _strip = AnimationController(
     vsync: this,
     upperBound: sakinaSections.length - 1,
+    value: _index.toDouble(),
   );
 
   /// One for each section, for a tap on the tab one is in.
@@ -59,7 +64,7 @@ class _SakinaShellState extends State<SakinaShell>
   late final _waiting = ValueNotifier<int>(_count());
   final _reading = _Reading();
 
-  int _index = 0;
+  late int _index = math.max(0, _named(_tab.value));
 
   /// The sections out of sight come after the first frame.
   bool _all = false;
@@ -68,9 +73,16 @@ class _SakinaShellState extends State<SakinaShell>
   bool _moving = false;
 
   /// The section the strip last stood still at.
-  int _at = 0;
+  late int _at = _index;
+
+  /// Lets go of the page this one waits for, or null.
+  VoidCallback? _covering;
 
   ChatRepository get _repository => widget.scope.repository;
+  ValueNotifier<String> get _tab => widget.scope.tab;
+
+  static int _named(String id) =>
+      sakinaSections.indexWhere((section) => section.id == id);
 
   List<Widget> _build() => [
         for (final (index, section) in sakinaSections.indexed)
@@ -84,6 +96,7 @@ class _SakinaShellState extends State<SakinaShell>
   void initState() {
     super.initState();
     _repository.addListener(_recount);
+    _tab.addListener(_follow);
     _strip.addStatusListener(_onStrip);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && !_all) setState(() => _all = true);
@@ -98,11 +111,19 @@ class _SakinaShellState extends State<SakinaShell>
     _repository.addListener(_recount);
     _sections = _build();
     _waiting.value = _count();
+    if (old.scope.tab != _tab) {
+      old.scope.tab.removeListener(_follow);
+      _tab.addListener(_follow);
+      _follow();
+    }
   }
 
   @override
   void dispose() {
     _repository.removeListener(_recount);
+    _tab.removeListener(_follow);
+    _covering?.call();
+    Stillness.ends(this);
     _strip.dispose();
     _waiting.dispose();
     _reading.dispose();
@@ -132,10 +153,12 @@ class _SakinaShellState extends State<SakinaShell>
           _moving = false;
           _at = _index;
         });
+        Stillness.ends(this);
       }
     });
   }
 
+  /// A tap on the bar, or Back.
   void _select(int next) {
     _reading.open();
     if (next == _index) {
@@ -143,17 +166,66 @@ class _SakinaShellState extends State<SakinaShell>
       return;
     }
     SakinaHaptics.threshold(context);
-    final still = SakinaMotion.reduced(context);
+    _tab.value = sakinaSections[next].id;
+  }
+
+  /// The section the app says is shown, whoever said it.
+  void _follow() {
+    final next = _named(_tab.value);
+    if (next < 0 || next == _index) return;
+    _reading.open();
+    final route = RouteHere.of(context);
+    if (SakinaMotion.reduced(context)) {
+      _stand(next);
+    } else if (route == null || route.isCurrent) {
+      _move(next);
+    } else {
+      _standUnder(route.secondaryAnimation!);
+    }
+  }
+
+  /// A page lies over this one, or is on its way there. Nothing slides under
+  /// it, and nothing changes while there is still something to see.
+  void _standUnder(Animation<double> page) {
+    _covering?.call();
+    _covering = null;
+    void there() {
+      final next = _named(_tab.value);
+      if (next >= 0 && next != _index) _stand(next);
+    }
+
+    if (!page.isAnimating) return there();
+    void onStatus(AnimationStatus status) {
+      if (status.isAnimating) return;
+      _covering?.call();
+      _covering = null;
+      // The page is in place when the frame that put it there is over.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) there();
+      });
+    }
+
+    page.addStatusListener(onStatus);
+    _covering = () => page.removeStatusListener(onStatus);
+  }
+
+  void _stand(int next) {
+    setState(() {
+      _index = _at = next;
+      _all = true;
+      _moving = false;
+    });
+    Stillness.ends(this);
+    _strip.value = next.toDouble();
+  }
+
+  void _move(int next) {
     setState(() {
       _index = next;
       _all = true;
-      _moving = !still;
-      if (still) _at = next;
+      _moving = true;
     });
-    if (still) {
-      _strip.value = next.toDouble();
-      return;
-    }
+    Stillness.begins(this);
     final from = _strip.value;
     _strip.animateWith(
       SakinaRun(

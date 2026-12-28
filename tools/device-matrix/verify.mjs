@@ -109,7 +109,6 @@ function layoutFor(width) {
     detailPaneWidth,
     gutter,
     gap: isNarrow ? 10 : 14,
-    avatarSize: 52,
     contentMaxWidth: Math.min(detailPaneWidth, READABLE),
     bubbleMaxWidth: (available) =>
       Math.min(available * (isNarrow ? 0.86 : 0.82), READABLE * 0.8),

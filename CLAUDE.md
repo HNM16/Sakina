@@ -19,10 +19,10 @@ colour, type and the mark. Guardrail G8 in the skill says an existing system
 overrides its defaults list — this is that system.
 
 **The owner chose black and white "for now" on 26 December 2026.** The design in
-`docs/design/app/kit/tokens.css` has it; `theme.dart` follows when the approved
-design is built. Until then the accent was firuza (`#32BBC8`), the glaze on
-Samanid tilework; the owner found it too close to WhatsApp. Do not bring it back,
-or pick another colour, on your own.
+`docs/design/app/kit/tokens.css` has it, and so does `theme.dart` since the
+approved screens were built. Before that the accent was firuza (`#32BBC8`), the
+glaze on Samanid tilework; the owner found it too close to WhatsApp. Do not bring
+it back, or pick another colour, on your own.
 
 Two things that look like tells and are not:
 

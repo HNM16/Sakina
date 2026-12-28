@@ -138,8 +138,9 @@ extension SakinaAccount on ApiClient {
     return readAnswer(res, ChatSummary.fromJson);
   }
 
-  Future<void> removeChatPhoto(String chatId) async {
-    await call('DELETE', '/v1/chats/${_segment(chatId)}/photo');
+  Future<ChatSummary> removeChatPhoto(String chatId) async {
+    final res = await call('DELETE', '/v1/chats/${_segment(chatId)}/photo');
+    return readAnswer(res, ChatSummary.fromJson);
   }
 
   /// One size of a photo, made by the phone. A picture it cannot read is
@@ -164,6 +165,7 @@ extension SakinaAccount on ApiClient {
       final request = http.Request(to.method, Uri.parse(to.url))
         ..headers.addAll(to.headers)
         ..bodyBytes = bytes;
+      onPhotoBytes?.call(bytes.length);
       final answer = await client.send(request).timeout(_uploadTimeout);
       await answer.stream.drain<void>().timeout(_uploadTimeout);
       status = answer.statusCode;

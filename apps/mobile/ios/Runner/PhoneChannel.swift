@@ -1,5 +1,7 @@
+import AVFoundation
 import Flutter
 import ImageIO
+import Photos
 import UIKit
 import UniformTypeIdentifiers
 
@@ -31,6 +33,30 @@ final class PhoneChannel: NSObject, UIDocumentInteractionControllerDelegate {
       result(openFile(arguments["path"] as? String, mime: arguments["mime"] as? String))
     case "cleanJpeg":
       cleanJpeg(arguments, result: result)
+    case "smallerPicture":
+      smallerPicture(arguments, result: result)
+    case "measure":
+      measure(arguments, result: result)
+    case "saveToGallery":
+      saveToGallery(arguments, result: result)
+    case "share":
+      share(arguments["text"] as? String ?? "")
+      result(nil)
+    case "openWeb":
+      openWeb(arguments["address"] as? String ?? "", result: result)
+    case "openSettings":
+      open(UIApplication.openSettingsURLString)
+      result(nil)
+    case "openAlertSettings":
+      if #available(iOS 16.0, *) {
+        open(UIApplication.openNotificationSettingsURLString)
+      } else {
+        open(UIApplication.openSettingsURLString)
+      }
+      result(nil)
+    case "keepScreenOn":
+      UIApplication.shared.isIdleTimerDisabled = arguments["on"] as? Bool ?? false
+      result(nil)
     default:
       result(FlutterMethodNotImplemented)
     }
@@ -137,6 +163,164 @@ final class PhoneChannel: NSObject, UIDocumentInteractionControllerDelegate {
       controller = next
     }
     return controller
+  }
+
+  // MARK: - Out of the app
+
+  /// The phone's own sheet. It takes a text and nothing else.
+  private func share(_ text: String) {
+    guard !text.isEmpty, let front = Self.frontController() else { return }
+    let sheet = UIActivityViewController(activityItems: [text], applicationActivities: nil)
+    // Where it would hang from on a screen wide enough for that.
+    sheet.popoverPresentationController?.sourceView = front.view
+    front.present(sheet, animated: true)
+  }
+
+  /// Only addresses of the web go out.
+  private func openWeb(_ address: String, result: @escaping FlutterResult) {
+    guard let url = URL(string: address), let scheme = url.scheme?.lowercased(),
+      scheme == "https" || scheme == "http", url.host?.isEmpty == false
+    else {
+      result(false)
+      return
+    }
+    UIApplication.shared.open(url, options: [:]) { result($0) }
+  }
+
+  private func open(_ address: String) {
+    guard let url = URL(string: address) else { return }
+    UIApplication.shared.open(url)
+  }
+
+  // MARK: - Pictures and videos
+
+  /// A new JPEG file made to be sent, with its width and height.
+  private func smallerPicture(_ arguments: [String: Any], result: @escaping FlutterResult) {
+    guard let path = arguments["path"] as? String,
+      let longestSide = arguments["longestSide"] as? Int,
+      let quality = arguments["quality"] as? Int,
+      longestSide > 0, (1...100).contains(quality)
+    else {
+      result(FlutterError(code: "unreadable", message: "path, side and quality", details: nil))
+      return
+    }
+    DispatchQueue.global(qos: .userInitiated).async {
+      let made = Self.smaller(path, longestSide: longestSide, quality: quality)
+      DispatchQueue.main.async {
+        if let made = made {
+          result(made)
+        } else {
+          result(FlutterError(code: "unreadable", message: "not a picture", details: nil))
+        }
+      }
+    }
+  }
+
+  private static func smaller(_ path: String, longestSide: Int, quality: Int) -> [String: Any]? {
+    guard let picture = upright(path, longestSide: longestSide),
+      let jpeg = picture.jpegData(compressionQuality: CGFloat(quality) / 100),
+      let bytes = strip(jpeg), let file = keepReady(bytes)
+    else { return nil }
+    return [
+      "path": file.path, "width": Int(picture.size.width), "height": Int(picture.size.height),
+    ]
+  }
+
+  /// A picture that was made and never sent goes after a day. When it was made
+  /// stands in its name.
+  private static func keepReady(_ bytes: Data) -> URL? {
+    let files = FileManager.default
+    guard let caches = files.urls(for: .cachesDirectory, in: .userDomainMask).first else {
+      return nil
+    }
+    let folder = caches.appendingPathComponent("ready")
+    try? files.createDirectory(at: folder, withIntermediateDirectories: true)
+    let now = Int(Date().timeIntervalSince1970)
+    for name in (try? files.contentsOfDirectory(atPath: folder.path)) ?? [] {
+      let made = Int(name.prefix { $0 != "-" }) ?? 0
+      if made < now - 24 * 60 * 60 {
+        try? files.removeItem(at: folder.appendingPathComponent(name))
+      }
+    }
+    let file = folder.appendingPathComponent("\(now)-\(UUID().uuidString).jpg")
+    do {
+      try bytes.write(to: file)
+      return file
+    } catch {
+      return nil
+    }
+  }
+
+  /// How wide and high a picture or a video is as it is seen, and how long.
+  private func measure(_ arguments: [String: Any], result: @escaping FlutterResult) {
+    guard let path = arguments["path"] as? String else {
+      result(nil)
+      return
+    }
+    let video = arguments["video"] as? Bool ?? false
+    DispatchQueue.global(qos: .userInitiated).async {
+      let url = URL(fileURLWithPath: path)
+      let answer: [String: Int]? = video ? Self.measureVideo(url) : Self.measurePicture(url)
+      DispatchQueue.main.async { result(answer) }
+    }
+  }
+
+  private static func measurePicture(_ url: URL) -> [String: Int]? {
+    guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+      let about = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+      let width = about[kCGImagePropertyPixelWidth] as? Int,
+      let height = about[kCGImagePropertyPixelHeight] as? Int
+    else { return nil }
+    // From 5 on it lies on its side.
+    let lying = (about[kCGImagePropertyOrientation] as? Int ?? 1) >= 5
+    return ["width": lying ? height : width, "height": lying ? width : height]
+  }
+
+  private static func measureVideo(_ url: URL) -> [String: Int] {
+    let film = AVURLAsset(url: url)
+    var answer: [String: Int] = [:]
+    let seconds = CMTimeGetSeconds(film.duration)
+    if seconds.isFinite { answer["durationMs"] = Int(seconds * 1000) }
+    if let track = film.tracks(withMediaType: .video).first {
+      let seen = track.naturalSize.applying(track.preferredTransform)
+      answer["width"] = Int(abs(seen.width))
+      answer["height"] = Int(abs(seen.height))
+    }
+    return answer
+  }
+
+  // MARK: - The person's photos
+
+  /// Only adds: the app does not see what else is there.
+  private func saveToGallery(_ arguments: [String: Any], result: @escaping FlutterResult) {
+    let mime = arguments["mime"] as? String ?? ""
+    guard let path = arguments["path"] as? String,
+      FileManager.default.fileExists(atPath: path),
+      mime.hasPrefix("image/") || mime.hasPrefix("video/")
+    else {
+      result(FlutterError(code: "failed", message: "not a picture or a video", details: nil))
+      return
+    }
+    let file = URL(fileURLWithPath: path)
+    let name = arguments["name"] as? String
+    PHPhotoLibrary.requestAuthorization(for: .addOnly) { allowed in
+      guard allowed == .authorized || allowed == .limited else {
+        DispatchQueue.main.async {
+          result(FlutterError(code: "denied", message: "not allowed by the person", details: nil))
+        }
+        return
+      }
+      PHPhotoLibrary.shared().performChanges({
+        let options = PHAssetResourceCreationOptions()
+        options.originalFilename = name
+        PHAssetCreationRequest.forAsset()
+          .addResource(with: mime.hasPrefix("video/") ? .video : .photo, fileURL: file, options: options)
+      }) { done, _ in
+        DispatchQueue.main.async {
+          result(done ? nil : FlutterError(code: "failed", message: "not written", details: nil))
+        }
+      }
+    }
   }
 
   // MARK: - A clean JPEG

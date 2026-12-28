@@ -9,7 +9,9 @@ import 'package:flutter/services.dart' show PredictiveBackEvent;
 
 import '../layout.dart';
 import '../motion.dart';
+import '../still.dart';
 import '../theme.dart';
+import 'moving.dart';
 
 /// How one page goes over another, everywhere in the app.
 ///
@@ -95,6 +97,8 @@ class SakinaPageRoute<T> extends PageRoute<T>
   bool canTransitionFrom(TransitionRoute<dynamic> previousRoute) =>
       previousRoute is PageRoute;
 
+  final _picture = KeptPicture();
+
   @override
   Widget buildTransitions(
     BuildContext context,
@@ -102,8 +106,13 @@ class SakinaPageRoute<T> extends PageRoute<T>
     Animation<double> secondaryAnimation,
     Widget child,
   ) =>
-      const SakinaPageTransitions()
-          .buildTransitions(this, context, animation, secondaryAnimation, child);
+      _picture.of(
+        animation,
+        secondaryAnimation,
+        child,
+        () => const SakinaPageTransitions()
+            .buildTransitions(this, context, animation, secondaryAnimation, child),
+      );
 }
 
 /// The first page of the app: [over] when there is one, and [under] otherwise.
@@ -132,6 +141,13 @@ class _SakinaFirstPageState extends State<SakinaFirstPage>
     vsync: this,
     value: widget.over == null ? 0 : 1,
   )..addStatusListener(_onStatus);
+  late final Crossing _crossing = Crossing(_place);
+
+  @override
+  void initState() {
+    super.initState();
+    _crossing;
+  }
 
   @override
   void didUpdateWidget(SakinaFirstPage old) {
@@ -165,6 +181,7 @@ class _SakinaFirstPageState extends State<SakinaFirstPage>
 
   @override
   void dispose() {
+    _crossing.dispose();
     _place.dispose();
     super.dispose();
   }
@@ -175,20 +192,15 @@ class _SakinaFirstPageState extends State<SakinaFirstPage>
     required Widget child,
   }) {
     final back = Directionality.of(context) == TextDirection.rtl ? -1.0 : 1.0;
-    return AnimatedBuilder(
-      animation: _place,
-      builder: (context, child) => FractionalTranslation(
-        translation: Offset(at(_place.value) * back, 0),
-        child: child,
-      ),
-      child: RepaintBoundary(
-        child: TickerMode(
-          enabled: stays,
-          // The one that goes lets go of the keyboard with it.
-          child: ExcludeFocus(
-            excluding: !stays,
-            child: ExcludeSemantics(excluding: !stays, child: child),
-          ),
+    return Moved.aside(
+      on: _place,
+      by: (size) => Offset(at(_place.value) * back * size.width, 0),
+      child: TickerMode(
+        enabled: stays,
+        // The one that goes lets go of the keyboard with it.
+        child: ExcludeFocus(
+          excluding: !stays,
+          child: ExcludeSemantics(excluding: !stays, child: child),
         ),
       ),
     );
@@ -327,8 +339,6 @@ class _PagePictureState extends State<_PagePicture> with WidgetsBindingObserver 
   final _held = ValueNotifier<bool>(false);
   Timer? _guard;
 
-  EdgeInsets _keyboard = EdgeInsets.zero;
-
   /// From the moment a finger takes the page until it is in place again.
   bool _touched = false;
 
@@ -348,11 +358,15 @@ class _PagePictureState extends State<_PagePicture> with WidgetsBindingObserver 
 
   bool _begun = false;
 
+  late final Crossing _crossing;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    widget.animation.addStatusListener(_onOwn);
     widget.above.addStatusListener(_onAbove);
+    _crossing = Crossing(widget.animation);
     // Asked of the route and not of its controller: with nothing to move that
     // one has arrived before the page is first built.
     if (!_route.isFirst) _guardTaps();
@@ -384,6 +398,10 @@ class _PagePictureState extends State<_PagePicture> with WidgetsBindingObserver 
   @override
   void didUpdateWidget(_PagePicture old) {
     super.didUpdateWidget(old);
+    if (old.animation != widget.animation) {
+      old.animation.removeStatusListener(_onOwn);
+      widget.animation.addStatusListener(_onOwn);
+    }
     if (old.above != widget.above) {
       old.above.removeStatusListener(_onAbove);
       widget.above.addStatusListener(_onAbove);
@@ -393,7 +411,9 @@ class _PagePictureState extends State<_PagePicture> with WidgetsBindingObserver 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    widget.animation.removeStatusListener(_onOwn);
     widget.above.removeStatusListener(_onAbove);
+    _crossing.dispose();
     _guard?.cancel();
     _held.dispose();
     _drag.dispose();
@@ -412,10 +432,17 @@ class _PagePictureState extends State<_PagePicture> with WidgetsBindingObserver 
     }
   }
 
+  /// Whether the page stands still inside, and what it is told of the keyboard,
+  /// goes by where the pages stand and not by how far they have come.
+  void _onOwn(AnimationStatus status) => _look();
+
   /// This page comes into view again when the one above it begins to leave.
   void _onAbove(AnimationStatus status) {
     if (status == AnimationStatus.reverse) _guardTaps();
+    _look();
   }
+
+  void _look() => rebuildSoon(this);
 
   void _guardTaps() {
     _held.value = true;
@@ -502,7 +529,10 @@ class _PagePictureState extends State<_PagePicture> with WidgetsBindingObserver 
 
   void _comeHome() {
     final gone = 1 - _controller.value;
-    if (gone == 0) return;
+    if (gone == 0) {
+      _touched = false;
+      return;
+    }
     if (SakinaMotion.reduced(context)) {
       _controller.value = 1;
       return;
@@ -555,29 +585,16 @@ class _PagePictureState extends State<_PagePicture> with WidgetsBindingObserver 
 
   // --------------------------------------------------------------------
 
-  /// What the page is told of the keyboard.
+  /// The page keeps the last it saw of the keyboard.
   ///
   /// The keyboard goes when a page leaves, and the page and the one under it
   /// would be laid out again for every step of that. So a page that is leaving,
   /// or is under another one, keeps the last it saw while it was on top.
-  MediaQueryData _media(BuildContext context) {
-    final media = MediaQuery.of(context);
+  bool get _keeps {
     if (_taken == null && widget.animation.isCompleted) _touched = false;
-    final still = _touched ||
+    return _touched ||
         widget.animation.status == AnimationStatus.reverse ||
         !widget.above.isDismissed;
-    if (!still) _keyboard = media.viewInsets;
-    if (_keyboard == media.viewInsets) return media;
-    final edge = media.viewPadding;
-    return media.copyWith(
-      viewInsets: _keyboard,
-      padding: EdgeInsets.fromLTRB(
-        math.max(0, edge.left - _keyboard.left),
-        math.max(0, edge.top - _keyboard.top),
-        math.max(0, edge.right - _keyboard.right),
-        math.max(0, edge.bottom - _keyboard.bottom),
-      ),
-    );
   }
 
   @override
@@ -585,11 +602,8 @@ class _PagePictureState extends State<_PagePicture> with WidgetsBindingObserver 
     final palette = SakinaPalette.of(context);
     final direction = Directionality.of(context);
     final back = direction == TextDirection.rtl ? -1.0 : 1.0;
-    final padding = MediaQuery.paddingOf(context);
+    final edges = MediaQuery.viewPaddingOf(context);
     _drag.back = back;
-
-    final place = (1 - widget.animation.value) -
-        widget.above.value * _PagePicture.aside;
 
     return Stack(
       fit: StackFit.expand,
@@ -602,8 +616,15 @@ class _PagePictureState extends State<_PagePicture> with WidgetsBindingObserver 
             direction: direction,
           ),
         ),
-        FractionalTranslation(
-          translation: Offset(place * back, 0),
+        Moved.aside(
+          on: Listenable.merge([widget.animation, widget.above]),
+          by: (size) => Offset(
+            ((1 - widget.animation.value) -
+                    widget.above.value * _PagePicture.aside) *
+                back *
+                size.width,
+            0,
+          ),
           child: ValueListenableBuilder<bool>(
             valueListenable: _held,
             builder: (context, held, child) =>
@@ -614,7 +635,10 @@ class _PagePictureState extends State<_PagePicture> with WidgetsBindingObserver 
             child: TickerMode(
               enabled: widget.above.isDismissed &&
                   widget.animation.status != AnimationStatus.reverse,
-              child: MediaQuery(data: _media(context), child: widget.child),
+              child: _LastKeyboard(
+                keeps: _keeps,
+                child: RouteHere(route: _route, child: widget.child),
+              ),
             ),
           ),
         ),
@@ -627,7 +651,7 @@ class _PagePictureState extends State<_PagePicture> with WidgetsBindingObserver 
           bottom: 0,
           width: math.max(
             SakinaPageTransitions.edgeWidth,
-            back > 0 ? padding.left : padding.right,
+            back > 0 ? edges.left : edges.right,
           ),
           child: Listener(
             behavior: HitTestBehavior.translucent,
@@ -640,6 +664,40 @@ class _PagePictureState extends State<_PagePicture> with WidgetsBindingObserver 
         ),
       ],
     );
+  }
+}
+
+/// What a page is told of the keyboard: how it is, or the last it saw.
+class _LastKeyboard extends StatefulWidget {
+  const _LastKeyboard({required this.keeps, required this.child});
+
+  final bool keeps;
+  final Widget child;
+
+  @override
+  State<_LastKeyboard> createState() => _LastKeyboardState();
+}
+
+class _LastKeyboardState extends State<_LastKeyboard> {
+  EdgeInsets _seen = EdgeInsets.zero;
+
+  @override
+  Widget build(BuildContext context) {
+    var media = MediaQuery.of(context);
+    if (!widget.keeps) _seen = media.viewInsets;
+    if (_seen != media.viewInsets) {
+      final edge = media.viewPadding;
+      media = media.copyWith(
+        viewInsets: _seen,
+        padding: EdgeInsets.fromLTRB(
+          math.max(0, edge.left - _seen.left),
+          math.max(0, edge.top - _seen.top),
+          math.max(0, edge.right - _seen.right),
+          math.max(0, edge.bottom - _seen.bottom),
+        ),
+      );
+    }
+    return MediaQuery(data: media, child: widget.child);
   }
 }
 

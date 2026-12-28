@@ -5,7 +5,7 @@
 /// phone) is kept as plain text, exactly as the server gave it.
 library;
 
-import 'api_client.dart';
+import 'api_exception.dart';
 import 'models.dart';
 
 /// One object of an answer, read with [read]. An answer that cannot be read is
@@ -75,6 +75,27 @@ class PersonCard {
         about: json['about'] as String?,
         avatarKey: json['avatar_key'] as String?,
         blocked: json['blocked'] == true,
+        blockedAt: _timeOrNull(json['blocked_at']),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'display_name': displayName,
+        'username': username,
+        'about': about,
+        'avatar_key': avatarKey,
+        'blocked': blocked,
+        'blocked_at': blockedAt?.millisecondsSinceEpoch,
+      };
+
+  PersonCard as({PublicUser? user, bool? blocked}) => PersonCard(
+        id: id,
+        displayName: user?.displayName ?? displayName,
+        username: user == null ? username : user.username,
+        about: about,
+        avatarKey: user == null ? avatarKey : user.avatarKey,
+        blocked: blocked ?? this.blocked,
+        blockedAt: blockedAt,
       );
 }
 
@@ -268,6 +289,15 @@ class DeviceEntry {
         lastSeenAt: _timeOrNull(json['last_seen_at']),
         signedInAt: _timeOrNull(json['signed_in_at']),
       );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'platform': platform,
+        'name': name,
+        'created_at': createdAt.millisecondsSinceEpoch,
+        'last_seen_at': lastSeenAt?.millisecondsSinceEpoch,
+        'signed_in_at': signedInAt?.millisecondsSinceEpoch,
+      };
 }
 
 /// An address or number the account signs in with.
@@ -284,6 +314,8 @@ class IdentityEntry {
         value: json['value'] as String,
         verified: json['verified'] == true,
       );
+
+  Map<String, dynamic> toJson() => {'kind': kind, 'value': value, 'verified': verified};
 }
 
 /// Your own account.
@@ -311,6 +343,13 @@ class Me {
           : readList(json['identities'], IdentityEntry.fromJson),
     );
   }
+
+  Map<String, dynamic> toJson() => {
+        'user': {...user.toJson(), 'about': about},
+        if (devices != null) 'devices': [for (final device in devices!) device.toJson()],
+        if (identities != null)
+          'identities': [for (final identity in identities!) identity.toJson()],
+      };
 }
 
 /// An invitation of yours.
@@ -329,5 +368,49 @@ class Invite {
         remainingUses: (json['remaining_uses'] as num).toInt(),
         note: json['note'] as String?,
         createdAt: _timeOrNull(json['created_at']),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'code': code,
+        'remaining_uses': remainingUses,
+        'note': note,
+        'created_at': createdAt?.millisecondsSinceEpoch,
+      };
+}
+
+/// How this person came to Sakina, as their sign-in on this phone said it.
+class Arrival {
+  const Arrival({this.newcomer = false, this.invitedBy});
+
+  /// The account was made on this phone, and has written to nobody yet.
+  final bool newcomer;
+
+  /// Whose invitation it was.
+  final PublicUser? invitedBy;
+
+  factory Arrival.fromJson(Map<String, dynamic> json) => Arrival(
+        newcomer: json['newcomer'] == true,
+        invitedBy: json['invited_by'] is Map
+            ? PublicUser.fromJson(Map<String, dynamic>.from(json['invited_by'] as Map))
+            : null,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'newcomer': newcomer,
+        'invited_by': invitedBy?.toJson(),
+      };
+}
+
+/// Somebody in a group or a channel, and what they are there: 'owner', 'admin'
+/// or 'member'.
+class ChatMember {
+  const ChatMember({required this.user, required this.role});
+
+  final PublicUser user;
+  final String role;
+
+  factory ChatMember.fromJson(Map<String, dynamic> json) => ChatMember(
+        user: PublicUser.fromJson(json),
+        role: json['role'] as String? ?? 'member',
       );
 }

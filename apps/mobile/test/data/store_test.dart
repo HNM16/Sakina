@@ -1,11 +1,15 @@
 // The database on the phone: how an older one is taken over, what a chat opens
 // with, and whose messages these are.
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
+import 'package:sakina/src/account_models.dart';
 import 'package:sakina/src/local_store.dart';
 import 'package:sakina/src/models.dart';
+import 'package:sakina/src/search_words.dart';
+import 'package:sakina/src/settings.dart' show LoadSort;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'support.dart';
@@ -237,6 +241,106 @@ void main() {
     await store.close();
   });
 
+  test('a store of version 3 opens with everything in it', () async {
+    // Written by the app of version 3 itself: 40 messages of one chat, 2 of
+    // somebody never answered, 3 of a group, and 3 that never left.
+    final name = newDatabase();
+    await File('test/data/version_3.db')
+        .copy(p.join(await databaseFactory.getDatabasesPath(), name));
+    final store = await LocalStore.open(name: name);
+    expect(await store.claim(me), isFalse);
+
+    final chats = {for (final c in await store.loadChats()) c.id: c};
+    expect(chats.keys, unorderedEquals(['c1', 'c2', 'g']));
+    expect((chats['c1']!.lastSeq, chats['c1']!.readUpToSeq, chats['c1']!.unread), (40, 38, 2));
+    expect(chats['g']!.title, 'Оилаи мо');
+    expect(chats['g']!.muted, isTrue);
+    expect([for (final person in chats['g']!.members) person.displayName],
+        ['Name of me', 'Нозанин', 'Ҷамшед']);
+
+    // In whom this person has written, of what the phone has.
+    expect((chats['c1']!.answered, chats['c1']!.stranger), (true, false));
+    expect((chats['c2']!.answered, chats['c2']!.stranger), (false, true));
+    // That it was made by them is not a word of theirs.
+    expect(chats['g']!.answered, isFalse);
+
+    final messages = await store.loadMessages('c1');
+    expect([for (final m in messages) if (m.seq != null) m.seq], range(1, 40));
+    expect(messages[6].text, 'Имрӯз ҷумъа аст');
+    expect(messages[8].deleted, isTrue);
+    final unsent = [for (final m in messages) if (m.seq == null) m];
+    expect({for (final m in unsent) m.clientId: m.state}, {
+      'waits': MessageState.pending,
+      'refused': MessageState.failed,
+      'photo': MessageState.pending,
+    });
+    expect(unsent.firstWhere((m) => m.clientId == 'waits').replyToSeq, 7);
+    expect(await store.filesWaiting(), {'photo.jpg'});
+    expect([for (final person in await store.loadPeople()) if (person.id == them) person.username],
+        ['nozanin']);
+
+    // Its messages are found once they were made ready, without a server.
+    expect(await store.findMessages(['ҷумъа'].map(foldWords).toList()), isEmpty);
+    await store.foldOld(step: 7);
+    expect([for (final m in await store.findMessages([foldWords('ҷумъа')])) m.seq], [7]);
+    expect([for (final m in await store.findMessages([foldWords('еще')])) m.seq], [8]);
+
+    // And it takes what version 4 has a place for.
+    await store.putDraft('c1', Draft(text: 'дер', at: DateTime(2026)));
+    await store.putHeard('c1', 'k');
+    await store.close();
+    final again = await LocalStore.open(name: name);
+    expect((await again.loadDrafts())['c1']!.text, 'дер');
+    expect(await again.loadHeard(), {('c1', 'k')});
+    await again.close();
+  });
+
+  test('every table of version 4 goes with its person', () async {
+    final store = await LocalStore.open(name: newDatabase());
+    Future<void> fill() async {
+      await store.claim(me);
+      await store.takeList([summary('c1', lastSeq: 1)], selfId: me);
+      await store.receive([kept(1)], selfId: me);
+      await store.putOutgoing(waiting('w'));
+      await store.putPeople([const PublicUser(id: them, displayName: 'Нозанин')]);
+      await store.putDraft('c1', Draft(text: 'дер', at: DateTime(2026)));
+      await store.putHeard('c1', 'k');
+      await store.putOpened('c1', DateTime(2026));
+      await store.putCard(const PersonCard(id: them, displayName: 'Нозанин'), DateTime(2026));
+      await store.putMembers(
+        'c1',
+        [const ChatMember(user: PublicUser(id: them, displayName: 'Нозанин'), role: 'owner')],
+        total: 1,
+        first: true,
+        at: DateTime(2026),
+      );
+      await store.keep('me', {'user': user(me)}, DateTime(2026));
+      await store.putFiles([
+        (name: 'f.jpg', sort: LoadSort.photos, size: 3, usedAt: DateTime(2026)),
+      ]);
+      expect((await store.countRows()).values, everyElement(greaterThan(0)));
+      await store.addUse('2026-12-01', {'photos': 5});
+    }
+
+    await fill();
+    expect(await store.claim(them), isTrue);
+    expect({...await store.countRows()}..removeWhere((_, rows) => rows == 0), {'facts': 1});
+
+    await fill();
+    await store.keepOnlyUnsent();
+    expect(
+      [for (final MapEntry(:key, :value) in (await store.countRows()).entries) if (value > 0) key],
+      unorderedEquals(['messages', 'facts', 'drafts', 'heard']),
+    );
+
+    await fill();
+    await store.clear();
+    expect((await store.countRows()).values, everyElement(0));
+    // What this phone used of its month is the phone's, whoever is signed in.
+    expect(await store.usedSince('2026-12-01', until: '2027-01-01'), {'photos': 15});
+    await store.close();
+  });
+
   test('what a person did not get out stays for them and for nobody else', () async {
     final store = await LocalStore.open(name: newDatabase());
     await store.claim(me);
@@ -250,7 +354,8 @@ void main() {
     expect([for (final m in await store.pendingMessages()) m.clientId], ['w']);
 
     await store.claim(them);
-    expect(await store.countRows(), {'chats': 0, 'messages': 0, 'people': 0, 'facts': 1});
+    // Whose phone it is now, and nothing else.
+    expect({...await store.countRows()}..removeWhere((_, rows) => rows == 0), {'facts': 1});
     await store.close();
   });
 
@@ -262,7 +367,7 @@ void main() {
     await store.receive([kept(1)], selfId: me);
     await store.putOutgoing(waiting('w'));
     await store.clear();
-    expect(await store.countRows(), {'chats': 0, 'messages': 0, 'people': 0, 'facts': 0});
+    expect((await store.countRows()).values, everyElement(0));
     await store.close();
   });
 }

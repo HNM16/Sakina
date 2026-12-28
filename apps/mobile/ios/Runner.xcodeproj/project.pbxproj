@@ -18,6 +18,9 @@
 		97C147011CF9000F007C117D /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FF1CF9000F007C117D /* LaunchScreen.storyboard */; };
 		5A17A0000000000000000009 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 5A17A0000000000000000001 /* PrivacyInfo.xcprivacy */; };
 		5A17A000000000000000000B /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = 5A17A0000000000000000003 /* InfoPlist.strings */; };
+		5A17A000000000000000001A /* VoiceRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A17A0000000000000000011 /* VoiceRecorder.swift */; };
+		5A17A000000000000000001B /* QrCamera.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A17A0000000000000000012 /* QrCamera.swift */; };
+		5A17A000000000000000001C /* PhoneNetwork.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A17A0000000000000000013 /* PhoneNetwork.swift */; };
 		5A17A000000000000000000A /* PhoneChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A17A0000000000000000002 /* PhoneChannel.swift */; };
 /* End PBXBuildFile section */
 
@@ -63,6 +66,9 @@
 		97C147001CF9000F007C117D /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/LaunchScreen.storyboard; sourceTree = "<group>"; };
 		97C147021CF9000F007C117D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		5A17A0000000000000000001 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		5A17A0000000000000000011 /* VoiceRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceRecorder.swift; sourceTree = "<group>"; };
+		5A17A0000000000000000012 /* QrCamera.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QrCamera.swift; sourceTree = "<group>"; };
+		5A17A0000000000000000013 /* PhoneNetwork.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneNetwork.swift; sourceTree = "<group>"; };
 		5A17A0000000000000000002 /* PhoneChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneChannel.swift; sourceTree = "<group>"; };
 		5A17A0000000000000000004 /* Sakina.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Sakina.xcconfig; path = Flutter/Sakina.xcconfig; sourceTree = "<group>"; };
 		5A17A0000000000000000005 /* Info-Debug.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Info-Debug.plist"; sourceTree = "<group>"; };
@@ -133,6 +139,9 @@
 				5A17A0000000000000000005 /* Info-Debug.plist */,
 				5A17A0000000000000000003 /* InfoPlist.strings */,
 				5A17A0000000000000000001 /* PrivacyInfo.xcprivacy */,
+				5A17A0000000000000000011 /* VoiceRecorder.swift */,
+				5A17A0000000000000000012 /* QrCamera.swift */,
+				5A17A0000000000000000013 /* PhoneNetwork.swift */,
 				5A17A0000000000000000002 /* PhoneChannel.swift */,
 				1498D2321E8E86230040F4C2 /* GeneratedPluginRegistrant.h */,
 				1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */,
@@ -301,6 +310,9 @@
 			buildActionMask = 2147483647;
 			files = (
 				74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */,
+				5A17A000000000000000001A /* VoiceRecorder.swift in Sources */,
+				5A17A000000000000000001B /* QrCamera.swift in Sources */,
+				5A17A000000000000000001C /* PhoneNetwork.swift in Sources */,
 				5A17A000000000000000000A /* PhoneChannel.swift in Sources */,
 				1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */,
 				7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */,

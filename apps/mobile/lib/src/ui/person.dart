@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 
 import '../l10n.dart';
 import '../models.dart';
-import '../theme.dart';
 
 /// What to call a person.
 ///
@@ -23,8 +22,7 @@ String personName(L10n l10n, {String? known, PublicUser? user}) {
 /// The last name known for a person, or null when there never was one.
 typedef NameOf = String? Function(String userId);
 
-/// What a chat is called: its title, the other person in a direct chat, or the
-/// saved messages.
+/// What a chat is called: its title, or the other person in a direct chat.
 String chatTitle(
   L10n l10n,
   ChatSummary chat, {
@@ -34,7 +32,7 @@ String chatTitle(
   final title = chat.title;
   if (title != null && title.trim().isNotEmpty) return title;
   final others = chat.members.where((m) => m.id != selfId).toList();
-  if (others.isEmpty) return l10n.t('kit.saved');
+  if (others.isEmpty) return personName(l10n);
   return others
       .map((m) => personName(l10n, known: nameOf(m.id), user: m))
       .join(', ');
@@ -46,49 +44,4 @@ String initialOf(String name) {
   var rest = name.trim();
   if (rest.length > 1 && rest.startsWith('@')) rest = rest.substring(1);
   return rest.isEmpty ? '?' : rest.characters.first.toUpperCase();
-}
-
-/// The circle of a person: the first letter of what they are called.
-///
-/// It is decoration beside the name, which is read out, so a screen reader
-/// passes over it, and it keeps its size when words grow. [glyph] takes the
-/// place of the letter for what is not one person.
-class PersonCircle extends StatelessWidget {
-  const PersonCircle({
-    super.key,
-    required this.name,
-    required this.size,
-    this.glyph,
-  });
-
-  final String name;
-  final double size;
-  final IconData? glyph;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = SakinaPalette.of(context);
-
-    return SizedBox(
-      width: size,
-      height: size,
-      child: ExcludeSemantics(
-        child: CircleAvatar(
-          backgroundColor: palette.raised,
-          foregroundColor: palette.ink,
-          child: glyph == null
-              ? Text(
-                  initialOf(name),
-                  textScaler: TextScaler.noScaling,
-                  style: SakinaType.row.copyWith(
-                    fontSize: size * .42,
-                    fontWeight: FontWeight.w500,
-                    height: 1,
-                  ),
-                )
-              : Icon(glyph, size: size / 2, color: palette.ink2),
-        ),
-      ),
-    );
-  }
 }

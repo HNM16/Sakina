@@ -53,6 +53,41 @@ object CleanJpeg {
         }
     }
 
+    /**
+     * The same picture made to be sent, written to [to] at one [quality]. Gives
+     * its width and height, and throws when the file cannot be read as a
+     * picture.
+     */
+    fun smaller(file: File, longestSide: Int, quality: Int, to: File): Pair<Int, Int> {
+        val picture = flatten(decode(file, longestSide), longestSide)
+        try {
+            val out = ByteArrayOutputStream()
+            if (!picture.compress(Bitmap.CompressFormat.JPEG, quality, out)) {
+                throw IOException("could not write a JPEG")
+            }
+            to.writeBytes(JpegSegments.strip(out.toByteArray()))
+            return picture.width to picture.height
+        } finally {
+            picture.recycle()
+        }
+    }
+
+    /** How wide and how high a picture is as it is seen, or null. */
+    fun size(file: File): Pair<Int, Int>? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.path, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        val lying = orientation(file) >= ExifInterface.ORIENTATION_TRANSPOSE
+        return if (lying) bounds.outHeight to bounds.outWidth else bounds.outWidth to bounds.outHeight
+    }
+
+    private fun orientation(file: File): Int = runCatching {
+        ExifInterface(file.path).getAttributeInt(
+            ExifInterface.TAG_ORIENTATION,
+            ExifInterface.ORIENTATION_NORMAL,
+        )
+    }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+
     /** The picture, upright, decoded no larger than it needs to be. */
     private fun decode(file: File, longestSide: Int): Bitmap {
         if (Build.VERSION.SDK_INT >= 28) {
@@ -83,14 +118,8 @@ object CleanJpeg {
 
     /** Android 7 and 8.0: the orientation is applied by hand. */
     private fun upright(bitmap: Bitmap, file: File): Bitmap {
-        val orientation = runCatching {
-            ExifInterface(file.path).getAttributeInt(
-                ExifInterface.TAG_ORIENTATION,
-                ExifInterface.ORIENTATION_NORMAL,
-            )
-        }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
         val turn = Matrix()
-        when (orientation) {
+        when (orientation(file)) {
             ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> turn.setScale(-1f, 1f)
             ExifInterface.ORIENTATION_ROTATE_180 -> turn.setRotate(180f)
             ExifInterface.ORIENTATION_FLIP_VERTICAL -> turn.setScale(1f, -1f)

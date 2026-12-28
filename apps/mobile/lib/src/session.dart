@@ -1,7 +1,10 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
+import 'account_models.dart';
 import 'models.dart';
 import 'token_vault.dart';
 
@@ -24,6 +27,7 @@ class Session {
   static const _kUserId = 'user_id';
   static const _kDisplayName = 'display_name';
   static const _kEmail = 'email';
+  static const _kNameless = 'arrival.nameless';
   static const _kLanguage = 'language';
   static const _kTheme = 'theme';
   static const _kTextSize = 'text_size';
@@ -105,6 +109,23 @@ class Session {
   String? get email => _prefs.getString(_kEmail);
 
   bool get isAuthenticated => accessToken != null && userId != null;
+
+  /// Set from the moment somebody without a name is signed in until they have
+  /// said one: how they came here. The app may be closed in between, and the
+  /// question is the first thing they see when it is opened again.
+  Arrival? get nameless {
+    final kept = _prefs.getString(_kNameless);
+    if (kept == null) return null;
+    return Arrival.fromJson(Map<String, dynamic>.from(jsonDecode(kept) as Map));
+  }
+
+  Future<void> setNameless(Arrival? arrival) async {
+    if (arrival == null) {
+      await _prefs.remove(_kNameless);
+    } else {
+      await _prefs.setString(_kNameless, jsonEncode(arrival.toJson()));
+    }
+  }
 
   /// The language the user picked, or null to follow the phone.
   ///
@@ -196,7 +217,14 @@ class Session {
     // person holding it.
     _tokens = null;
     await _empty();
-    for (final key in [_kAccessToken, _kRefreshToken, _kUserId, _kDisplayName, _kEmail]) {
+    for (final key in [
+      _kAccessToken,
+      _kRefreshToken,
+      _kUserId,
+      _kDisplayName,
+      _kEmail,
+      _kNameless,
+    ]) {
       await _prefs.remove(key);
     }
   }

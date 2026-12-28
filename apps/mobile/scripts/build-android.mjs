@@ -256,12 +256,16 @@ const id = demo ? `${ID}.demo` : ID;
 const names = demo
   ? { "": "Сакина: проба", "-tg": "Сакина: санҷиш", "-en": "Sakina: trial" }
   : { "": "Сакина", "-tg": "Сакина", "-en": "Sakina" };
-// The first two are ours. The next three come with push: to receive it, to
-// stay awake while taking it in, and to know whether there is a network. The
-// last is androidx's own, private to this app.
+// The first five are ours: the last of them only up to Android 9, to put a photo
+// among the person's own. The next three come with push: to receive it, to stay
+// awake while taking it in, and to know whether there is a network. The last is
+// androidx's own, private to this app.
 const permissions = [
   "android.permission.INTERNET",
   "android.permission.POST_NOTIFICATIONS",
+  "android.permission.CAMERA",
+  "android.permission.RECORD_AUDIO",
+  "android.permission.WRITE_EXTERNAL_STORAGE",
   "com.google.android.c2dm.permission.RECEIVE",
   "android.permission.WAKE_LOCK",
   "android.permission.ACCESS_NETWORK_STATE",

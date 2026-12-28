@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
@@ -66,6 +68,42 @@ abstract final class Phone {
     return await _ask<bool>('reduceTransparency') ?? false;
   }
 
+  /// The phone's own sheet for sending a text on to another app.
+  static Future<void> share(String text) => _ask<void>('share', {'text': text});
+
+  /// Opens a web address in the phone's own browser. False when nothing opened
+  /// it, and for anything that is not http or https.
+  static Future<bool> openWeb(Uri address) async {
+    if ((address.scheme != 'https' && address.scheme != 'http') || address.host.isEmpty) {
+      return false;
+    }
+    return await _ask<bool>('openWeb', {'address': address.toString()}) ?? false;
+  }
+
+  /// Keeps the screen from going dark while a video plays.
+  static Future<void> keepScreenOn(bool on) => _ask<void>('keepScreenOn', {'on': on});
+
+  /// This app's page in the phone's settings.
+  static Future<void> openSettings() => _ask<void>('openSettings');
+
+  /// Its page of notifications there.
+  static Future<void> openAlertSettings() => _ask<void>('openAlertSettings');
+
+  /// Puts a copy of a photo or a video among the person's own.
+  ///
+  /// Throws a [PlatformException] with the code 'denied' when the phone does
+  /// not let the app, or 'failed' when it could not be written.
+  static Future<void> saveToGallery(
+    File file, {
+    required String name,
+    required String mime,
+  }) =>
+      _channel.invokeMethod<void>('saveToGallery', {
+        'path': file.path,
+        'name': name,
+        'mime': mime,
+      });
+
   /// Opens a downloaded file in another app. False when no app opens it.
   static Future<bool> openFile({
     required String path,
@@ -95,6 +133,49 @@ abstract final class Phone {
       throw PlatformException(code: 'unreadable');
     }
     return bytes;
+  }
+
+  /// The picture at [path] as a JPEG file of its own, made to be sent: turned
+  /// upright, no longer than [longestSide] on either side, [quality] of 100, and
+  /// carrying nothing about where, when or with what it was taken.
+  ///
+  /// Throws like [cleanJpeg].
+  static Future<({String path, int width, int height})> smallerPicture({
+    required String path,
+    required int longestSide,
+    required int quality,
+  }) async {
+    final made = await _channel.invokeMethod<Map<Object?, Object?>>('smallerPicture', {
+      'path': path,
+      'longestSide': longestSide,
+      'quality': quality,
+    });
+    if (made == null) throw PlatformException(code: 'unreadable');
+    return (
+      path: made['path']! as String,
+      width: made['width']! as int,
+      height: made['height']! as int,
+    );
+  }
+
+  /// How wide and how high a photo or a video is as it is seen, and how long a
+  /// video is. Null for what the phone could not say.
+  static Future<({int? width, int? height, int? durationMs})> measure(
+    String path, {
+    required bool video,
+  }) async {
+    final found =
+        await _ask<Map<Object?, Object?>>('measure', {'path': path, 'video': video});
+    int? number(String name) {
+      final value = found?[name];
+      return value is int && value > 0 ? value : null;
+    }
+
+    return (
+      width: number('width'),
+      height: number('height'),
+      durationMs: number('durationMs'),
+    );
   }
 
   static Future<T?> _ask<T>(String method, [Object? arguments]) async {

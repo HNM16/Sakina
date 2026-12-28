@@ -17,13 +17,20 @@ import 'package:sakina/src/demo/frame_counter.dart';
 import 'package:sakina/src/demo/frames_page.dart';
 import 'package:sakina/src/l10n.dart';
 import 'package:sakina/src/local_store.dart';
+import 'package:sakina/src/ui/button.dart';
 import 'package:sakina/src/ui/indicators.dart';
+import 'package:sakina/src/ui/sections/chats/conversation/thread_states.dart';
+import 'package:sakina/src/ui/tab_bar.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../fonts.dart';
 
 const _russian = L10n(Locale('ru'));
+
+/// The button of the page with the frames.
+final _frames = find.byWidgetPredicate(
+    (widget) => widget is SakinaPress && widget.label == demoWords['frames']!['ru']);
 
 /// Notes every client of the real network that anything tries to make.
 class _NoNetwork extends HttpOverrides {
@@ -70,6 +77,9 @@ Future<void> _stop(WidgetTester tester) async {
   await _pumpFor(tester, const Duration(seconds: 30));
 }
 
+/// Words in a message, which may be one piece of several.
+Finder _said(String words) => find.textContaining(words, findRichText: true);
+
 Finder _row(String chat) => find.byKey(ValueKey(demoChatIds[chat]!));
 
 /// Past the notice and the app's own way in: the language, the address, the
@@ -81,10 +91,10 @@ Future<void> _signIn(WidgetTester tester) async {
   await _pumpFor(tester, const Duration(seconds: 1));
   await tester.enterText(find.byType(TextField), 'owner@example.com');
   await tester.pump();
-  await tester.tap(find.byType(FilledButton));
+  await tester.tap(find.byType(SakinaButton));
   await _pumpFor(tester, const Duration(seconds: 1));
   expect(find.text('111111'), findsOneWidget, reason: 'the code is filled in');
-  await tester.tap(find.byType(FilledButton));
+  await tester.tap(find.byType(SakinaButton));
   await _pumpFor(tester, const Duration(seconds: 4));
 }
 
@@ -116,7 +126,7 @@ void main() {
 
   tearDown(() => folder.delete(recursive: true));
 
-  testWidgets('the notice, signing in, the nine chats, and Оча answers',
+  testWidgets('the notice, signing in, the eight chats, and Оча answers',
       (tester) async {
     final network = _NoNetwork();
     final before = HttpOverrides.current;
@@ -134,7 +144,6 @@ void main() {
       'mahalla',
       'zarina',
       'brigada',
-      'saved',
       'umed',
       'sinf',
       'shahlo',
@@ -146,18 +155,18 @@ void main() {
     expect(tops, [...tops]..sort(), reason: 'the order of the design');
 
     int unread(String chat) => tester
-        .widget<UnreadBadge>(
+        .widgetList<UnreadBadge>(
             find.descendant(of: _row(chat), matching: find.byType(UnreadBadge)))
-        .count;
+        .fold(0, (sum, badge) => sum + badge.count);
     expect([for (final chat in order) unread(chat)],
-        [0, 2, 1, 0, 14, 0, 0, 0, 0]);
+        [0, 2, 1, 0, 14, 0, 0, 0]);
 
     await tester.tap(_row('ocha'));
     await _pumpFor(tester, const Duration(seconds: 2));
     await _write(tester, 'Салом, оча');
     await _pumpFor(tester, const Duration(seconds: 8));
-    expect(find.textContaining('Салом, оча'), findsWidgets);
-    expect(find.textContaining(demoPerson('ocha').answers.first), findsWidgets);
+    expect(_said('Салом, оча'), findsWidgets);
+    expect(_said(demoPerson('ocha').answers.first), findsWidgets);
 
     expect(network.clients, 0);
     await _stop(tester);
@@ -177,8 +186,8 @@ void main() {
     await tester.tap(again);
     await _pumpFor(tester, const Duration(seconds: 8));
     expect(again, findsNothing);
-    expect(find.textContaining('Привет из дома'), findsOneWidget);
-    expect(find.textContaining(demoPerson('umed').answers.first), findsWidgets);
+    expect(_said('Привет из дома'), findsOneWidget);
+    expect(_said(demoPerson('umed').answers.first), findsWidgets);
     await _stop(tester);
   });
 
@@ -187,24 +196,30 @@ void main() {
     await _signIn(tester);
     await tester.tap(_row('brigada'));
     await _pumpFor(tester, const Duration(seconds: 2));
-    // The newest message is on the phone already; the rest is being fetched,
-    // and the screen says so above it.
-    final waiting = find.byWidgetPredicate(
-        (widget) => '${widget.runtimeType}' == '_OlderHistoryLoading');
-    const older = 'Кран приедет раньше';
+    // Only the newest message is on the phone, so the shape of messages stands
+    // there until the rest has come.
+    final waiting = find.byType(ThreadLoading);
+    // All of them are new: it opens at the first.
+    const older = 'Ребята, сегодня работаем до семи';
     expect(waiting, findsOneWidget);
-    expect(find.textContaining('Каски новые привезли?'), findsOneWidget);
-    expect(find.textContaining(older), findsNothing);
+    expect(_said(older), findsNothing);
     await _pumpFor(tester, const Duration(seconds: 4));
     expect(waiting, findsNothing);
-    expect(find.textContaining(older), findsOneWidget);
+    expect(_said(older), findsOneWidget);
     await _stop(tester);
   });
 
   testWidgets('every movement is known by its name while it lasts', (tester) async {
     await _start(tester, const Size(390, 900));
-    expect(find.text(demoWords['frames']!['ru']!), findsNothing);
+    expect(_frames, findsNothing);
     await _signIn(tester);
+    // It lies over nothing: neither over a row nor over a tab.
+    final bar = tester.getRect(find.byType(SakinaTabBar));
+    final button = tester.getRect(_frames);
+    expect(bar.contains(button.topLeft) && bar.contains(button.bottomRight), isTrue);
+    for (final tab in ['kit.tab.chats', 'kit.tab.profile']) {
+      expect(tester.getRect(find.text(_russian.t(tab)).last).overlaps(button), isFalse);
+    }
     final counter = tester.widget<WithFrames>(find.byType(WithFrames)).counter;
     Future<void> step() => tester.pump(const Duration(milliseconds: 60));
     Future<void> settle() => _pumpFor(tester, const Duration(seconds: 2));
@@ -258,7 +273,7 @@ void main() {
 
     await tester.binding.handlePopRoute();
     await settle();
-    await tester.tap(find.text(demoWords['frames']!['ru']!));
+    await tester.tap(_frames);
     await tester.pump();
     await step();
     expect(counter.now, isNull, reason: 'the results are not counted');
@@ -281,8 +296,8 @@ void main() {
     expect(find.text('Пробная версия'), findsNothing);
     await tester.tap(_row('ocha'));
     await _pumpFor(tester, const Duration(seconds: 3));
-    expect(find.textContaining('Пагоҳ меоям'), findsWidgets);
-    expect(find.textContaining(demoPerson('ocha').answers.first), findsWidgets);
+    expect(_said('Пагоҳ меоям'), findsWidgets);
+    expect(_said(demoPerson('ocha').answers.first), findsWidgets);
     await _stop(tester);
   });
 
@@ -309,7 +324,8 @@ void main() {
 
     // It is not asked a second time: the address comes next.
     expect(find.text('English'), findsNothing);
-    expect(find.text(const L10n(Locale('en')).t('continue')), findsOneWidget);
+    expect(find.text(const L10n(Locale('en')).t('arrival.address.submit')),
+        findsOneWidget);
     final preferences = await SharedPreferences.getInstance();
     expect(preferences.getString('language'), 'en');
     await _stop(tester);
@@ -334,7 +350,7 @@ void main() {
     expect(tester.takeException(), isNull);
 
     // Read to the end and leave with the keyboard alone.
-    final button = find.byType(FilledButton);
+    final button = find.byType(SakinaButton);
     bool onButton() {
       final focused = FocusManager.instance.primaryFocus?.context;
       return focused != null &&

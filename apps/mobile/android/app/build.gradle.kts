@@ -128,6 +128,9 @@ dependencies {
     // FileProvider, to hand a downloaded file to another app, and the
     // edge-to-edge window. Flutter's plugins already bring this library.
     implementation("androidx.core:core:1.16.0")
+    // Reads the QR code in a camera frame on the phone itself (QrCamera.kt).
+    // Apache 2.0, plain Java, no service of anybody's.
+    implementation("com.google.zxing:core:3.5.4")
 }
 
 // The trial app has no notifications, and the file names the real app's id.

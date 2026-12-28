@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:http/http.dart' as http;
 
+import 'alerts.dart';
+import 'network.dart';
 import 'token_vault.dart';
 import 'wire.dart';
 
@@ -25,6 +27,8 @@ class AppConfig {
     this.vault,
     this.databaseName = 'sakina.db',
     this.push = true,
+    this.network,
+    this.alerts,
     this.introduce,
     this.around,
     this.observers = const [],
@@ -75,8 +79,16 @@ class AppConfig {
   final TokenVault? vault;
   final String databaseName;
 
-  /// Whether notifications are asked for and registered.
+  /// Whether this build has alerts of the real kind. False, and without
+  /// [alerts], it has none.
   final bool push;
+
+  /// Null in the real app, which then asks the phone.
+  final PhoneNetwork Function()? network;
+
+  /// Alerts of another kind, for the version without a server. Null in the real
+  /// app.
+  final SakinaAlerts Function()? alerts;
 
   /// Wraps the very first screen. Null in the real app.
   final Introduce? introduce;

@@ -95,12 +95,28 @@ class Message {
   String get text => payload['text'] as String? ?? '';
 
   bool get isMedia => type == 'media';
+  bool get isVoice => type == 'voice';
 
   /// The file of an attachment that still has to be taken to storage, by its
   /// name in the folder of `MediaService`. It is a matter of this phone and is
   /// never sent; when the file is in storage, [mediaKey] is in its place.
   static const hereField = 'here';
   String? get here => payload[hereField] as String?;
+
+  /// A forwarded file that is not on this phone: the key it is fetched under
+  /// before it can be taken to storage anew. Never sent, like [hereField].
+  static const fromField = 'from';
+  String? get from => payload[fromField] as String?;
+
+  /// It waits for its file, and cannot be sent before that.
+  bool get waitsForFile => here != null || from != null;
+
+  /// How loud a voice message is from its start to its end, 0 to 31 each. Empty
+  /// when its phone said nothing.
+  List<int> get waveform => [
+        for (final n in payload['waveform'] as List? ?? const [])
+          if (n is num) n.toInt().clamp(0, 31),
+      ];
 
   /// The `seq` of the message this one answers, or null.
   ///
@@ -121,21 +137,6 @@ class Message {
   int? get durationMs => (payload['duration_ms'] as num?)?.toInt();
   double? get mediaWidth => (payload['width'] as num?)?.toDouble();
   double? get mediaHeight => (payload['height'] as num?)?.toDouble();
-
-  /// What a chat list row shows instead of the message body. A photo has no
-  /// text, and "" in the list looks like a bug rather than an attachment.
-  String previewText(String Function(String) t) {
-    if (type == 'text') return text;
-    if (type == 'system') return t('system_event');
-    if (!isMedia) return t('attachment');
-    final caption = this.caption;
-    if (caption != null && caption.isNotEmpty) return caption;
-    return switch (mediaKind) {
-      'image' => t('kit.photo'),
-      'video' => t('kit.video'),
-      _ => mediaName ?? t('kit.file'),
-    };
-  }
 
   factory Message.fromJson(Map<String, dynamic> json) => Message(
         clientId: json['client_id'] as String,
@@ -227,10 +228,14 @@ class ChatSummary {
     this.othersReadUpToSeq = 0,
     this.changeSeq = 0,
     this.hideSeq = 0,
+    this.historyAfterSeq = 0,
+    this.newMembersSeeHistory = false,
     this.muted = false,
     this.pinned = false,
     this.archived = false,
     this.blocked = false,
+    this.answered = false,
+    this.stranger = false,
     this.avatarKey,
   }) : unread = unread ?? (lastSeq > readUpToSeq ? lastSeq - readUpToSeq : 0);
 
@@ -253,6 +258,14 @@ class ChatSummary {
   final int changeSeq;
   final int hideSeq;
 
+  /// The chat starts for this person after this message, 0 when they are shown
+  /// all of it.
+  final int historyAfterSeq;
+
+  /// Whether people added to a group from now on are shown what was written
+  /// before they came. Its owner chooses.
+  final bool newMembersSeeHistory;
+
   /// This person's own settings for the chat.
   final bool muted;
   final bool pinned;
@@ -260,6 +273,13 @@ class ChatSummary {
 
   /// True in a direct chat with somebody this person has blocked.
   final bool blocked;
+
+  /// This person has written here, as far as this phone knows.
+  final bool answered;
+
+  /// Somebody wrote here first and this person has never answered. Only known
+  /// when the whole chat is on the phone, and false until then.
+  final bool stranger;
 
   /// Names the picture of a group or a channel, null for none.
   final String? avatarKey;
@@ -310,14 +330,14 @@ class ChatSummary {
         othersReadUpToSeq: (json['others_read_up_to_seq'] as num?)?.toInt() ?? 0,
         changeSeq: (json['change_seq'] as num?)?.toInt() ?? 0,
         hideSeq: (json['hide_seq'] as num?)?.toInt() ?? 0,
+        historyAfterSeq: (json['history_after_seq'] as num?)?.toInt() ?? 0,
+        newMembersSeeHistory: json['new_members_see_history'] as bool? ?? false,
         muted: json['muted'] as bool? ?? false,
         pinned: json['pinned'] as bool? ?? false,
         archived: json['archived'] as bool? ?? false,
         blocked: json['blocked'] as bool? ?? false,
         avatarKey: json['avatar_key'] as String?,
       );
-
-  int get unreadCount => unread;
 
   Map<String, dynamic> toRow() => {
         'id': id,
@@ -336,6 +356,8 @@ class ChatSummary {
         'others_read_up_to_seq': othersReadUpToSeq,
         'change_seq': changeSeq,
         'hide_seq': hideSeq,
+        'history_after_seq': historyAfterSeq,
+        'new_members_see_history': newMembersSeeHistory ? 1 : 0,
         'muted': muted ? 1 : 0,
         'pinned': pinned ? 1 : 0,
         'archived': archived ? 1 : 0,
@@ -366,14 +388,74 @@ class ChatSummary {
         othersReadUpToSeq: (row['others_read_up_to_seq'] as int?) ?? 0,
         changeSeq: (row['change_seq'] as int?) ?? 0,
         hideSeq: (row['hide_seq'] as int?) ?? 0,
+        historyAfterSeq: (row['history_after_seq'] as int?) ?? 0,
+        newMembersSeeHistory: row['new_members_see_history'] == 1,
         muted: row['muted'] == 1,
         pinned: row['pinned'] == 1,
         archived: row['archived'] == 1,
         blocked: row['blocked'] == 1,
+        answered: row['answered'] == 1,
+        stranger: row['stranger'] == 1,
         avatarKey: row['avatar_key'] as String?,
       );
 
   static List<PublicUser> membersFrom(String json) => (jsonDecode(json) as List<dynamic>)
       .map((m) => PublicUser.fromJson(Map<String, dynamic>.from(m as Map)))
       .toList();
+}
+
+/// What somebody typed in a chat and did not send.
+class Draft {
+  const Draft({required this.text, this.replyToSeq, required this.at, this.voiceMs});
+
+  final String text;
+
+  /// The message it answers.
+  final int? replyToSeq;
+  final DateTime at;
+
+  /// How long the recording is that waits in the chat, when one does.
+  final int? voiceMs;
+}
+
+/// A recording that waits in a chat to be listened to and sent. Its sound is the
+/// file with this name among the recordings of the phone.
+class Recording {
+  const Recording({
+    required this.chatId,
+    required this.file,
+    required this.durationMs,
+    required this.loudness,
+    required this.at,
+  });
+
+  factory Recording.fromJson(Map<String, dynamic> json) => Recording(
+        chatId: json['chat_id'] as String,
+        file: json['file'] as String,
+        durationMs: json['duration_ms'] as int,
+        loudness: List<int>.from(json['loudness'] as List<dynamic>),
+        at: DateTime.fromMillisecondsSinceEpoch(json['at'] as int),
+      );
+
+  final String chatId;
+  final String file;
+  final int durationMs;
+  final List<int> loudness;
+  final DateTime at;
+
+  Recording into(String chatId) => Recording(
+        chatId: chatId,
+        file: file,
+        durationMs: durationMs,
+        loudness: loudness,
+        at: at,
+      );
+
+  Map<String, Object> toJson() => {
+        'chat_id': chatId,
+        'file': file,
+        'duration_ms': durationMs,
+        'loudness': loudness,
+        'at': at.millisecondsSinceEpoch,
+      };
 }

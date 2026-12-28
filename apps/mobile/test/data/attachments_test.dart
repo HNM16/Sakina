@@ -12,6 +12,7 @@ import 'package:sakina/src/chat_repository.dart';
 import 'package:sakina/src/local_store.dart';
 import 'package:sakina/src/media_service.dart';
 import 'package:sakina/src/models.dart';
+import 'package:sakina/src/settings.dart' show LoadSort;
 import 'package:sakina/src/socket_client.dart';
 
 import 'support.dart';
@@ -26,9 +27,20 @@ class _Net extends http.BaseClient {
   FutureOr<int> Function(http.BaseRequest request) storage = (_) => 200;
   final stored = <List<int>>[];
 
+  /// What the storage gives, by the end of its address.
+  final files = <String, List<int>>{};
+  final fetched = <String>[];
+
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
     if (request.url.host != 'storage') return server.client.send(request);
+    if (request.method == 'GET') {
+      final key = request.url.queryParameters['key']!;
+      fetched.add(key);
+      final bytes = files[key];
+      return http.StreamedResponse(
+          bytes == null ? const Stream.empty() : Stream.value(bytes), bytes == null ? 404 : 200);
+    }
     final trigger = request is http.Abortable ? request.abortTrigger : null;
     final status = await Future.any<int>([
       Future.sync(() => storage(request)),
@@ -44,17 +56,29 @@ class _Phone {
   _Phone._(this.server, this.net, this.folder, this.store);
 
   static Future<_Phone> start({String self = me, bool connect = true}) async {
-    final server = FakeServer()..chats = [chat('c1', lastSeq: 1, last: message(1))];
-    server.onRequest = (request) => request.url.path != '/v1/media/upload'
-        ? null
-        : answer({
-            'key': 'chat/c1/image/${server.asked('POST', '/v1/media/upload').length}.jpg',
-            'url': 'https://storage/put',
-            'method': 'PUT',
-            'headers': <String, String>{},
-            'kind': 'image',
-            'max_size': 1 << 20,
-          });
+    final server = FakeServer()
+      ..chats = [
+        chat('c1', lastSeq: 1, last: message(1)),
+        chat('c2', lastSeq: 1, last: message(1, chat: 'c2'), members: [user(me), user('other')]),
+      ];
+    server.onRequest = (request) {
+      if (request.url.path == '/v1/media/url') {
+        final key = request.url.queryParameters['key']!;
+        return answer({'url': '${Uri.https('storage', '/get', {'key': key})}'});
+      }
+      if (request.url.path != '/v1/media/upload') return null;
+      final asked = jsonDecode(request.body) as Json;
+      final kind = MediaService.kindFor(asked['mime'] as String);
+      return answer({
+        'key': 'chat/${asked['chat_id']}/$kind/'
+            '${server.asked('POST', '/v1/media/upload').length}.${kind == 'image' ? 'jpg' : 'm4a'}',
+        'url': 'https://storage/put',
+        'method': 'PUT',
+        'headers': <String, String>{},
+        'kind': kind,
+        'max_size': 1 << 20,
+      });
+    };
     final folder = await Directory.systemTemp.createTemp('sakina_out_');
     for (final name in ['cache', 'own', 'picked']) {
       await Directory(p.join(folder.path, name)).create();
@@ -83,6 +107,7 @@ class _Phone {
   late SocketClient socket;
 
   Future<void> begin({String self = me, bool connect = true}) async {
+    _stopped = false;
     final api = ApiClient(baseUrl: 'https://test', client: net)..accessToken = 'access';
     media = MediaService(
       api,
@@ -98,7 +123,11 @@ class _Phone {
     await repository.openChat('c1');
   }
 
+  bool _stopped = false;
+
   Future<void> stop() async {
+    if (_stopped) return;
+    _stopped = true;
     repository.dispose();
     await socket.dispose();
   }
@@ -110,8 +139,9 @@ class _Phone {
         file: file, name: 'акс.jpg', mime: 'image/jpeg', size: bytes.length);
   }
 
-  Message? get last => repository
-      .messagesFor('c1')
+  Message? get last => lastIn('c1');
+  Message? lastIn(String chatId) => repository
+      .messagesFor(chatId)
       .where((m) => m.senderId == repository.selfId)
       .lastOrNull;
 
@@ -283,6 +313,233 @@ void main() {
     await until(() => phone.sends.length == 1);
   });
 
+  test('two files go in turn, words between them do not wait, and it is known how far one is',
+      () async {
+    final phone = await _Phone.start();
+    final storage = <Completer<int>>[];
+    phone.net.storage = (_) => (storage..add(Completer())).last.future;
+    final first = await phone.repository.sendAttachment('c1', await phone.pick([1]));
+    final second = await phone.repository.sendAttachment('c1', await phone.pick([2]));
+    final heard = <double?>[];
+    final progress = phone.repository.progressOf(first);
+    progress.addListener(() => heard.add(progress.value));
+    expect(phone.repository.progressOf(second).value, isNull);
+    await until(() => storage.length == 1);
+    await phone.repository.sendText('c1', 'дар байни онҳо');
+    await until(() => phone.sends.length == 1);
+    await pass();
+    expect(storage, hasLength(1), reason: 'the second waits for the first');
+    expect(progress.value, 0);
+    expect(phone.repository.progressOf(second).value, isNull);
+
+    storage[0].complete(200);
+    await until(() => storage.length == 2);
+    expect(heard, [1, null]);
+    expect(phone.repository.progressOf(second).value, 0);
+    storage[1].complete(200);
+    await until(() => phone.sends.length == 3);
+    expect(phone.net.stored, [
+      [1],
+      [2]
+    ]);
+    expect([for (final sent in phone.sends) sent['client_id']], [isNot(first), first, second]);
+  });
+
+  test('the shape of a photo and the length of a video go along', () async {
+    final phone = await _Phone.start();
+    var photo = await phone.pick();
+    await phone.repository.sendAttachment(
+      'c1',
+      PickedMedia(
+          file: photo.file, name: 'акс.jpg', mime: 'image/jpeg', size: 3, width: 1200, height: 900),
+    );
+    photo = await phone.pick();
+    await phone.repository.sendAttachment(
+      'c1',
+      PickedMedia(
+        file: photo.file,
+        name: 'тӯй.mp4',
+        mime: 'video/mp4',
+        size: 3,
+        width: 640,
+        height: 360,
+        durationMs: 5200,
+      ),
+    );
+    photo = await phone.pick();
+    await phone.repository.sendAttachment(
+      'c1',
+      PickedMedia(file: photo.file, name: 'а.pdf', mime: 'application/pdf', size: 3, width: 1, height: 1),
+    );
+    await until(() => phone.sends.length == 3);
+    final payloads = [for (final sent in phone.sends) sent['payload'] as Json];
+    expect([for (final p in payloads) p['kind']], ['image', 'video', 'file']);
+    expect([for (final p in payloads) (p['width'], p['height'], p['duration_ms'])],
+        [(1200, 900, null), (640, 360, 5200), (null, null, null)]);
+    expect(payloads.expand((p) => p.keys), isNot(contains(Message.hereField)));
+  });
+
+  test('a voice goes up as a sound file and says how long and how loud it is', () async {
+    final phone = await _Phone.start();
+    final recording = File(p.join(phone.folder.path, 'picked', 'rec.m4a'));
+    await recording.writeAsBytes([7, 7, 7, 7]);
+    await phone.repository.saveDraft('c1', 'баъдтар', replyToSeq: 1);
+    await phone.repository.sendVoice(
+      'c1',
+      file: recording,
+      durationMs: 3400,
+      loudness: [for (var i = 0; i < 640; i++) i == 5 ? 90 : i % 10],
+      replyToSeq: 1,
+    );
+    expect(phone.last!.isVoice, isTrue);
+    expect(phone.last!.waveform, hasLength(64));
+    // What was typed beside it stays, and answers nothing any more.
+    expect(phone.repository.draftOf('c1')!.text, 'баъдтар');
+    expect(phone.repository.draftOf('c1')!.replyToSeq, isNull);
+
+    await until(() => phone.sends.length == 1);
+    expect(jsonDecode(phone.server.asked('POST', '/v1/media/upload').single.body),
+        containsPair('mime', 'audio/mp4'));
+    expect(phone.sends.single['payload'], {
+      'type': 'voice',
+      'key': 'chat/c1/file/1.m4a',
+      'duration_ms': 3400,
+      'waveform': [31, for (var i = 1; i < 64; i++) 9],
+      'size': 4,
+      'reply_to_seq': 1,
+    });
+    // Heard again it comes from this phone.
+    await until(() => phone.waiting.isEmpty);
+    final file = await phone.media.load('chat/c1/file/1.m4a', sort: LoadSort.voice);
+    expect(await file.readAsBytes(), [7, 7, 7, 7]);
+    expect(phone.net.fetched, isEmpty);
+    expect(await phone.media.onPhone(), containsPair(LoadSort.voice, 4));
+  });
+
+  test('loudness is gathered into 64 numbers or fewer, each the loudest of its part', () {
+    List<int> gathered(List<int> all) => ChatRepository.gatherLoudness(all, 64);
+    expect(gathered([1, 2, 3]), [1, 2, 3]);
+    expect(gathered([-4, 200]), [0, 31]);
+    expect(gathered([for (var i = 0; i < 6400; i++) i == 100 ? 20 : 1]),
+        [for (var i = 0; i < 64; i++) i == 1 ? 20 : 1]);
+  });
+
+  group('Sent on', () {
+    Json media(int seq, String key, {String? caption}) => {
+          ...message(seq),
+          'payload': {
+            'type': 'media',
+            'kind': 'image',
+            'key': key,
+            'mime': 'image/jpeg',
+            'size': 2,
+            'name': 'акс.jpg',
+            'width': 4,
+            'height': 3,
+            if (caption != null) 'caption': caption,
+            'reply_to_seq': 1,
+          },
+        };
+
+    Future<_Phone> withFour() async {
+      final phone = await _Phone.start();
+      final server = phone.server;
+      server.history['c1'] = [
+        message(1),
+        {
+          ...message(2, text: 'хабар'),
+          'payload': {'type': 'text', 'text': 'хабар', 'reply_to_seq': 1},
+        },
+        media(3, 'chat/c1/image/here.jpg', caption: 'мо'),
+        media(4, 'chat/c1/image/there.jpg'),
+        message(5, deleted: true),
+      ];
+      for (final said in server.history['c1']!.skip(1)) {
+        server.wire.say('message', said);
+      }
+      await until(() => phone.repository.messagesFor('c1').length == 5);
+      phone.net.files['chat/c1/image/here.jpg'] = [1, 1];
+      await phone.media.load('chat/c1/image/here.jpg', sort: LoadSort.photos);
+      phone.net.fetched.clear();
+      await phone.repository.openChat('c2');
+      return phone;
+    }
+
+    test('words anew, a file from the phone or fetched first, each a message of its own', () async {
+      final phone = await withFour();
+      phone.net.files['chat/c1/image/there.jpg'] = [2, 2];
+      final all = phone.repository.messagesFor('c1').skip(1).toList().reversed.toList();
+      await phone.repository.forward(all, ['c2', 'c1']);
+      await until(() => phone.sends.length == 6);
+
+      expect(phone.net.fetched, ['chat/c1/image/there.jpg']);
+      expect(phone.net.stored, [
+        [1, 1],
+        [2, 2],
+        [1, 1],
+        [2, 2]
+      ]);
+      final sent = [
+        for (final frame in phone.sends) (frame['chat_id'] as String, frame['payload'] as Json),
+      ];
+      expect([for (final (chatId, payload) in sent) if (payload['type'] == 'text') (chatId, payload)
+          .toString()], [
+        ('c2', {'type': 'text', 'text': 'хабар'}).toString(),
+        ('c1', {'type': 'text', 'text': 'хабар'}).toString(),
+      ]);
+      final photos = [for (final (_, payload) in sent) if (payload['type'] == 'media') payload];
+      expect([for (final payload in photos) payload['key']], [
+        'chat/c2/image/1.jpg',
+        'chat/c2/image/2.jpg',
+        'chat/c1/image/3.jpg',
+        'chat/c1/image/4.jpg',
+      ]);
+      // Nothing says where it came from, and nothing is an answer any more.
+      expect(photos.first, {
+        'type': 'media',
+        'kind': 'image',
+        'key': 'chat/c2/image/1.jpg',
+        'mime': 'image/jpeg',
+        'size': 2,
+        'name': 'акс.jpg',
+        'width': 4,
+        'height': 3,
+        'caption': 'мо',
+      });
+      // The photo it was taken from is still here.
+      expect(await phone.media.known('chat/c1/image/here.jpg')!.readAsBytes(), [1, 1]);
+      await until(() => phone.waiting.isEmpty);
+    });
+
+    test('one whose file is not to be had fails alone, and can be tried again', () async {
+      final phone = await withFour();
+      await phone.repository.forward(phone.repository.messagesFor('c1').skip(1).toList(), ['c2']);
+      await until(() => phone.sends.length == 2);
+      await until(() => phone.lastIn('c2')!.state == MessageState.failed);
+      final failed = phone.lastIn('c2')!;
+      expect(phone.repository.refusalOf(failed.clientId)!.code, 'download_failed');
+      expect(await phone.repository.unsentCount(), 1);
+
+      phone.net.files['chat/c1/image/there.jpg'] = [2, 2];
+      await phone.repository.retrySend('c2', failed.clientId);
+      await until(() => phone.sends.length == 3);
+      expect(phone.sends.last['client_id'], failed.clientId);
+      expect(phone.net.stored.last, [2, 2]);
+    });
+
+    test('taken back while its file is fetched, nothing of it stays', () async {
+      final phone = await withFour();
+      await phone.repository.forward([phone.repository.messagesFor('c1')[3]], ['c2']);
+      final id = phone.lastIn('c2')!.clientId;
+      await phone.repository.discard('c2', id);
+      phone.net.files['chat/c1/image/there.jpg'] = [2, 2];
+      await pass();
+      expect(phone.sends, isEmpty);
+      expect(phone.waiting, isEmpty);
+      expect(await phone.repository.unsentCount(), 0);
+    });
+  });
+
   test('nothing is written for an account that is signed out', () async {
     final phone = await _Phone.start();
     final taken = Completer<int>();
@@ -299,8 +556,7 @@ void main() {
     await pass();
     await gone.sendPayload('c1', {'type': 'text', 'text': 'дер'});
     await gone.sendAttachment('c1', await phone.pick());
-    expect(await phone.store.countRows(),
-        {'chats': 0, 'messages': 0, 'people': 0, 'facts': 0});
+    expect((await phone.store.countRows()).values, everyElement(0));
     expect(phone.waiting, isEmpty);
 
     await phone.store.claim('somebody');

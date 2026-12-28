@@ -1,4 +1,3 @@
-// MOTION: НАФАС — the typing dots breathe while someone is writing.
 // MOTION: ENTRANCE — the unread badge arrives and leaves with its count.
 import 'dart:math' as math;
 
@@ -6,96 +5,6 @@ import 'package:flutter/material.dart';
 
 import '../motion.dart';
 import '../theme.dart';
-
-/// The three dots that mean somebody is typing.
-///
-/// Plain text ("менависад…") is what was here before, and text reads as a
-/// status bar. Movement is what makes it read as a person at the other end,
-/// which is the entire information content of the indicator.
-///
-/// Under reduce-motion it falls back to three static dots rather than to
-/// nothing: the *presence* of the indicator is the message, and only the
-/// animation is decoration.
-class TypingDots extends StatefulWidget {
-  const TypingDots({super.key, this.size = 5, this.color});
-
-  final double size;
-  final Color? color;
-
-  @override
-  State<TypingDots> createState() => _TypingDotsState();
-}
-
-class _TypingDotsState extends State<TypingDots> with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: SakinaMotion.typing,
-  );
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    // Asked again each time, so that the setting works while somebody types.
-    if (SakinaMotion.reduced(context)) {
-      _controller.stop();
-    } else if (!_controller.isAnimating) {
-      _controller.repeat();
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  /// Opacity for dot [index] at animation position [t].
-  ///
-  /// Each dot runs the same curve a third of a cycle apart, so the highlight
-  /// travels left to right. Opacity rather than translation on purpose: a dot
-  /// that moves has to be given vertical room, which would make the app bar
-  /// taller whenever someone types.
-  double _opacityFor(int index, double t) {
-    final phase = (t - index * 0.22) % 1.0;
-    // Bright for the first third of its own phase, then dim. Sine keeps the
-    // transition soft without a second curve.
-    final wave = phase < 0.5 ? phase * 2 : (1 - phase) * 2;
-    return 0.32 + 0.68 * Curves.easeInOut.transform(wave.clamp(0.0, 1.0));
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final color = widget.color ?? SakinaPalette.of(context).accent;
-    final still = SakinaMotion.reduced(context);
-
-    Widget dot(double opacity) => Container(
-          width: widget.size,
-          height: widget.size,
-          margin: EdgeInsets.symmetric(horizontal: widget.size * 0.28),
-          decoration: BoxDecoration(
-            color: color.withValues(alpha: opacity),
-            shape: BoxShape.circle,
-          ),
-        );
-
-    if (still) {
-      return Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [dot(0.9), dot(0.7), dot(0.5)],
-      );
-    }
-
-    return AnimatedBuilder(
-      animation: _controller,
-      builder: (context, _) => Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (var i = 0; i < 3; i += 1) dot(_opacityFor(i, _controller.value)),
-        ],
-      ),
-    );
-  }
-}
 
 /// The unread count, which counts down to nothing when a chat is read.
 ///

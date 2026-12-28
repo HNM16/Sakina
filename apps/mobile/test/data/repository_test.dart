@@ -274,6 +274,55 @@ void main() {
       expect(phone.chat('c1').lastMessage?.seq, 4);
     });
 
+    dataTest('one that had left when it was taken away is asked for, as all others have it',
+        (tester) async {
+      final server = withOneChat();
+      final phone = await TestPhone.start(tester, server);
+      await phone.repository.openChat('c1');
+      hold(server, 'send');
+      final id = (await phone.repository.sendText('c1', 'Салом'))!;
+      await settle(tester);
+      await phone.repository.discard('c1', id);
+      await settle(tester);
+      expect(phone.seqs('c1'), [1, 2, 3, 4]);
+
+      // It was with the server by then.
+      final there = message(5, from: me, text: 'Салом', clientId: id);
+      server.history['c1']!.add(there);
+      server.wire.say('sent', {
+        'client_id': id,
+        'chat_id': 'c1',
+        'id': there['id'],
+        'seq': 5,
+        'created_at': there['created_at'],
+      });
+      await settle(tester, const Duration(seconds: 2));
+      expect(phone.seqs('c1'), [1, 2, 3, 4, 5]);
+      expect(phone.sent('c1').clientId, id);
+      expect(server.frames('send'), hasLength(1));
+      expect(await phone.repository.unsentCount(), 0);
+    });
+
+    dataTest('a recording that waits is counted with what did not leave', (tester) async {
+      final server = withOneChat();
+      final phone = await TestPhone.start(tester, server);
+      expect(await phone.repository.unsentCount(), 0);
+      await phone.repository.keepRecordings([
+        Recording(
+          chatId: 'c1',
+          file: 'r1-0.m4a',
+          durationMs: 19000,
+          loudness: const [3, 9],
+          at: DateTime(2026, 12, 27, 9),
+        ),
+      ]);
+      expect(await phone.repository.unsentCount(), 1);
+      expect([for (final chat in await phone.repository.chatsWithUnsent()) chat.id], ['c1']);
+      await phone.repository.keepRecordings(const []);
+      expect(await phone.repository.unsentCount(), 0);
+      expect(await phone.repository.chatsWithUnsent(), isEmpty);
+    });
+
     dataTest('rate_limited waits as long as the server says and sends again', (tester) async {
       final server = withOneChat();
       final phone = await TestPhone.start(tester, server);
@@ -523,13 +572,12 @@ void main() {
       final phone = await TestPhone.start(tester, server);
       typing(server);
       await settle(tester);
-      expect(phone.repository.isTyping('c1'), isTrue);
       expect(phone.repository.typingIn('c1'), [them]);
 
       var told = 0;
       phone.repository.addListener(() => told += 1);
       await settle(tester, const Duration(seconds: 5));
-      expect(phone.repository.isTyping('c1'), isFalse);
+      expect(phone.repository.typingIn('c1'), isEmpty);
       expect(told, 1);
     });
 
@@ -540,9 +588,9 @@ void main() {
       await settle(tester, const Duration(seconds: 3));
       typing(server);
       await settle(tester, const Duration(seconds: 3));
-      expect(phone.repository.isTyping('c1'), isTrue);
+      expect(phone.repository.typingIn('c1'), [them]);
       await settle(tester, const Duration(seconds: 2));
-      expect(phone.repository.isTyping('c1'), isFalse);
+      expect(phone.repository.typingIn('c1'), isEmpty);
     });
 
     dataTest('ends at once with a message from that person', (tester) async {
@@ -552,7 +600,7 @@ void main() {
       await settle(tester);
       server.wire.say('message', message(5));
       await settle(tester);
-      expect(phone.repository.isTyping('c1'), isFalse);
+      expect(phone.repository.typingIn('c1'), isEmpty);
     });
 
     dataTest('of this person on another phone is not shown', (tester) async {
@@ -560,13 +608,15 @@ void main() {
       final phone = await TestPhone.start(tester, server);
       typing(server, who: me);
       await settle(tester);
-      expect(phone.repository.isTyping('c1'), isFalse);
+      expect(phone.repository.typingIn('c1'), isEmpty);
     });
 
     dataTest('is told to the server once in three seconds, and anew after a message',
         (tester) async {
       final server = withOneChat();
       final phone = await TestPhone.start(tester, server);
+      await phone.repository.sendText('c1', 'Салом');
+      await settle(tester);
       phone.repository
         ..notifyTyping('c1')
         ..notifyTyping('c1')
@@ -577,6 +627,31 @@ void main() {
       phone.repository.notifyTyping('c1');
       await settle(tester);
       expect(server.frames('typing'), hasLength(2));
+    });
+
+    dataTest('is told to nobody this person has never answered', (tester) async {
+      final server = withOneChat();
+      final phone = await TestPhone.start(tester, server);
+      expect(phone.repository.chats.single.answered, isFalse);
+      phone.repository.notifyTyping('c1');
+      await settle(tester);
+      expect(server.frames('typing'), isEmpty);
+
+      await phone.repository.sendText('c1', 'Салом');
+      await settle(tester);
+      phone.repository.notifyTyping('c1');
+      await settle(tester);
+      expect(phone.repository.chats.single.answered, isTrue);
+      expect(server.frames('typing'), hasLength(1));
+    });
+
+    dataTest('is told to a group this person has not written in', (tester) async {
+      final server = withOneChat()
+        ..chats = [chat('g', kind: 'group', title: 'Оила', lastSeq: 1, last: message(1, chat: 'g'))];
+      final phone = await TestPhone.start(tester, server);
+      phone.repository.notifyTyping('g');
+      await settle(tester);
+      expect(server.frames('typing'), hasLength(1));
     });
   });
 

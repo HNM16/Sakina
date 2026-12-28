@@ -13,25 +13,38 @@ const _body =
 void main() {
   setUpAll(loadFonts);
 
-  testWidgets('mark, title and words take their roles', (tester) async {
+  testWidgets('a title and words stand at the top, and no picture',
+      (tester) async {
+    screen(tester, const Size(375, 812));
     await tester.pumpWidget(app(
-      const Scaffold(
-        body: EmptyState(
-          icon: Icons.chat_bubble_outline,
-          title: _title,
-          body: _body,
-        ),
-      ),
+      const Scaffold(body: EmptyState(title: _title, body: _body)),
     ));
     const night = SakinaPalette.night;
-    expect(tester.widget<Icon>(find.byType(Icon)).color, night.ink2);
     final title = tester.widget<Text>(find.text(_title)).style!;
     expect(title.fontSize, SakinaType.title.fontSize);
     final words = tester.widget<Text>(find.text(_body)).style!;
-    expect(words.fontSize, SakinaType.sub.fontSize);
+    expect(words.fontSize, SakinaType.body.fontSize);
     expect(words.color, night.ink2);
     expect(tester.getSize(find.text(_body)).width, lessThanOrEqualTo(300));
+    expect(tester.getTopLeft(find.text(_title)), const Offset(16, 40));
+    expect(find.byType(Icon), findsNothing);
     expect(find.byType(FilledButton), findsNothing);
+  });
+
+  testWidgets('its button stands 24 under the words', (tester) async {
+    await tester.pumpWidget(app(
+      Scaffold(
+        body: EmptyState(
+          title: _title,
+          body: _body,
+          action: FilledButton(onPressed: () {}, child: const Text('Ҷустуҷӯ')),
+        ),
+      ),
+    ));
+    final words = tester.getRect(find.text(_body));
+    final button = tester.getRect(find.byType(FilledButton));
+    expect(button.top - words.bottom, 24);
+    expect(button.left, words.left);
   });
 
   testWidgets('a low screen with large text scrolls instead of spilling',
@@ -66,17 +79,13 @@ void main() {
           slivers: [
             SliverFillRemaining(
               hasScrollBody: false,
-              child: EmptyState(
-                icon: Icons.explore_outlined,
-                title: _title,
-                body: _body,
-              ),
+              child: EmptyState(title: _title, body: _body),
             ),
           ],
         ),
       ),
     ));
     expect(tester.takeException(), isNull);
-    expect(tester.getCenter(find.text(_title)).dy, closeTo(300, 100));
+    expect(tester.getTopLeft(find.text(_title)).dy, 40);
   });
 }

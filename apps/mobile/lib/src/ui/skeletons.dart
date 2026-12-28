@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import '../l10n.dart';
 import '../layout.dart';
 import '../motion.dart';
+import '../still.dart';
 import '../theme.dart';
+import 'bubble.dart';
 
 /// A block in the place of something that is still being read.
 ///
@@ -20,7 +22,9 @@ class Skeleton extends StatelessWidget {
     super.key,
     required this.width,
     required this.height,
-    this.radius = 6,
+    this.radius = 4,
+    this.corners,
+    this.color,
   });
 
   /// `double.infinity` is fine and common — a line of text filling its row.
@@ -28,14 +32,20 @@ class Skeleton extends StatelessWidget {
   final double height;
   final double radius;
 
+  /// Instead of [radius], where the corners are not all the same.
+  final BorderRadius? corners;
+
+  /// The tone of a pressed thing when null.
+  final Color? color;
+
   @override
   Widget build(BuildContext context) => SizedBox(
         width: width,
         height: height,
         child: CustomPaint(
           painter: _BlockPainter(
-            color: SakinaPalette.of(context).raised,
-            radius: radius,
+            color: color ?? SakinaPalette.of(context).pressed,
+            corners: corners ?? BorderRadius.circular(radius),
             pulse: SakinaMotion.reduced(context)
                 ? null
                 : SkeletonPulse.maybeOf(context),
@@ -47,12 +57,12 @@ class Skeleton extends StatelessWidget {
 class _BlockPainter extends CustomPainter {
   _BlockPainter({
     required this.color,
-    required this.radius,
+    required this.corners,
     required this.pulse,
   }) : super(repaint: pulse);
 
   final Color color;
-  final double radius;
+  final BorderRadius corners;
   final Animation<double>? pulse;
 
   @override
@@ -61,22 +71,22 @@ class _BlockPainter extends CustomPainter {
     const floor = SakinaMotion.nafasFloor;
     final strength = floor + (1 - floor) * (pulse?.value ?? 1);
     canvas.drawRRect(
-      RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(radius)),
+      corners.toRRect(Offset.zero & size),
       Paint()..color = color.withValues(alpha: color.a * strength),
     );
   }
 
   @override
   bool shouldRepaint(_BlockPainter old) =>
-      old.color != color || old.radius != radius || old.pulse != pulse;
+      old.color != color || old.corners != corners || old.pulse != pulse;
 }
 
 /// Says that a screen is being read: to a screen reader always, and on the
 /// screen itself when nothing on it moves.
 class _Loading extends StatelessWidget {
-  const _Loading({required this.child});
+  const _Loading({required this.rows});
 
-  final Widget child;
+  final List<Widget> rows;
 
   @override
   Widget build(BuildContext context) {
@@ -86,26 +96,32 @@ class _Loading extends StatelessWidget {
       label: words,
       excludeSemantics: true,
       child: SkeletonPulse(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (SakinaMotion.reduced(context))
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  SakinaSpace.x16,
-                  SakinaSpace.x12,
-                  SakinaSpace.x16,
-                  SakinaSpace.x8,
+        // It stands for a few hundred milliseconds: it does not scroll, and
+        // what has no room is cut.
+        child: SingleChildScrollView(
+          primary: false,
+          physics: const NeverScrollableScrollPhysics(),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (SakinaMotion.reduced(context))
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    SakinaSpace.x16,
+                    SakinaSpace.x12,
+                    SakinaSpace.x16,
+                    SakinaSpace.x8,
+                  ),
+                  child: Text(
+                    words,
+                    textAlign: TextAlign.center,
+                    style: SakinaType.sub
+                        .copyWith(color: SakinaPalette.of(context).ink2),
+                  ),
                 ),
-                child: Text(
-                  words,
-                  textAlign: TextAlign.center,
-                  style: SakinaType.sub
-                      .copyWith(color: SakinaPalette.of(context).ink2),
-                ),
-              ),
-            Expanded(child: child),
-          ],
+              ...rows,
+            ],
+          ),
         ),
       ),
     );
@@ -128,7 +144,8 @@ class SkeletonPulse extends StatefulWidget {
   State<SkeletonPulse> createState() => _SkeletonPulseState();
 }
 
-class _SkeletonPulseState extends State<SkeletonPulse> with SingleTickerProviderStateMixin {
+class _SkeletonPulseState extends State<SkeletonPulse>
+    with SingleTickerProviderStateMixin {
   late final AnimationController _controller = AnimationController(
     vsync: this,
     duration: SakinaMotion.pulse,
@@ -143,11 +160,18 @@ class _SkeletonPulseState extends State<SkeletonPulse> with SingleTickerProvider
     if (SakinaMotion.reduced(context)) {
       _controller.stop();
     } else if (!_controller.isAnimating) {
-      // reverse: true rather than repeat(): a sawtooth pulse snaps back to dim
-      // at the top of each cycle, which is exactly the flashing this is meant
-      // to avoid.
-      _controller.repeat(reverse: true);
+      // On a page that is on its way it stands still: the page moves, and
+      // nothing on it.
+      Stillness.when(_breathe, once: this);
     }
+  }
+
+  void _breathe() {
+    if (!mounted || SakinaMotion.reduced(context) || _controller.isAnimating) return;
+    // reverse: true rather than repeat(): a sawtooth pulse snaps back to dim
+    // at the top of each cycle, which is exactly the flashing this is meant
+    // to avoid.
+    _controller.repeat(reverse: true);
   }
 
   @override
@@ -167,114 +191,136 @@ class _PulseScope extends InheritedWidget {
   final Animation<double> animation;
 
   @override
-  bool updateShouldNotify(_PulseScope oldWidget) => oldWidget.animation != animation;
+  bool updateShouldNotify(_PulseScope oldWidget) =>
+      oldWidget.animation != animation;
 }
 
-/// What the chat list looks like while SQLite is opening.
+/// How wide the lines are, in parts of the room they have. A fixed pattern and
+/// not a random one: a skeleton that changes at every build is a distraction.
+const _titleWidths = [.52, .38, .61, .44, .57, .35, .48];
+const _lineWidths = [.78, .64, .84, .71, .58, .80, .66];
+
+/// A row to come: a circle and two lines, of the sizes of the row itself.
+class _RowSkeleton extends StatelessWidget {
+  const _RowSkeleton({
+    required this.index,
+    required this.height,
+    required this.face,
+  });
+
+  final int index;
+  final double height;
+  final double face;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        height: height,
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: SakinaLayout.of(context).gutter,
+          ),
+          child: Row(
+            children: [
+              Skeleton(width: face, height: face, radius: face / 2),
+              const SizedBox(width: SakinaSpace.x12),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 10,
+                  children: [
+                    for (final (widths, height) in [
+                      (_titleWidths, 12.0),
+                      (_lineWidths, 10.0),
+                    ])
+                      FractionallySizedBox(
+                        widthFactor: widths[index % widths.length],
+                        child: Skeleton(
+                          width: double.infinity,
+                          height: height,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+}
+
+/// What the chat list looks like while it is being read.
 ///
-/// Sized to the rows it replaces — same avatar diameter, same two lines, same
-/// row height — so the real list does not shift anything when it lands. A
-/// skeleton whose geometry does not match its content is worse than none: it
-/// replaces "nothing is happening" with "everything jumped".
+/// Sized to the rows it replaces, so the real list does not shift anything when
+/// it lands: a skeleton of another size puts "everything jumped" in the place
+/// of "nothing is happening".
 class ChatListSkeleton extends StatelessWidget {
   const ChatListSkeleton({super.key, this.rows = 7});
 
   final int rows;
 
   @override
-  Widget build(BuildContext context) {
-    final layout = SakinaLayout.of(context);
+  Widget build(BuildContext context) => _Loading(
+        rows: [
+          for (var index = 0; index < rows; index++)
+            _RowSkeleton(index: index, height: 72, face: 52),
+        ],
+      );
+}
 
-    return _Loading(
-      child: ListView.builder(
-        // Nothing here scrolls meaningfully; it exists for a few hundred
-        // milliseconds and must not steal a fling that was meant for the real
-        // list underneath it.
-        physics: const NeverScrollableScrollPhysics(),
-        itemCount: rows,
-        itemBuilder: (context, index) => Padding(
-          padding: EdgeInsets.symmetric(horizontal: layout.gutter),
-          child: SizedBox(
-            height: 72,
-            child: Row(
-              children: [
-                Skeleton(
-                  width: layout.avatarSize,
-                  height: layout.avatarSize,
-                  radius: layout.avatarSize / 2,
-                ),
-                const SizedBox(width: SakinaSpace.x12),
-                Expanded(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // Varied widths, from a fixed pattern rather than a random
-                      // number: a skeleton that reshuffles on every rebuild is a
-                      // distraction, and guardrail G17 rules out randomised
-                      // jitter used to look human.
-                      Skeleton(width: 120 + (index % 3) * 34, height: 12),
-                      const SizedBox(height: 10),
-                      Skeleton(width: 180 + (index % 4) * 26, height: 10),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+/// What a list of people looks like while it is being read.
+class PersonListSkeleton extends StatelessWidget {
+  const PersonListSkeleton({super.key, this.rows = 7});
+
+  final int rows;
+
+  @override
+  Widget build(BuildContext context) => _Loading(
+        rows: [
+          for (var index = 0; index < rows; index++)
+            _RowSkeleton(index: index, height: 64, face: 48),
+        ],
+      );
 }
 
 /// What a conversation looks like before its history is read off disk.
 ///
-/// Alternating sides and varied widths, because a column of identical grey
-/// rectangles does not read as a conversation — and the point of a skeleton is
-/// to say what is coming, not merely that something is.
+/// Both sides and several widths, because a column of identical grey rectangles
+/// does not read as a conversation, and a skeleton is there to say what is
+/// coming.
 class MessageListSkeleton extends StatelessWidget {
   const MessageListSkeleton({super.key, this.rows = 8});
 
   final int rows;
 
-  /// A fixed pattern: width fraction, and whether it is on the sending side.
-  static const _shape = <(double, bool)>[
-    (0.55, false),
-    (0.34, true),
-    (0.72, false),
-    (0.46, true),
-    (0.60, true),
-    (0.38, false),
-    (0.66, true),
-    (0.50, false),
-  ];
-
   @override
   Widget build(BuildContext context) {
-    final layout = SakinaLayout.of(context);
-    final available = layout.detailPaneWidth - layout.gutter * 2;
+    final shape = SakinaShape.of(context);
+    final color = SakinaPalette.of(context).theirs;
+    final side = bubbleSide(context);
 
     return _Loading(
-      child: ListView.builder(
-        physics: const NeverScrollableScrollPhysics(),
-        padding: EdgeInsets.symmetric(vertical: layout.gap),
-        itemCount: rows,
-        itemBuilder: (context, index) {
-          final (fraction, mine) = _shape[index % _shape.length];
-          return Align(
-            alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
-            child: Padding(
-              padding: EdgeInsets.symmetric(horizontal: layout.gutter, vertical: 3),
+      rows: [
+        for (var index = 0; index < rows; index++)
+          Padding(
+            padding: EdgeInsets.fromLTRB(side, 10, side, 0),
+            child: FractionallySizedBox(
+              alignment:
+                  index % 3 == 2 ? Alignment.centerRight : Alignment.centerLeft,
+              widthFactor: _lineWidths[index % _lineWidths.length] - .12,
               child: Skeleton(
-                width: (available * fraction).clamp(80.0, layout.bubbleMaxWidth(available)),
-                height: 38,
-                radius: SakinaShape.of(context).bubble,
+                width: double.infinity,
+                height: index.isEven ? 58 : 36,
+                corners: SakinaBubble.cornersOf(
+                  shape,
+                  mine: index % 3 == 2,
+                  chain: BubbleChain.only,
+                ),
+                color: color,
               ),
             ),
-          );
-        },
-      ),
+          ),
+      ],
     );
   }
 }

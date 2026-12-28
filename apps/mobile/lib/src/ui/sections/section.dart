@@ -1,8 +1,14 @@
 import 'package:flutter/material.dart';
 
+import '../../alerts.dart';
 import '../../chat_repository.dart';
+import '../../data_use.dart';
 import '../../media_service.dart';
+import '../../network.dart';
 import '../../photo_store.dart';
+import '../../settings.dart';
+import '../../voice/voice_player.dart';
+import '../pages.dart';
 
 /// Everything a section is allowed to know about the app around it.
 ///
@@ -26,23 +32,60 @@ class SectionScope {
   const SectionScope({
     required this.repository,
     required this.media,
+    required this.photos,
+    required this.pages,
+    required this.tab,
+    required this.settings,
+    required this.network,
+    required this.use,
+    required this.alerts,
+    required this.voices,
+    required this.deviceId,
     required this.selfName,
     this.selfEmail,
     required this.language,
     required this.onLanguageChanged,
     required this.themeId,
     required this.onThemeChanged,
-    required this.onSignOut,
-    required this.photos,
     this.textSize,
     required this.onTextSizeChanged,
+    required this.onSignOut,
   });
 
   /// Chats, messages and the socket. Owned by the app, shared by reference.
   final ChatRepository repository;
 
-  /// Uploads and downloads for attachments.
+  /// Attachments: chosen, taken to storage, and kept on the phone.
   final MediaService media;
+
+  /// Pictures of people and chats, kept on the phone in two sizes.
+  final PhotoStore photos;
+
+  /// How a page of another section, or of another job, is opened.
+  final SakinaPages pages;
+
+  /// The id of the section that is shown: 'chats' or 'profile'. The shell
+  /// follows it, and sets it when somebody moves the strip.
+  final ValueNotifier<String> tab;
+
+  /// What this person chose for this phone, and the app keeps for them.
+  final SakinaSettings settings;
+
+  /// Wi-Fi, a mobile network, or none.
+  final PhoneNetwork network;
+
+  /// What the app has used of the mobile network, and what it may load by
+  /// itself.
+  final DataUse use;
+
+  /// The alerts of this phone.
+  final SakinaAlerts alerts;
+
+  /// The one player of voice messages in the whole app.
+  final VoicePlayer voices;
+
+  /// This phone's own id, by which it finds itself in the list of devices.
+  final String deviceId;
 
   /// What the server called this account at sign-in, or null for one that has
   /// never been named.
@@ -59,16 +102,14 @@ class SectionScope {
   final String? themeId;
   final Future<void> Function(String? id) onThemeChanged;
 
-  /// Tears down the session. Lives on the app, not on a section, because it
-  /// disposes things every section is holding.
-  final VoidCallback onSignOut;
-
-  /// Pictures of people and chats, kept on the phone in two sizes.
-  final PhotoStore photos;
-
   /// The chosen text size, 1.0 to 1.5, or null to follow the phone.
   final double? textSize;
   final Future<void> Function(double? value) onTextSizeChanged;
+
+  /// Signs this phone out. Completes when it is; what the server still has to
+  /// hear is said later. Lives on the app, not on a section, because it puts
+  /// away things every section is holding.
+  final Future<void> Function() onSignOut;
 }
 
 /// One tab of the app.

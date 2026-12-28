@@ -3,13 +3,21 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import 'api_client.dart';
+import 'local_store.dart';
 import 'phone.dart';
+import 'settings.dart';
+import 'still.dart';
+
+/// Where a file of a message is: not on this phone, on its way, here, or not
+/// brought when it was last asked for.
+enum LoadState { absent, loading, here, failed }
 
 /// Choosing, uploading and caching attachments.
 ///
@@ -27,8 +35,12 @@ import 'phone.dart';
 /// twice is real money.
 ///
 /// Every failure that leaves this class on the way to or from storage is an
-/// [ApiException]: 'network', 'upload_failed', 'download_failed' or
-/// 'file_too_large'.
+/// [ApiException]: 'network', 'upload_failed', 'download_failed',
+/// 'file_too_large', or 'stopped' when somebody stopped it.
+///
+/// What was downloaded is written down with its sort, its size and when it was
+/// last used, so that the storage page can say what is here and the oldest can
+/// go when there is too much of it.
 class MediaService {
   /// The two folders stand in for the phone's own in tests: [cacheFolder] for
   /// the one it may empty, [ownFolder] for the one it does not.
@@ -36,10 +48,25 @@ class MediaService {
     this._api, {
     Future<Directory> Function()? cacheFolder,
     Future<Directory> Function()? ownFolder,
+    this.store,
+    this.settings,
+    this.onBytes,
   })  : _root = cacheFolder ?? getApplicationCacheDirectory,
-        _own = ownFolder ?? cacheFolder ?? getApplicationSupportDirectory;
+        _own = ownFolder ?? cacheFolder ?? getApplicationSupportDirectory {
+    settings?.addListener(_onSettings);
+  }
 
   final ApiClient _api;
+
+  /// Where the files that are here are written down. Without it they are known
+  /// for this run alone.
+  final LocalStore? store;
+
+  /// How much may stay on the phone.
+  final SakinaSettings? settings;
+
+  /// Told how many bytes of a file went out or came in, as they do.
+  final void Function(LoadSort sort, int count)? onBytes;
   final Future<Directory> Function() _root;
   final Future<Directory> Function() _own;
   final _picker = ImagePicker();
@@ -50,10 +77,17 @@ class MediaService {
   final _taken = <String>{};
 
   /// Downloads in flight, so that two who ask for one key share one request.
-  final _loading = <String, Future<File>>{};
+  final _downloads = <String, Future<File>>{};
 
-  /// Files already handed out, so that one seen before is drawn at once.
-  final _known = <String, File>{};
+  /// The transfers down that can be stopped.
+  final _watches = <String, _Stall>{};
+
+  /// What did not come when it was last asked for in this run.
+  final _failed = <String>{};
+
+  /// Every downloaded file that is here, by its name in the folder.
+  final _files = <String, KeptFile>{};
+  Future<void>? _filesRead;
 
   /// Raised by [clearCache]. A download that started before it keeps nothing.
   int _cleared = 0;
@@ -100,6 +134,20 @@ class MediaService {
     'ogg': 'audio/ogg',
   };
 
+  /// The server's limits, by the kind it will call a file.
+  static const _limits = {
+    'image': 12 * 1024 * 1024,
+    'video': 64 * 1024 * 1024,
+    'file': 100 * 1024 * 1024,
+  };
+
+  /// How many bytes a file of this type may weigh.
+  int sizeLimit(String mime) => _limits[kindFor(mime)]!;
+
+  /// The longest side of a photo that is made smaller, and its quality of 100.
+  static const smallerSide = 2048;
+  static const smallerQuality = 82;
+
   static String mimeFor(String path) {
     final ext = p.extension(path).replaceFirst('.', '').toLowerCase();
     return _mimeByExtension[ext] ?? 'application/octet-stream';
@@ -109,25 +157,103 @@ class MediaService {
   // Choosing
   // -------------------------------------------------------------------------
 
-  Future<PickedMedia?> pickImage({required bool fromCamera}) async {
-    final file = await _picker.pickImage(
-      source: fromCamera ? ImageSource.camera : ImageSource.gallery,
-      // Downscaled on the way in rather than on the way out. The target device
-      // is a cheap Android and the target network is metered; a 12MP original
-      // helps nobody at the size it will be looked at.
-      maxWidth: 2048,
-      maxHeight: 2048,
-      imageQuality: 82,
-    );
-    return file == null ? null : _describe(File(file.path), file.name);
+  /// A photo as it is on the phone; see [smaller] for the one to send.
+  ///
+  /// [chatId] is where it is going. Android may close the app while the camera
+  /// is open and give the photo to the next start: [takeLostPhoto] then knows
+  /// the chat.
+  Future<PickedMedia?> pickImage({required bool fromCamera, String? chatId}) => _picked(
+        chatId,
+        () => _picker.pickImage(
+          source: fromCamera ? ImageSource.camera : ImageSource.gallery,
+          // The place it was taken is taken out of it here, by [smaller]; the
+          // phone need not be asked for more than the picture.
+          requestFullMetadata: false,
+        ),
+      );
+
+  /// A photo or a video, whichever the person picks among their own. [chatId] as
+  /// for [pickImage].
+  Future<PickedMedia?> pickPhotoOrVideo({String? chatId}) => _picked(
+        chatId,
+        () => _picker.pickMedia(requestFullMetadata: false),
+      );
+
+  Future<PickedMedia?> pickVideo({required bool fromCamera, String? chatId}) => _picked(
+        chatId,
+        () => _picker.pickVideo(
+          source: fromCamera ? ImageSource.camera : ImageSource.gallery,
+          maxDuration: const Duration(minutes: 3),
+        ),
+      );
+
+  Future<PickedMedia?> _picked(String? chatId, Future<XFile?> Function() pick) async {
+    if (chatId != null) await _remember(chatId);
+    try {
+      final file = await pick();
+      return file == null ? null : await _describe(File(file.path), file.name);
+    } finally {
+      if (chatId != null) await _remember(null);
+    }
   }
 
-  Future<PickedMedia?> pickVideo({required bool fromCamera}) async {
-    final file = await _picker.pickVideo(
-      source: fromCamera ? ImageSource.camera : ImageSource.gallery,
-      maxDuration: const Duration(minutes: 3),
-    );
-    return file == null ? null : _describe(File(file.path), file.name);
+  static const _pickingFor = 'picking_for';
+
+  Future<void> _remember(String? chatId) async {
+    try {
+      await store?.keep(_pickingFor, {'chat': chatId}, DateTime.now());
+    } catch (err) {
+      debugPrint('the chat of a photo was not kept (${err.runtimeType})');
+    }
+  }
+
+  /// The photo or video that was chosen just before Android closed the app, and
+  /// the chat it was chosen for. Once, and null when there is none.
+  Future<({String chatId, PickedMedia photo})?> takeLostPhoto() async {
+    if (defaultTargetPlatform != TargetPlatform.android) return null;
+    try {
+      final kept = await store?.kept(_pickingFor);
+      final chatId = kept?.json is Map ? (kept!.json! as Map)['chat'] : null;
+      if (chatId is! String) return null;
+      await _remember(null);
+      final file = (await _picker.retrieveLostData()).file;
+      if (file == null) return null;
+      return (chatId: chatId, photo: await _describe(File(file.path), file.name));
+    } catch (err) {
+      debugPrint('a photo that came late was not read (${err.runtimeType})');
+      return null;
+    }
+  }
+
+  /// The picture made ready to send: no longer than [smallerSide] on a side,
+  /// turned upright, and without the place it was taken. A moving picture stays
+  /// as it is.
+  ///
+  /// 'upload_failed' with `photo: unreadable` for a file the phone cannot read.
+  Future<PickedMedia> smaller(PickedMedia photo) async {
+    if (kindFor(photo.mime) != 'image' || photo.mime == 'image/gif') return photo;
+    try {
+      final made = await Phone.smallerPicture(
+        path: photo.file.path,
+        longestSide: smallerSide,
+        quality: smallerQuality,
+      );
+      final file = File(made.path);
+      return PickedMedia(
+        file: file,
+        name: '${p.basenameWithoutExtension(photo.name)}.jpg',
+        mime: 'image/jpeg',
+        size: await file.length(),
+        width: made.width,
+        height: made.height,
+      );
+    } on MissingPluginException {
+      // Only where there is no phone round the app: a test.
+      return photo;
+    } on PlatformException {
+      throw const ApiException('upload_failed', 'the picture could not be read',
+          details: {'photo': 'unreadable'});
+    }
   }
 
   Future<PickedMedia?> pickFile() async {
@@ -139,11 +265,17 @@ class MediaService {
   }
 
   Future<PickedMedia> _describe(File file, String name) async {
+    final mime = mimeFor(name);
+    final kind = kindFor(mime);
+    final seen = kind == 'file' ? null : await Phone.measure(file.path, video: kind == 'video');
     return PickedMedia(
       file: file,
       name: name,
-      mime: mimeFor(name),
+      mime: mime,
       size: await file.length(),
+      width: seen?.width,
+      height: seen?.height,
+      durationMs: seen?.durationMs,
     );
   }
 
@@ -163,13 +295,13 @@ class MediaService {
   /// Takes what was chosen into a folder of our own, where it waits as long as
   /// its message does, and gives the name it is found under. The phone's own
   /// pickers leave a copy in a folder that may be emptied at any time; that copy
-  /// is moved, and anything else is copied.
-  Future<String> keep(PickedMedia media, {required String id}) async {
+  /// is moved, and anything else is copied; with [copy] that one is too.
+  Future<String> keep(PickedMedia media, {required String id, bool copy = false}) async {
     final name = _nameFor('$id${p.extension(media.name).toLowerCase()}');
     _taken.add(name);
     final path = p.join((await _waitingFolder()).path, name);
     final passing = [(await _root()).path, Directory.systemTemp.path];
-    if (passing.any((folder) => p.isWithin(folder, media.file.path))) {
+    if (!copy && passing.any((folder) => p.isWithin(folder, media.file.path))) {
       try {
         await media.file.rename(path);
         return name;
@@ -198,12 +330,14 @@ class MediaService {
 
   /// The file under [name] is in storage as [key]: it is kept like one that was
   /// downloaded.
-  Future<void> arrived(String name, {required String key}) async {
+  Future<void> arrived(String name, {required String key, LoadSort? sort}) async {
     final file = await waiting(name);
     if (file == null) return;
     try {
       final kept = _nameFor(key);
-      _known[kept] = await file.rename(p.join((await _cache()).path, kept));
+      final size = await file.length();
+      await file.rename(p.join((await _cache()).path, kept));
+      await _written(kept, sort ?? _sortOf(kept), size);
     } on FileSystemException {
       await letGo(name);
     }
@@ -251,7 +385,9 @@ class MediaService {
     String? caption,
     void Function(double progress)? onProgress,
     Future<void>? givenUp,
+    LoadSort? sort,
   }) async {
+    final counted = sort ?? _sortFor(kindFor(media.mime));
     final ticket = await _api.requestUpload(
       chatId: chatId,
       name: media.name,
@@ -265,14 +401,15 @@ class MediaService {
     onProgress?.call(0);
 
     final watch = _Stall(stall);
+    unawaited(givenUp?.then((_) => watch.stopNow()));
     var sent = 0;
     final request = _FileUpload(
       Uri.parse(ticket.url),
       file: media.file,
       length: media.size,
-      abortTrigger:
-          givenUp == null ? watch.expired : Future.any([watch.expired, givenUp]),
+      abortTrigger: watch.expired,
       onBytes: (count) {
+        onBytes?.call(counted, count);
         sent += count;
         watch.moved();
         if (media.size > 0) {
@@ -296,7 +433,7 @@ class MediaService {
     } on FileSystemException catch (err) {
       throw ApiException('upload_failed', 'could not read the file (${err.runtimeType})');
     } catch (err) {
-      throw ApiException('network', 'upload did not finish (${err.runtimeType})');
+      throw watch.why('upload did not finish (${err.runtimeType})');
     } finally {
       watch.stop();
     }
@@ -339,6 +476,63 @@ class MediaService {
     return safe.startsWith('.') ? '_$safe' : safe;
   }
 
+  static LoadSort _sortFor(String kind) => switch (kind) {
+        'image' => LoadSort.photos,
+        'video' => LoadSort.videos,
+        _ => LoadSort.files,
+      };
+
+  /// The sort of a file nobody named: the kind stands in its key,
+  /// `chat/<chat>/<kind>/<file>`.
+  static LoadSort _sortOf(String name) =>
+      _sortFor(RegExp('_(image|video|file)_').firstMatch(name)?[1] ?? 'file');
+
+  static String _chatOf(String key) {
+    final parts = key.split('/');
+    if (parts.length < 4 || parts.first != 'chat') {
+      throw const ApiException('download_failed', 'a key of another kind');
+    }
+    return parts[1];
+  }
+
+  /// The file of a message, brought once if it is not here. Those who ask for
+  /// one that is on its way wait for the same one.
+  ///
+  /// [bytes] is what the message says it weighs. [stateOf] says how far it is,
+  /// and [loading] when that changed.
+  Future<File> load(String key, {required LoadSort sort, int? bytes}) async =>
+      localFile(chatId: _chatOf(key), key: key, size: bytes, sort: sort);
+
+  LoadState stateOf(String key) {
+    final name = _nameFor(key);
+    if (_downloads.containsKey(name)) return LoadState.loading;
+    if (_files.containsKey(name)) return LoadState.here;
+    // What earlier runs left is known a moment after the first question.
+    if (_filesRead == null) unawaited(_readFiles().then((_) => _say()));
+    return _failed.contains(name) ? LoadState.failed : LoadState.absent;
+  }
+
+  /// Heard when a file has come, was asked for, did not come or was removed.
+  Listenable get loading => _noise;
+  final _noise = _Noise();
+  void _say() => _noise.say();
+
+  /// How many bytes of a file that is on its way here have come.
+  ValueListenable<int> receivedOf(String key) => _receivedOf(_nameFor(key));
+
+  final _received = <String, ValueNotifier<int>>{};
+  ValueNotifier<int> _receivedOf(String name) => _received[name] ??= StillValue(0);
+
+  /// Stops a file on its way here. Whoever waits for it gets 'stopped'.
+  Future<void> stopLoading(String key) async {
+    final name = _nameFor(key);
+    final running = _downloads[name];
+    if (running == null) return;
+    _stopped.add(name);
+    _watches[name]?.stopNow();
+    await running.then<void>((_) {}, onError: (Object _) {});
+  }
+
   /// The local file for a key, downloading it once if it is not already there.
   ///
   /// [size] is what the message says the file weighs; a download that grows past
@@ -348,29 +542,42 @@ class MediaService {
     required String chatId,
     required String key,
     int? size,
+    LoadSort? sort,
   }) {
     final name = _nameFor(key);
-    return _loading[name] ??=
-        _download(chatId: chatId, key: key, name: name, size: size)
+    final running = _downloads[name];
+    if (running != null) return running;
+    final started = _downloads[name] =
+        _download(chatId: chatId, key: key, name: name, size: size, sort: sort ?? _sortOf(name))
             // A block, so that nothing is returned for `whenComplete` to wait
             // on: what `remove` gives back is this very future.
             .whenComplete(() {
-      _loading.remove(name);
+      _downloads.remove(name);
+      _stopped.remove(name);
+      _say();
     });
+    return started;
   }
+
+  final _stopped = <String>{};
 
   Future<File> _download({
     required String chatId,
     required String key,
     required String name,
+    required LoadSort sort,
     int? size,
   }) async {
     final cleared = _cleared;
     final File file;
     try {
       file = File(p.join((await _cache()).path, name));
-      if (await file.exists() && await file.length() > 0) {
-        return _known[name] = file;
+      if (await file.exists()) {
+        final weight = await file.length();
+        if (weight > 0) {
+          await _used(name, sort, weight);
+          return file;
+        }
       }
     } on FileSystemException catch (err) {
       throw ApiException('download_failed', 'no place to keep it (${err.runtimeType})');
@@ -382,11 +589,14 @@ class MediaService {
     // half-way cannot leave a truncated file that looks complete on the next
     // open. Rename is atomic within a directory.
     final temp = File('${file.path}.part');
-    final watch = _Stall(stall);
+    final watch = _watches[name] = _Stall(stall);
+    if (_stopped.contains(name)) watch.stopNow();
+    _failed.remove(name);
+    _say();
     IOSink? sink;
     var done = false;
     try {
-      final url = await _api.mediaUrl(chatId: chatId, key: key);
+      final url = await watch.guard(_api.mediaUrl(chatId: chatId, key: key));
       final request = http.AbortableRequest('GET', Uri.parse(url),
           abortTrigger: watch.expired);
       final response = await watch.guard(_api.client.send(request));
@@ -403,11 +613,14 @@ class MediaService {
 
       sink = temp.openWrite();
       var received = 0;
+      final came = _receivedOf(name)..value = 0;
       // `addStream` pauses the network while the disk catches up, so the bytes
       // never pile up in memory.
       await watch.guard(sink.addStream(response.stream.map((chunk) {
         watch.moved();
+        onBytes?.call(sort, chunk.length);
         received += chunk.length;
+        came.value = received;
         if (received > limit) {
           throw const ApiException('file_too_large', 'larger than it should be');
         }
@@ -421,7 +634,8 @@ class MediaService {
       }
       await temp.rename(file.path);
       done = true;
-      return _known[name] = file;
+      await _written(name, sort, received);
+      return file;
     } on ApiException {
       rethrow;
     } on FileSystemException catch (err) {
@@ -431,10 +645,12 @@ class MediaService {
     } on TypeError catch (err) {
       throw ApiException('download_failed', 'no address to fetch (${err.runtimeType})');
     } catch (err) {
-      throw ApiException('network', 'download did not finish (${err.runtimeType})');
+      throw watch.why('download did not finish (${err.runtimeType})');
     } finally {
       watch.stop();
+      _watches.remove(name);
       if (!done) {
+        if (!_stopped.contains(name)) _failed.add(name);
         try {
           await sink?.close();
         } catch (_) {
@@ -453,8 +669,10 @@ class MediaService {
   /// from here on only for as long as its message does.
   Future<void> clearCache() async {
     _cleared += 1;
-    _known.clear();
+    _failed.clear();
     _taken.clear();
+    final names = _files.keys.toList();
+    _files.clear();
     final dir = await _cache();
     await for (final entry in dir.list(followLinks: false)) {
       try {
@@ -463,27 +681,164 @@ class MediaService {
         debugPrint('a downloaded file stayed (${err.runtimeType})');
       }
     }
+    await _forget(names);
+    _say();
   }
 
-  /// What the downloaded files weigh together, in bytes.
-  Future<int> cacheBytes() async {
-    var total = 0;
+  // -------------------------------------------------------------------------
+  // What is here
+  // -------------------------------------------------------------------------
+
+  /// Compares what is written down with what is in the folder: a file of an
+  /// earlier version is written down, and one the phone has removed is not here.
+  Future<void> _readFiles() => _filesRead ??= _readFilesOnce();
+
+  Future<void> _readFilesOnce() async {
     try {
-      final dir = await _cache();
-      await for (final entry in dir.list(followLinks: false)) {
-        if (entry is File) total += await entry.length();
+      final written = {
+        for (final file in await store?.loadFiles() ?? const <KeptFile>[]) file.name: file,
+      };
+      final fresh = <KeptFile>[];
+      await for (final entry in (await _cache()).list(followLinks: false)) {
+        if (entry is! File) continue;
+        final name = p.basename(entry.path);
+        if (name.endsWith('.part')) {
+          // Left by a run that was cut short.
+          if (!_downloads.containsKey(p.basenameWithoutExtension(entry.path))) {
+            await entry.delete();
+          }
+          continue;
+        }
+        if (_files.containsKey(name)) {
+          written.remove(name);
+          continue;
+        }
+        final known = written.remove(name);
+        if (known != null) {
+          _files[name] = known;
+          continue;
+        }
+        final stat = await entry.stat();
+        final file = (name: name, sort: _sortOf(name), size: stat.size, usedAt: stat.modified);
+        _files[name] = file;
+        fresh.add(file);
       }
+      if (fresh.isNotEmpty) await store?.putFiles(fresh);
+      if (written.isNotEmpty) await _forget(written.keys);
     } catch (err) {
-      debugPrint('could not weigh the downloads (${err.runtimeType})');
+      debugPrint('the downloads were not looked through (${err.runtimeType})');
     }
-    return total;
   }
 
-  /// The file for [key] when it was already handed out in this run, without
-  /// waiting for the disk.
+  Future<void> _write(KeptFile file) async {
+    _files[file.name] = file;
+    try {
+      await store?.putFiles([file]);
+    } catch (err) {
+      debugPrint('a download was not written down (${err.runtimeType})');
+    }
+  }
+
+  Future<void> _forget(Iterable<String> names) async {
+    try {
+      await store?.removeFiles(names);
+    } catch (err) {
+      debugPrint('a removed download stayed written down (${err.runtimeType})');
+    }
+  }
+
+  /// A new file is here.
+  Future<void> _written(String name, LoadSort sort, int size) async {
+    _failed.remove(name);
+    await _write((name: name, sort: sort, size: size, usedAt: DateTime.now()));
+    await _keepAtMost(butNot: name);
+    _say();
+  }
+
+  /// Somebody looks at a file that was here. Written down once an hour.
+  Future<void> _used(String name, LoadSort sort, int size) async {
+    final now = DateTime.now();
+    final held = _files[name];
+    if (held != null && now.difference(held.usedAt) < const Duration(hours: 1)) return;
+    await _write((name: name, sort: held?.sort ?? sort, size: size, usedAt: now));
+  }
+
+  void _onSettings() => unawaited(_keepAtMost());
+
+  /// Removes the files that were used longest ago until the rest is no more
+  /// than the person allows. [butNot] was just asked for.
+  Future<void> _keepAtMost({String? butNot}) async {
+    final most = settings?.keepAtMost;
+    if (most == null) return;
+    await _readFiles();
+    var total = _files.values.fold(0, (sum, file) => sum + file.size);
+    if (total <= most) return;
+    final oldest = _files.values.toList()..sort((a, b) => a.usedAt.compareTo(b.usedAt));
+    final going = <String>[];
+    for (final file in oldest) {
+      if (total <= most) break;
+      if (file.name == butNot) continue;
+      going.add(file.name);
+      total -= file.size;
+    }
+    await _delete(going);
+  }
+
+  /// Removes downloads, and gives how many bytes that freed.
+  Future<int> _delete(List<String> names) async {
+    if (names.isEmpty) return 0;
+    final folder = (await _cache()).path;
+    final gone = <String>[];
+    var freed = 0;
+    for (final name in names) {
+      final file = File(p.join(folder, name));
+      try {
+        if (await file.exists()) await file.delete();
+        freed += _files.remove(name)?.size ?? 0;
+        gone.add(name);
+      } on FileSystemException catch (err) {
+        debugPrint('a downloaded file stayed (${err.runtimeType})');
+      }
+    }
+    await _forget(gone);
+    _say();
+    return freed;
+  }
+
+  /// How many bytes of downloads are on the phone, by sort. What waits to be
+  /// sent is not among them.
+  Future<Map<LoadSort, int>> onPhone() async {
+    await _readFiles();
+    final sums = {for (final sort in LoadSort.values) sort: 0};
+    for (final file in _files.values) {
+      sums[file.sort] = sums[file.sort]! + file.size;
+    }
+    return sums;
+  }
+
+  /// Removes the downloads of these sorts and gives how many bytes that freed.
+  /// They can be had again from the server. What waits to be sent stays.
+  Future<int> freeUp(Set<LoadSort> sorts) async {
+    await _readFiles();
+    return _delete([
+      for (final file in _files.values)
+        if (sorts.contains(file.sort)) file.name,
+    ]);
+  }
+
+  void dispose() {
+    settings?.removeListener(_onSettings);
+    _noise.dispose();
+  }
+
+  /// The file for [key] when it is known to be here, without waiting for the
+  /// disk.
   File? known(String key) {
-    final file = _known[_nameFor(key)];
-    return file != null && file.existsSync() ? file : null;
+    final name = _nameFor(key);
+    final folder = _cacheDir;
+    if (folder == null || !_files.containsKey(name)) return null;
+    final file = File(p.join(folder.path, name));
+    return file.existsSync() ? file : null;
   }
 
   /// Whether a key is already on disk. Used to decide between showing an image
@@ -545,15 +900,42 @@ class _Stall {
     _timer = Timer(after, _expired.complete);
   }
 
+  bool _stoppedNow = false;
+
+  /// Somebody stopped it.
+  void stopNow() {
+    _stoppedNow = true;
+    _timer?.cancel();
+    if (!_expired.isCompleted) _expired.complete();
+  }
+
+  /// Why a transfer did not come to its end.
+  ApiException why(String otherwise) => _stoppedNow
+      ? const ApiException('stopped', 'somebody stopped it')
+      : ApiException('network', otherwise);
+
   /// [work], or a 'network' failure once nothing has moved for [after].
   Future<T> guard<T>(Future<T> work) => Future.any<T>([
+        // First, so that an end that was asked for is called that.
+        expired.then<T>((_) => throw why('the transfer stood still')),
         work,
-        expired.then<T>(
-          (_) => throw const ApiException('network', 'the transfer stood still'),
-        ),
       ]);
 
   void stop() => _timer?.cancel();
+}
+
+class _Noise extends ChangeNotifier with SaysWhenStill {
+  bool _disposed = false;
+
+  void say() {
+    if (!_disposed) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
 }
 
 @immutable
@@ -563,6 +945,9 @@ class PickedMedia {
     required this.name,
     required this.mime,
     required this.size,
+    this.width,
+    this.height,
+    this.durationMs,
   });
 
   final File file;
@@ -570,11 +955,12 @@ class PickedMedia {
   final String mime;
   final int size;
 
-  bool get isLarge => size > MediaService.confirmAboveBytes;
-}
+  /// Of a photo or a video as it is seen, when the phone could say.
+  final int? width;
+  final int? height;
 
-extension _SingleOrNull<T> on List<T> {
-  /// `singleOrNull` lives in package:collection, which is not a dependency —
-  /// and adding a package for one getter is not the trade this project makes.
-  T? get singleOrNull => length == 1 ? this[0] : null;
+  /// Of a video.
+  final int? durationMs;
+
+  bool get isLarge => size > MediaService.confirmAboveBytes;
 }

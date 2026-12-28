@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -35,6 +37,51 @@ void main() {
     expect(await Phone.openFile(path: '/x', mime: 'text/plain'), isFalse);
     expect(await Phone.reduceTransparency(), isFalse);
     await Phone.keepOutOfBackups('/x');
+    await Phone.share('салом');
+    await Phone.openSettings();
+    await Phone.openAlertSettings();
+    expect(await Phone.openWeb(Uri.parse('https://example.tj')), isFalse);
+    expect(await Phone.measure('/x', video: true), (width: null, height: null, durationMs: null));
+  });
+
+  test('a text goes to the phone’s own sheet, and only addresses of the web are opened', () async {
+    answer((call) => call.method == 'openWeb' ? true : null);
+    await Phone.share('салом');
+    expect(await Phone.openWeb(Uri.parse('https://example.tj/a?b=1')), isTrue);
+    for (final other in [
+      'sakina:umed_k',
+      'intent://x#Intent;end',
+      'javascript:alert(1)',
+      'file:///x',
+      'tel:+992000000000',
+      'https:',
+    ]) {
+      expect(await Phone.openWeb(Uri.parse(other)), isFalse, reason: other);
+    }
+    expect([for (final call in asked) (call.method, '${call.arguments}')], [
+      ('share', '{text: салом}'),
+      ('openWeb', '{address: https://example.tj/a?b=1}'),
+    ]);
+  });
+
+  test('a photo is saved with its name and its kind, and a no is told', () async {
+    answer((_) => null);
+    await Phone.saveToGallery(File('/a/b.jpg'), name: 'акс.jpg', mime: 'image/jpeg');
+    expect(asked.single.arguments, {'path': '/a/b.jpg', 'name': 'акс.jpg', 'mime': 'image/jpeg'});
+    answer((_) => throw PlatformException(code: 'denied'));
+    await expectLater(
+      Phone.saveToGallery(File('/a/b.jpg'), name: 'акс.jpg', mime: 'image/jpeg'),
+      throwsA(isA<PlatformException>().having((e) => e.code, 'code', 'denied')),
+    );
+  });
+
+  test('how large a photo and how long a video is', () async {
+    answer((_) => {'width': 1920, 'height': 1080, 'durationMs': 5200});
+    expect(await Phone.measure('/v.mp4', video: true),
+        (width: 1920, height: 1080, durationMs: 5200));
+    answer((_) => {'width': 0, 'height': -1});
+    expect(await Phone.measure('/v.mp4', video: false),
+        (width: null, height: null, durationMs: null));
   });
 
   test('a clean JPEG cannot be made up where there is no native half', () {

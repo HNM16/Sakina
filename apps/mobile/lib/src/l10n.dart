@@ -50,46 +50,16 @@ class L10n {
 
   static L10n of(BuildContext context) => L10n(Localizations.localeOf(context));
 
+  @override
+  bool operator ==(Object other) => other is L10n && other.locale == locale;
+
+  @override
+  int get hashCode => locale.hashCode;
+
   /// The words the approved design does not have. A word it has is taken from
   /// [screenWords] and is not written here a second time.
   static const _strings = <String, Map<String, String>>{
-    'sign_in_subtitle': {
-      'tg': 'Барои вуруд почтаи электронии худро ворид кунед',
-      'ru': 'Введите вашу почту, чтобы войти',
-      'en': 'Enter your email to sign in',
-    },
-    'email_title': {
-      'tg': 'Почтаи электронӣ',
-      'ru': 'Электронная почта',
-      'en': 'Email',
-    },
-    'email_hint': {
-      'tg': 'nekruz@example.com',
-      'ru': 'nekruz@example.com',
-      'en': 'nekruz@example.com',
-    },
-    'email_invalid': {
-      'tg': 'Суроғаи почта нодуруст аст',
-      'ru': 'Неверный адрес почты',
-      'en': "That doesn't look like an email address",
-    },
-    'code_sent_to': {
-      'tg': 'Мо рамзро фиристодем ба',
-      'ru': 'Мы отправили код на',
-      'en': 'We sent a code to',
-    },
-    'invite_hint': {
-      'tg': 'Аз дӯсте, ки аллакай дар Сакина аст',
-      'ru': 'От друга, который уже в Сакина',
-      'en': 'From a friend already on Sakina',
-    },
     'continue': {'tg': 'Идома', 'ru': 'Продолжить', 'en': 'Continue'},
-    'code_title': {'tg': 'Рамзи тасдиқ', 'ru': 'Код подтверждения', 'en': 'Confirmation code'},
-    'code_hint': {
-      'tg': 'Рамзи 6-рақамаро ворид кунед',
-      'ru': 'Введите 6-значный код',
-      'en': 'Enter the 6-digit code',
-    },
     'calls_empty_title': {
       'ru': 'Звонков пока нет',
       'tg': 'Ҳанӯз зангҳо нестанд',
@@ -117,109 +87,20 @@ class L10n {
       'tg': 'Бе ном',
       'en': 'Unnamed',
     },
-    'profile_copy_id': {
-      'ru': 'Скопировать ID',
-      'tg': 'Нусхаи ID',
-      'en': 'Copy ID',
-    },
-    'profile_id_copied': {
-      'ru': 'ID скопирован',
-      'tg': 'ID нусха шуд',
-      'en': 'ID copied',
-    },
-    'no_chats': {
-      'tg': 'Ҳанӯз сӯҳбате нест',
-      'ru': 'Пока нет чатов',
-      'en': 'No chats yet',
-    },
-    'message_hint': {'tg': 'Паём...', 'ru': 'Сообщение...', 'en': 'Message...'},
-    'connecting': {'tg': 'Пайвастшавӣ...', 'ru': 'Подключение...', 'en': 'Connecting...'},
-    'offline': {'tg': 'Офлайн', 'ru': 'Не в сети', 'en': 'Offline'},
-    'typing': {'tg': 'менависад...', 'ru': 'печатает...', 'en': 'typing...'},
-    'peer_id_hint': {
-      'tg': 'ID-и корбарро ворид кунед',
-      'ru': 'Введите ID пользователя',
-      'en': 'Enter a user ID',
-    },
+    'typing': {'tg': 'менависад…', 'ru': 'печатает…', 'en': 'typing…'},
     'push_new_message': {
       'tg': 'Паёми нав',
       'ru': 'Новое сообщение',
       'en': 'New message',
     },
-
-    // ---------------------------------------------------------------------
-    // Groups, channels and attachments.
-    //
-    // Written in all three, not machine-translated. Where Tajik and Russian
-    // differ in length the Tajik is the one to size buttons against — it is
-    // reliably the longest, which is why CLAUDE.md says to check layouts
-    // against it.
-    // ---------------------------------------------------------------------
-    'join_channel': {
-      'ru': 'Подписаться на канал',
-      'tg': 'Обуна ба шабака',
-      'en': 'Join a channel',
+    'push_new_message_group': {
+      'tg': 'Паёми нав дар гурӯҳ',
+      'ru': 'Новое сообщение в группе',
+      'en': 'New message in a group',
     },
 
-    'group_name': {'ru': 'Название группы', 'tg': 'Номи гурӯҳ', 'en': 'Group name'},
-    'channel_name': {'ru': 'Название канала', 'tg': 'Номи шабака', 'en': 'Channel name'},
-    'channel_name_hint': {
-      'ru': 'Новости Душанбе',
-      'tg': 'Хабарҳои Душанбе',
-      'en': 'Dushanbe news',
-    },
-    'chat_description': {'ru': 'Описание', 'tg': 'Тавсиф', 'en': 'Description'},
-    'chat_description_hint': {
-      'ru': 'Необязательно',
-      'tg': 'Ихтиёрӣ',
-      'en': 'Optional',
-    },
-    'channel_handle': {'ru': 'Публичная ссылка', 'tg': 'Пайванди оммавӣ', 'en': 'Public link'},
-    'channel_handle_help': {
-      'ru': 'Латиница, цифры и _. Так канал найдут по ссылке.',
-      'tg': 'Ҳарфҳои лотинӣ, рақамҳо ва _. Бо ин пайванд шабакаро меёбанд.',
-      'en': 'Latin letters, digits and _. This is how people find the channel.',
-    },
-    'channel_handle_invalid': {
-      'ru': 'От 5 до 32 символов: a-z, 0-9 и _',
-      'tg': 'Аз 5 то 32 аломат: a-z, 0-9 ва _',
-      'en': '5 to 32 characters: a-z, 0-9 and _',
-    },
-    'channel_private_note': {
-      'ru': 'Без ссылки канал будет закрытым — подписчиков добавляете вы.',
-      'tg': 'Бе пайванд шабака пӯшида мешавад — обуначиёнро шумо илова мекунед.',
-      'en': 'Without a link the channel stays private and you add subscribers yourself.',
-    },
-
-    'members': {'ru': 'Участники', 'tg': 'Аъзоён', 'en': 'Members'},
-    'subscribers': {'ru': 'Подписчики', 'tg': 'Обуначиён', 'en': 'Subscribers'},
-    'add_by_id': {
-      'ru': 'Вставьте id пользователя',
-      'tg': 'Идентификатори корбарро гузоред',
-      'en': 'Paste a user id',
-    },
-    'no_one_yet': {
-      'ru': 'Пока никого. Добавьте хотя бы одного человека.',
-      'tg': 'Ҳанӯз касе нест. Ақаллан як нафарро илова кунед.',
-      'en': 'Nobody yet. Add at least one person.',
-    },
-
-    'create': {'ru': 'Создать', 'tg': 'Сохтан', 'en': 'Create'},
-
-    'read_only_channel': {
-      'ru': 'Только администраторы могут писать здесь',
-      'tg': 'Танҳо мудирон метавонанд дар ин ҷо нависанд',
-      'en': 'Only admins can post here',
-    },
-
-    'attachment': {'ru': 'Вложение', 'tg': 'Замима', 'en': 'Attachment'},
-    'from_camera': {'ru': 'Камера', 'tg': 'Камера', 'en': 'Camera'},
+    // Attachments and messages.
     'from_gallery': {'ru': 'Галерея', 'tg': 'Галерея', 'en': 'Gallery'},
-    'system_event': {'ru': 'Событие', 'tg': 'Рӯйдод', 'en': 'Update'},
-
-    'loading': {'ru': 'Загрузка…', 'tg': 'Боркунӣ…', 'en': 'Loading…'},
-
-    // Message actions and replies (backlog A7/A8).
     'message_unavailable': {
       'ru': 'Сообщение недоступно',
       'tg': 'Паём дастрас нест',
@@ -241,34 +122,45 @@ class L10n {
       'tg': 'Паём нигоҳ дошта нашуд. Шояд дар телефон ҷой нест: ҷой холӣ кунед ва аз нав кӯшиш кунед.',
       'en': 'The message was not saved. The phone may be out of space: free some up and try again.',
     },
-    'app.file_failed': {
-      'ru': 'Файл не скачался. Нажмите, чтобы попробовать ещё раз.',
-      'tg': 'Файл боргирӣ нашуд. Барои аз нав кӯшиш кардан пахш кунед.',
-      'en': 'The file did not download. Tap to try again.',
-    },
     'app.file_cannot_open': {
       'ru': 'Нечем открыть файл «{name}»: в телефоне нет подходящего приложения.',
       'tg': 'Файли «{name}» кушода намешавад: дар телефон барномаи мувофиқ нест.',
       'en': 'No app on this phone can open “{name}”.',
-    },
-    'app.big_file': {
-      'ru': 'Большой файл, {size}. Отправить?',
-      'tg': 'Файли калон, {size}. Фиристода шавад?',
-      'en': 'A large file, {size}. Send it?',
     },
     'app.first_list_failed': {
       'ru': 'Чаты не загрузились. Проверьте связь и попробуйте ещё раз.',
       'tg': 'Сӯҳбатҳо бор нашуданд. Алоқаро санҷед ва аз нав кӯшиш кунед.',
       'en': 'Your chats did not load. Check your connection and try again.',
     },
-    'app.close_reply': {'ru': 'Убрать ответ', 'tg': 'Бекор кардани ҷавоб', 'en': 'Cancel reply'},
-    'app.reply_to': {'ru': 'Ответ: {name}', 'tg': 'Ҷавоб ба {name}', 'en': 'Reply to {name}'},
-    'app.photo_from': {'ru': '{name}: фото', 'tg': '{name}: акс', 'en': 'Photo from {name}'},
-    'app.video_from': {'ru': '{name}: видео', 'tg': '{name}: видео', 'en': 'Video from {name}'},
-    'app.file_from': {
-      'ru': '{name}: файл {file}',
-      'tg': '{name}: файли {file}',
-      'en': 'File from {name}: {file}',
+    'app.waits_turn': {
+      'ru': 'В очереди, {size}',
+      'tg': 'Дар навбат, {size}',
+      'en': 'Queued, {size}',
+    },
+    'app.not_picked': {
+      'ru': 'Не удалось взять файл с телефона.',
+      'tg': 'Файлро аз телефон гирифтан нашуд.',
+      'en': 'Could not get the file from the phone.',
+    },
+    'app.not_saved': {
+      'ru': 'Не удалось сохранить в галерею.',
+      'tg': 'Дар галерея захира нашуд.',
+      'en': 'Could not save to the gallery.',
+    },
+    'app.no_camera_body': {
+      'ru': 'Разрешите камеру в настройках телефона, чтобы снимать фото.',
+      'tg': 'Барои гирифтани акс дар танзимоти телефон ба камера иҷозат диҳед.',
+      'en': 'Allow the camera in your phone settings to take photos.',
+    },
+    'app.no_photos_title': {
+      'ru': 'Нет доступа к фото',
+      'tg': 'Дастрасӣ ба аксҳо нест',
+      'en': 'No access to photos',
+    },
+    'app.no_photos_body': {
+      'ru': 'Разрешите доступ к фото в настройках телефона.',
+      'tg': 'Дар танзимоти телефон ба аксҳо иҷозат диҳед.',
+      'en': 'Allow access to photos in your phone settings.',
     },
     'app.sys_group_created': {
       'ru': '{by} создаёт группу',
@@ -285,7 +177,39 @@ class L10n {
       'tg': 'Дар сӯҳбат чизе тағйир ёфт',
       'en': 'Something changed in the chat',
     },
-    'app.push_channel': {'ru': 'Сообщения', 'tg': 'Паёмҳо', 'en': 'Messages'},
+    // The settings pages.
+    'you.data.left_only': {
+      'ru': 'До {date} осталось {left}\u00a0МБ.',
+      'tg': 'То {date} {left}\u00a0МБ монд.',
+      'en': '{left}\u00a0MB left until {date}.',
+    },
+    'you.auto.foot_plain': {
+      'ru': 'Видео и файлы сами не загружаются.',
+      'tg': 'Видео ва файлҳо ҳеҷ гоҳ худ ба худ боргирӣ намешаванд.',
+      'en': 'Videos and files never load by themselves.',
+    },
+    'you.device.web': {'ru': 'Браузер', 'tg': 'Браузер', 'en': 'Browser'},
+
+    'app.line_no_internet': {
+      'ru': 'Нет интернета',
+      'tg': 'Интернет нест',
+      'en': 'No internet',
+    },
+    'app.line_no_server': {
+      'ru': 'Наш сервер не отвечает',
+      'tg': 'Сервери мо ҷавоб намедиҳад',
+      'en': 'Our server is not answering',
+    },
+    'app.line_no_internet_day': {
+      'ru': 'Нет интернета. Обновлено:\u00a0{when}',
+      'tg': 'Интернет нест. Навсозии\u00a0охирин:\u00a0{when}',
+      'en': 'No internet. Updated:\u00a0{when}',
+    },
+    'app.line_no_server_day': {
+      'ru': 'Наш сервер не отвечает. Обновлено:\u00a0{when}',
+      'tg': 'Сервери мо ҷавоб намедиҳад. Навсозии\u00a0охирин:\u00a0{when}',
+      'en': 'Our server is not answering. Updated:\u00a0{when}',
+    },
     'app.push_channel_about': {
       'ru': 'Уведомления о новых сообщениях',
       'tg': 'Огоҳиномаҳо дар бораи паёмҳои нав',
@@ -329,6 +253,21 @@ class L10n {
       'ru': 'Сначала разблокируйте этого человека.',
       'tg': 'Аввал манъи ин шахсро бардоред.',
       'en': 'Unblock this person first.',
+    },
+    'app.add_refused': {
+      'ru': '{name} вступает в группы только по приглашению.',
+      'tg': '{name} ба гурӯҳ танҳо бо даъват медарояд.',
+      'en': '{name} joins groups only by invitation.',
+    },
+    'app.leave_channel_named': {
+      'ru': 'Канал исчезнет из ваших чатов. Вернуться можно по имени @{name}.',
+      'tg': 'Канал аз сӯҳбатҳои шумо нопадид мешавад. Бо номи @{name} баргаштан мумкин аст.',
+      'en': 'The channel leaves your chats. You can come back by its name @{name}.',
+    },
+    'app.media_all': {
+      'ru': 'Все фото и файлы',
+      'tg': 'Ҳамаи аксҳо ва файлҳо',
+      'en': 'All photos and files',
     },
     'app.problem_not_found': {
       'ru': 'Ничего не нашлось. Проверьте и попробуйте ещё раз.',
@@ -391,9 +330,9 @@ class L10n {
       'en': 'More than 48 hours have passed, so this message cannot be changed. Write a new one.',
     },
     'app.problem_code_required': {
-      'ru': 'Нужен код из письма. Попросите его и введите.',
-      'tg': 'Рамз аз нома лозим аст. Онро пурсед ва ворид кунед.',
-      'en': 'A code from your email is needed. Ask for one and type it in.',
+      'ru': 'Вы вошли здесь недавно. Выйти на более старых устройствах можно через сутки после входа.',
+      'tg': 'Шумо ба ин ҷо нав даромадаед. Аз дастгоҳҳои пештара як шабонарӯз пас аз даромадан баромадан мумкин аст.',
+      'en': 'You signed in here recently. Older devices can be signed out a day after that.',
     },
     'app.problem_update': {
       'ru': 'Эта версия Сакины устарела. Обновите приложение, чаты останутся на месте.',
@@ -426,6 +365,16 @@ class L10n {
       'en': 'The download did not finish. Check your connection and try again.',
     },
 
+    'arrival.ended.device.today': {
+      'ru': 'Сегодня в {time} это сделали с устройства «{device}».',
+      'tg': 'Имрӯз соати {time} инро аз дастгоҳи «{device}» карданд.',
+      'en': 'It was done today at {time} from “{device}”.',
+    },
+    'arrival.ended.device.date': {
+      'ru': '{date} в {time} это сделали с устройства «{device}».',
+      'tg': '{date}, соати {time} инро аз дастгоҳи «{device}» карданд.',
+      'en': 'It was done on {date} at {time} from “{device}”.',
+    },
     'app.ended_you': {
       'ru': 'Вы вышли из аккаунта на этом телефоне.',
       'tg': 'Шумо дар ин телефон аз ҳисоб баромадед.',
@@ -460,6 +409,139 @@ class L10n {
     'app.span.hours.one': {'ru': '{n} час', 'tg': '{n} соат', 'en': '{n} hour'},
     'app.span.hours.few': {'ru': '{n} часа', 'tg': '{n} соат', 'en': '{n} hours'},
     'app.span.hours.many': {'ru': '{n} часов', 'tg': '{n} соат', 'en': '{n} hours'},
+
+    // Voice messages.
+    'app.voice_unheard': {
+      'ru': 'Вас не слышно',
+      'tg': 'Овозатон шунида намешавад',
+      'en': 'We cannot hear you',
+    },
+    'app.voice_gone': {
+      'ru': 'Запись удалена',
+      'tg': 'Сабт нест карда шуд',
+      'en': 'Recording deleted',
+    },
+    // Not the word of kit.undo: in Tajik that one says "cancel".
+    'app.voice_back': {'ru': 'Вернуть', 'tg': 'Баргардондан', 'en': 'Bring back'},
+    // Said to a screen reader, and the name of the button that stops.
+    'app.voice_recording': {'ru': 'Идёт запись', 'tg': 'Сабт идома дорад', 'en': 'Recording'},
+    'app.voice_stop': {
+      'ru': 'Остановить запись',
+      'tg': 'Сабтро қатъ кардан',
+      'en': 'Stop recording',
+    },
+    'app.voice_stopped': {
+      'ru': 'Запись остановлена',
+      'tg': 'Сабт қатъ шуд',
+      'en': 'Recording stopped',
+    },
+
+    // Something was written in a chat this person is no longer in.
+    'app.unsent_left': {
+      'ru': 'Вы больше не в чате «{name}». Неотправленное туда не ушло.',
+      'tg': 'Шумо дигар дар сӯҳбати «{name}» нестед. Он чи фиристода нашуда буд, нарафт.',
+      'en': 'You are no longer in “{name}”. What was not sent did not go out.',
+    },
+
+    // A link in a message.
+    'app.link_question': {
+      'ru': 'Открыть сайт?',
+      'tg': 'Сомонаро кушоем?',
+      'en': 'Open this site?',
+    },
+    'app.link_browser': {
+      'ru': 'Он откроется в браузере телефона.',
+      'tg': 'Он дар браузери телефон кушода мешавад.',
+      'en': 'It opens in your phone browser.',
+    },
+    'app.link_letters': {
+      'ru': 'В имени сайта смешаны буквы разных алфавитов. Проверьте его.',
+      'tg': 'Дар номи сомона ҳарфҳои алифбоҳои гуногун омехтаанд. Онро санҷед.',
+      'en': 'The name mixes letters of different alphabets. Check it.',
+    },
+    'app.link_program': {
+      'ru': 'По этой ссылке скачается программа.',
+      'tg': 'Бо ин пайванд барнома бор карда мешавад.',
+      'en': 'This link downloads a program.',
+    },
+    'app.link_open': {'ru': 'Открыть', 'tg': 'Кушодан', 'en': 'Open'},
+    'app.link_not_opened': {
+      'ru': 'Ссылка не открылась',
+      'tg': 'Пайванд кушода нашуд',
+      'en': 'The link did not open',
+    },
+    // What a screen reader calls it.
+    'app.link_spoken': {'ru': 'ссылка', 'tg': 'пайванд', 'en': 'link'},
+
+    // An invitation, while there is a code and no site to send somebody to.
+    'app.invite_text': {
+      'ru': 'Приглашение в Сакину. Код: {code}',
+      'tg': 'Даъват ба Сакина. Рамз: {code}',
+      'en': 'An invitation to Sakina. Code: {code}',
+    },
+    'app.invite_send': {
+      'ru': 'Отправить код',
+      'tg': 'Рамзро фиристодан',
+      'en': 'Send the code',
+    },
+    'app.invite_copy': {
+      'ru': 'Скопировать код',
+      'tg': 'Аз рамз нусха бардоштан',
+      'en': 'Copy the code',
+    },
+    // The line over the chats when there is no time of today to name: kit.*_since
+    // holds an hour, and an hour of another day would be taken for one of today.
+    'app.scan_person': {
+      'ru': 'Наведите камеру на QR-код человека. Он показывает его в своём профиле.',
+      'tg': 'Камераро ба QR-коди одам рост кунед. Ӯ онро дар профили худ нишон медиҳад.',
+      'en': "Point the camera at a person's QR code. They show it from their profile.",
+    },
+    // The sentence of a person speaks of their trade; a channel has none.
+    'app.channel_name_taken': {
+      'ru': '@{name} уже занято. Добавьте город или год, например {try}',
+      'tg': '@{name} банд аст. Номи шаҳр ё солро илова кунед, масалан {try}',
+      'en': '@{name} is taken. Add a town or a year, for example {try}',
+    },
+    // The name a channel is found by, which is not the title over it.
+    'app.channel_name': {
+      'ru': 'Имя канала',
+      'tg': 'Номи корбарии канал',
+      'en': 'Channel name',
+    },
+    'app.channel_name_hint': {
+      'ru': 'Латинские буквы, цифры и _. По этому имени канал находят.',
+      'tg': 'Ҳарфҳои лотинӣ, рақамҳо ва _. Каналро бо ҳамин ном меёбанд.',
+      'en': 'Latin letters, digits and _. People find the channel by it.',
+    },
+    'app.signing_out': {'ru': 'Выходим…', 'tg': 'Мебароем…', 'en': 'Signing out…'},
+    // Reading a code: what is said and the camera goes on looking.
+    'app.scan_other': {
+      'ru': 'Этот код не из Сакины. Нужен код человека.',
+      'tg': 'Ин QR-коди Сакина нест. Коде лозим, ки дар профили одам нишон дода мешавад.',
+      'en': 'This code is not from Sakina. You need a person’s QR code.',
+    },
+    'app.scan_own': {
+      'ru': 'Это ваш QR-код. Наведите камеру на код другого человека.',
+      'tg': 'Ин QR-коди худи шумост. Камераро ба QR-коди одами дигар рост кунед.',
+      'en': 'This is your own QR code. Point the camera at someone else’s.',
+    },
+    'app.scan_nobody': {
+      'ru': 'По этому QR-коду никого нет. Попросите показать код ещё раз.',
+      'tg': 'Бо ин QR-код касе нест. Хоҳиш кунед, ки онро аз нав нишон диҳанд.',
+      'en': 'Nobody is behind this QR code. Ask for it to be shown again.',
+    },
+    // The two sample messages under the text size, as the design writes them:
+    // a message is in the words of whoever wrote it.
+    'app.sample_mine': {
+      'ru': 'Фардо занг мезанам, пас аз кор',
+      'tg': 'Фардо занг мезанам, пас аз кор',
+      'en': 'Фардо занг мезанам, пас аз кор',
+    },
+    'app.sample_theirs': {
+      'ru': 'Хайр писарам. Бобот пурсид, кай меоӣ',
+      'tg': 'Хайр писарам. Бобот пурсид, кай меоӣ',
+      'en': 'Хайр писарам. Бобот пурсид, кай меоӣ',
+    },
   };
 
   /// The sentence for [key] in the reader's language, with each `{place}` filled

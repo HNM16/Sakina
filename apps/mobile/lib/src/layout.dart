@@ -38,7 +38,6 @@ class SakinaLayout {
     required this.height,
     required this.safeArea,
     required this.textScale,
-    required this.animationsDisabled,
   });
 
   // --------------------------------------------------------------------
@@ -95,10 +94,6 @@ class SakinaLayout {
   /// Already clamped — see [maxTextScale].
   final double textScale;
 
-  /// The platform's "reduce motion" switch. Guardrail G2: motion without a path
-  /// that disables it is a defect, not a preference.
-  final bool animationsDisabled;
-
   /// Asks for the four things it holds and for nothing else, so that a screen
   /// which is on its way with the keyboard is not built for every step of it.
   static SakinaLayout of(BuildContext context) {
@@ -111,7 +106,6 @@ class SakinaLayout {
       // typing.
       safeArea: MediaQuery.viewPaddingOf(context),
       textScale: clampTextScale(MediaQuery.textScalerOf(context).scale(1)),
-      animationsDisabled: MediaQuery.disableAnimationsOf(context),
     );
   }
 
@@ -164,9 +158,6 @@ class SakinaLayout {
   /// lines, which makes this token do the work a divider would.
   double get gap => isNarrow ? 10 : 14;
 
-  /// The picture in a row of the chat list.
-  double get avatarSize => 52;
-
   /// How wide a message bubble may get.
   ///
   /// The fraction goes *up* on narrow screens, which looks backwards until you
@@ -182,44 +173,17 @@ class SakinaLayout {
   /// The conversation column on a wide screen, centred rather than stretched.
   double get contentMaxWidth => math.min(detailPaneWidth, readableColumnWidth);
 
-  /// Motion duration that respects the platform's reduce-motion switch.
-  ///
-  /// Kept because layout already knows [animationsDisabled] and a caller that
-  /// has a [SakinaLayout] should not have to reach for a second module. The
-  /// vocabulary — which durations exist and what they are for — lives in
-  /// `motion.dart`, and that is what new code should use.
-  Duration motion([Duration base = const Duration(milliseconds: 180)]) =>
-      animationsDisabled ? Duration.zero : base;
-
-  /// Whether a secondary label has room to exist at all.
-  ///
-  /// Used instead of scattering `if (width < 375)` through widgets. At a large
-  /// text scale even a wide phone runs out of horizontal room, so this is a
-  /// function of both, which a raw width check would miss.
-  bool get hasRoomForInlineLabels => width / textScale >= narrowWidth;
-
-  /// Padding for a scrollable that must clear the notch and the home indicator.
-  /// The keyboard is handled separately because a list should scroll under it,
-  /// not be padded away from it.
-  EdgeInsets get screenPadding => EdgeInsets.only(
-        left: gutter + safeArea.left,
-        right: gutter + safeArea.right,
-        top: gap,
-        bottom: gap + safeArea.bottom,
-      );
-
   @override
   bool operator ==(Object other) =>
       other is SakinaLayout &&
       other.width == width &&
       other.height == height &&
       other.safeArea == safeArea &&
-      other.textScale == textScale &&
-      other.animationsDisabled == animationsDisabled;
+      other.textScale == textScale;
 
   @override
   int get hashCode =>
-      Object.hash(width, height, safeArea, textScale, animationsDisabled);
+      Object.hash(width, height, safeArea, textScale);
 }
 
 /// Material 3's window size classes. Named rather than inferred at each call

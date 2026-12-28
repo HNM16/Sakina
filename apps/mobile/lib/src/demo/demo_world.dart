@@ -6,6 +6,8 @@
 /// calls yesterday is yesterday.
 library;
 
+import 'demo_pictures.dart' show demoSoundSize;
+
 /// A real-looking UUID that is the same on every start.
 String demoId(int n) =>
     '7a5e0000-0000-4000-8000-${n.toRadixString(16).padLeft(12, '0')}';
@@ -94,7 +96,6 @@ final demoChatIds = <String, String>{
   'mahalla': demoId(0x103),
   'zarina': demoId(0x104),
   'brigada': demoId(0x105),
-  'saved': demoId(0x106),
   'umed': demoId(0x107),
   'sinf': demoId(0x108),
   'shahlo': demoId(0x109),
@@ -137,8 +138,9 @@ String? demoPhotoKey(String? art) {
   return null;
 }
 
-/// What one attachment of the world is made of.
-typedef DemoFile = ({String kind, int size, String? art, int seconds});
+/// What one attachment of the world is made of. [wave] is how loud a voice
+/// message is, slice after slice.
+typedef DemoFile = ({String kind, int size, String? art, int seconds, List<int> wave});
 
 /// Where the day stood when world.js was written.
 const _worldNow = 13 * 60 + 7;
@@ -211,12 +213,22 @@ class DemoChat {
   /// The last number at the moment the chat was put away, or null.
   int? archivedSeq;
 
+  /// Takes a person out who was never in it.
+  void leave(String id) {
+    joined = false;
+    muted = false;
+    if (members.remove(id) != null && subscribers != null) subscribers = subscribers! - 1;
+  }
+
   final List<Map<String, dynamic>> messages = [];
   int lastSeq = 0;
   int readUpTo = 0;
   int othersRead = 0;
   int changeSeq = 0;
   int hideSeq = 0;
+
+  /// Whether people added from now on are shown what was written before them.
+  bool openToNew = false;
 
   /// The messages I deleted for myself: number of the message to the number of
   /// that deletion.
@@ -253,6 +265,7 @@ class DemoChat {
         'othersRead': othersRead,
         'changeSeq': changeSeq,
         'hideSeq': hideSeq,
+        'openToNew': openToNew,
         'hidden': {for (final e in hidden.entries) '${e.key}': e.value},
         'answered': answered,
       };
@@ -283,6 +296,7 @@ class DemoChat {
         ..othersRead = json['othersRead'] as int
         ..changeSeq = json['changeSeq'] as int
         ..hideSeq = json['hideSeq'] as int
+        ..openToNew = json['openToNew'] == true
         ..hidden.addAll({
           for (final e in (json['hidden'] as Map).entries)
             int.parse(e.key as String): e.value as int,
@@ -410,21 +424,23 @@ const _kb = 1024;
   String keyFor(DemoChat chat, String kind, int number, String ext) =>
       'chat/${chat.id}/$kind/${demoId(0x4000 + number)}.$ext';
 
-  Map<String, dynamic> voice(DemoChat chat, int number, int seconds, int size, String waveform) {
+  Map<String, dynamic> voice(DemoChat chat, int number, int seconds, String waveform) {
     final key = keyFor(chat, 'file', number, 'wav');
-    files[key] = (kind: 'voice', size: size, art: null, seconds: seconds);
+    final wave = _wave(waveform);
+    final size = demoSoundSize(seconds);
+    files[key] = (kind: 'voice', size: size, art: null, seconds: seconds, wave: wave);
     return {
       'type': 'voice',
       'key': key,
       'duration_ms': seconds * 1000,
-      'waveform': _wave(waveform),
+      'waveform': wave,
       'size': size,
     };
   }
 
   Map<String, dynamic> file(DemoChat chat, int number, String name, int size, {String? caption}) {
     final key = keyFor(chat, 'file', number, 'pdf');
-    files[key] = (kind: 'pdf', size: size, art: null, seconds: 0);
+    files[key] = (kind: 'pdf', size: size, art: null, seconds: 0, wave: const []);
     return {
       'type': 'media',
       'kind': 'file',
@@ -447,8 +463,8 @@ const _kb = 1024;
   ) {
     final key = keyFor(chat, 'image', number, 'png');
     final thumb = keyFor(chat, 'image', number + 0x100, 'png');
-    files[key] = (kind: 'png', size: size, art: art, seconds: 0);
-    files[thumb] = (kind: 'thumb', size: 12 * _kb, art: art, seconds: 0);
+    files[key] = (kind: 'png', size: size, art: art, seconds: 0, wave: const []);
+    files[thumb] = (kind: 'thumb', size: 12 * _kb, art: art, seconds: 0, wave: const []);
     return {
       'type': 'media',
       'kind': 'image',
@@ -489,7 +505,7 @@ const _kb = 1024;
   add(oila, id('farrukh'), clock.today(8, 30), text('Мо видео занг мезанем, соати чанд?', reply: 2));
   add(oila, id('zarina'), clock.today(8, 31), text('Соати 7, бо вақти мо'));
   add(oila, me, clock.today(8, 44), text('То 5 аз кор мебароям, мерасам'));
-  add(oila, id('bobo'), clock.today(8, 52), voice(oila, 1, 18, 37 * _kb, _waveShort));
+  add(oila, id('bobo'), clock.today(8, 52), voice(oila, 1, 18, _waveShort));
   add(oila, id('madina'), clock.today(9, 15), file(oila, 2, 'рӯйхат_бозор.pdf', 180 * _kb));
   oila
     ..readUpTo = oila.lastSeq
@@ -498,7 +514,7 @@ const _kb = 1024;
   final ocha = direct('ocha');
   add(ocha, id('ocha'), clock.daysAgo(1, 20, 14), text('Нонатро хӯрдӣ?'));
   add(ocha, me, clock.daysAgo(1, 20, 20), text('Ҳа оча, ош пухтем бо бачаҳо'));
-  add(ocha, id('ocha'), clock.daysAgo(1, 20, 31), voice(ocha, 3, 42, 86 * _kb, _waveLong));
+  add(ocha, id('ocha'), clock.daysAgo(1, 20, 31), voice(ocha, 3, 42, _waveLong));
   add(ocha, me, clock.daysAgo(1, 20, 33), text('Фардо занг мезанам, пас аз кор'));
   add(ocha, id('ocha'), clock.today(9, 2), text('Хайр писарам. Бобот пурсид, кай меоӣ'));
   add(ocha, id('ocha'), clock.today(12, 40),
@@ -526,7 +542,7 @@ const _kb = 1024;
   mahalla.readUpTo = 1;
 
   final zarina = direct('zarina');
-  add(zarina, id('zarina'), clock.today(10, 18), voice(zarina, 6, 7, 15 * _kb, _waveShort));
+  add(zarina, id('zarina'), clock.today(10, 18), voice(zarina, 6, 7, _waveShort));
   zarina.readUpTo = 1;
 
   final brigada = room(
@@ -561,11 +577,6 @@ const _kb = 1024;
       text('Завтра начинаем в 7:30, не в 8. Кран приедет раньше'));
   add(brigada, id('umed'), clock.daysAgo(1, 18, 22), text('Понял'));
   add(brigada, id('farrukh'), clock.daysAgo(1, 18, 25), text('Каски новые привезли?'));
-
-  final saved = room('saved', 'direct', members: {me: 'member'});
-  add(saved, me, clock.daysAgo(1, 15, 2),
-      file(saved, 7, 'паспорт.pdf', 96 * _kb, caption: 'Рақами паспорт, нусха'));
-  saved.readUpTo = 1;
 
   final umed = direct('umed');
   add(umed, me, clock.daysAgo(3, 19, 40), text('Дар Екатеринбург сард аст?'));
@@ -624,7 +635,7 @@ const _kb = 1024;
 
   return (
     chats: {
-      for (final chat in [oila, ocha, mahalla, zarina, brigada, saved, umed, sinf, shahlo, long, kitob])
+      for (final chat in [oila, ocha, mahalla, zarina, brigada, umed, sinf, shahlo, long, kitob])
         chat.id: chat,
     },
     files: files,

@@ -67,9 +67,17 @@ Uint8List padPng(Uint8List png, int size) {
   return out.takeBytes();
 }
 
-/// Silence as a WAV file of exactly [size] bytes.
-Uint8List demoSound(int size) {
-  final bytes = Uint8List(math.max(size, 44));
+/// Samples in a second of [demoSound], one byte each.
+const _soundRate = 8000;
+
+/// How large a sound of [seconds] is.
+int demoSoundSize(int seconds) => 44 + seconds * _soundRate;
+
+/// A voice message without a voice: a soft low tone as a WAV of [seconds], as
+/// loud as [wave] says, one value of 0 to 31 for each slice. It is made here
+/// and is a recording of nobody.
+Uint8List demoSound(int seconds, List<int> wave) {
+  final bytes = Uint8List(demoSoundSize(seconds));
   final view = ByteData.sublistView(bytes);
   bytes.setRange(0, 4, ascii.encode('RIFF'));
   view.setUint32(4, bytes.length - 8, Endian.little);
@@ -78,13 +86,28 @@ Uint8List demoSound(int size) {
     ..setUint32(16, 16, Endian.little)
     ..setUint16(20, 1, Endian.little) // PCM
     ..setUint16(22, 1, Endian.little) // one channel
-    ..setUint32(24, 8000, Endian.little)
-    ..setUint32(28, 8000, Endian.little)
+    ..setUint32(24, _soundRate, Endian.little)
+    ..setUint32(28, _soundRate, Endian.little)
     ..setUint16(32, 1, Endian.little)
     ..setUint16(34, 8, Endian.little);
   bytes.setRange(36, 40, ascii.encode('data'));
-  view.setUint32(40, bytes.length - 44, Endian.little);
-  bytes.fillRange(44, bytes.length, 128);
+  final samples = bytes.length - 44;
+  view.setUint32(40, samples, Endian.little);
+  for (var i = 0; i < samples; i++) {
+    // Between two slices the loudness goes over from the one to the next, so
+    // that nothing clicks.
+    final at = wave.isEmpty ? 0.0 : i / samples * (wave.length - 1);
+    final slice = at.floor();
+    final loud = wave.isEmpty
+        ? 0.0
+        : (wave[slice] + (wave[math.min(slice + 1, wave.length - 1)] - wave[slice]) * (at - slice)) /
+            31;
+    // It comes and goes softly.
+    final edge = math.min(1.0, math.min(i, samples - i) / (_soundRate / 4));
+    final turn = 2 * math.pi * i / _soundRate;
+    final tone = math.sin(turn * 196) * 0.7 + math.sin(turn * 294) * 0.3;
+    bytes[44 + i] = 128 + (tone * loud * edge * 48).round();
+  }
   return bytes;
 }
 

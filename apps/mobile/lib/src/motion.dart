@@ -40,11 +40,19 @@ abstract final class SakinaMotion {
   /// The default. A sheet, a fade, a list row arriving.
   static const base = Duration(milliseconds: 180);
 
+  /// A message that was pulled to be answered comes home.
+  static const swipeHome = Duration(milliseconds: 150);
+
   /// Something crossing a part of the screen: a bubble leaving the composer.
   static const travel = Duration(milliseconds: 260);
 
   /// The longest thing we do. A full-screen transition on a slow device.
   static const long = Duration(milliseconds: 320);
+
+  /// A message that was just sent, rising from the field to its place. Longer
+  /// than [base], because it carries words the eye goes on reading, and shorter
+  /// than [travel], because fifty of them go up in an evening.
+  static const rise = Duration(milliseconds: 200);
 
   /// How long a notice stays on screen before it leaves on its own.
   ///
@@ -56,15 +64,44 @@ abstract final class SakinaMotion {
   /// short to act on.
   static const notice = Duration(seconds: 6);
 
+  /// A notice coming up from under the edge. It goes in [quick].
+  static const snackIn = Duration(milliseconds: 180);
+
+  /// How long something thrown away can still be brought back.
+  ///
+  /// Longer than [notice]: whoever loses a recording has first to understand
+  /// that it is gone, and only then looks for the way back.
+  static const bringBack = Duration(seconds: 10);
+
+  /// How long the message that was looked for keeps its tone. The page has just
+  /// come and the eye still looks for the place, so a passing tone would be over
+  /// before it is seen.
+  static const found = Duration(milliseconds: 900);
+
+  /// What is under a finger taking its pressed shape on Android: the corners
+  /// draw in while the tone is already there.
+  static const heldAt = Duration(milliseconds: 120);
+
+  // Waits. Nothing moves in them, and they are named here because they are felt
+  // like a movement is: too short and a word flickers, too long and the app
+  // seems not to have heard.
+
+  /// A clock that counts: the length of a recording, the seconds until a code
+  /// can be asked for again.
+  static const onceASecond = Duration(seconds: 1);
+
+  /// How long after the last letter the server is asked whether a name is free.
+  static const ask = Duration(milliseconds: 600);
+
+  /// How long after the last letter a draft is written down on the phone.
+  static const typedPause = Duration(milliseconds: 500);
+
   // Loop periods. A repeating indicator's duration is one cycle, not a
   // transition — but it is still motion, and the check in tools/motion-check.mjs
   // is right to insist it be named here rather than written at the call site.
 
   /// A skeleton breathing while content loads.
   static const pulse = Duration(milliseconds: 900);
-
-  /// One trip of the highlight across the typing dots.
-  static const typing = Duration(milliseconds: 1100);
 
   // ------------------------------------------------------------------
   // The three primitives. See docs/MOTION.md for why these and not others.
@@ -86,6 +123,9 @@ abstract final class SakinaMotion {
   /// spinner next to the thing you actually care about.
   static const nafas = Duration(milliseconds: 900);
   static const double nafasFloor = 0.55;
+
+  /// Words that wait never get so faint that they cannot be read.
+  static const double nafasWords = 0.74;
 
   /// ЧАРХ — one step of the turning mark, turn plus hold.
   ///
@@ -122,6 +162,21 @@ abstract final class SakinaMotion {
   static const sheetUp = Duration(milliseconds: 260);
   static const sheetDown = Duration(milliseconds: 200);
   static const sheetDownLeast = Duration(milliseconds: 80);
+
+  /// A switch or a mark going from one state to the other. The knob on an
+  /// iPhone is the longer way.
+  static const knob = Duration(milliseconds: 260);
+  static const flip = Duration(milliseconds: 180);
+
+  /// A menu growing out of what was pressed, with that lifted over the dark, and
+  /// both going back. In takes longer than out: on the way in there is something
+  /// to find, on the way out the hand is already elsewhere.
+  static const menuIn = Duration(milliseconds: 260);
+  static const menuOut = Duration(milliseconds: 180);
+
+  /// A picture growing from its place in the chat to the whole screen, and back
+  /// into it. The way of a menu, because it is one: from a thing to more of it.
+  static const viewer = Duration(milliseconds: 260);
 
   // ------------------------------------------------------------------
   // SECTION — the strip of sections, side by side
@@ -397,99 +452,5 @@ class SakinaArrival extends SakinaRun {
   bool isDone(double time) {
     final since = _since;
     return since != null && _over(time - since);
-  }
-}
-
-/// Fades and slides a child in once, on first build.
-///
-/// Used for staggered list entry. Deliberately a one-shot: it animates when the
-/// widget is created and never again, so a list that rebuilds because a message
-/// arrived does not re-run the whole entrance.
-///
-/// Whether it moves at all is decided when it first appears and then kept:
-/// taking the wrapper away later would rebuild what is inside, and lose a
-/// gesture in progress or the light on its way across a bubble.
-class EntranceFade extends StatefulWidget {
-  const EntranceFade({
-    super.key,
-    required this.child,
-    this.enters = true,
-    this.delay = Duration.zero,
-    this.offset = 0.06,
-    this.scaleFrom = 1.0,
-    this.duration = SakinaMotion.base,
-  });
-
-  final Widget child;
-
-  /// False for what does not arrive but is only scrolled to: it is there.
-  final bool enters;
-
-  final Duration delay;
-
-  /// How far it travels, as a fraction of its own height.
-  final double offset;
-
-  /// Starting scale. 1.0 means no scaling — the usual case for a list row.
-  ///
-  /// A2 uses a value slightly under 1 so a sent message grows as it rises,
-  /// which is what makes it read as lifting out of the composer rather than
-  /// sliding in from off-screen.
-  final double scaleFrom;
-
-  final Duration duration;
-
-  @override
-  State<EntranceFade> createState() => _EntranceFadeState();
-}
-
-class _EntranceFadeState extends State<EntranceFade> with SingleTickerProviderStateMixin {
-  /// Null when it does not move.
-  AnimationController? _controller;
-
-  bool _started = false;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_started) return;
-    _started = true;
-
-    // Read reduce-motion here rather than in initState: MediaQuery is not
-    // available until dependencies resolve, and asking too early throws.
-    if (!widget.enters || SakinaMotion.reduced(context)) return;
-    final controller = AnimationController(vsync: this, duration: widget.duration);
-    _controller = controller;
-    if (widget.delay == Duration.zero) {
-      controller.forward();
-    } else {
-      Future<void>.delayed(widget.delay, () {
-        if (mounted) controller.forward();
-      });
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller?.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final controller = _controller;
-    if (controller == null) return widget.child;
-    final curved = CurvedAnimation(parent: controller, curve: SakinaMotion.settle);
-    Widget child = SlideTransition(
-      position: Tween(begin: Offset(0, widget.offset), end: Offset.zero).animate(curved),
-      child: widget.child,
-    );
-    if (widget.scaleFrom != 1.0) {
-      child = ScaleTransition(
-        scale: Tween(begin: widget.scaleFrom, end: 1.0).animate(curved),
-        child: child,
-      );
-    }
-    return FadeTransition(opacity: curved, child: child);
   }
 }

@@ -1,5 +1,6 @@
 import 'dart:ui' show ImageFilter;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../layout.dart';
@@ -37,6 +38,18 @@ class SakinaGlassLook extends InheritedWidget {
   bool updateShouldNotify(SakinaGlassLook oldWidget) => look != oldWidget.look;
 }
 
+/// What is under it lies over a photo, a video or the camera, which are on black
+/// in every theme: glass is darker there and its rim is light.
+class SakinaOnPicture extends InheritedWidget {
+  const SakinaOnPicture({super.key, required super.child});
+
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<SakinaOnPicture>() != null;
+
+  @override
+  bool updateShouldNotify(SakinaOnPicture old) => false;
+}
+
 /// A surface that lies over a page: a bar or a menu.
 ///
 /// On iPhone it is solid, blurred or glass as [SakinaGlassLook] says. Android
@@ -50,6 +63,21 @@ class SakinaGlass extends StatelessWidget {
     this.menu = false,
   });
 
+  /// What a piece of glass lays on the page under it, on an iPhone.
+  static List<BoxShadow> shadowsOf(SakinaPalette palette, {required bool dark}) => [
+        BoxShadow(
+          color: palette.viewer.withValues(alpha: dark ? .40 : .14),
+          offset: const Offset(0, 6),
+          blurRadius: 20,
+        ),
+        if (!dark)
+          BoxShadow(
+            color: palette.viewer.withValues(alpha: .08),
+            offset: const Offset(0, 1),
+            blurRadius: 3,
+          ),
+      ];
+
   final Widget child;
   final BorderRadius borderRadius;
 
@@ -58,6 +86,26 @@ class SakinaGlass extends StatelessWidget {
 
   static const double _rim = .5;
   static const double _plainRim = 1;
+
+  /// The faintest words that may stand on small glass, with a page passing under
+  /// it. Off an iPhone there is no glass, and they are as quiet as elsewhere.
+  static Color quiet(BuildContext context) {
+    final palette = SakinaPalette.of(context);
+    return isApple(context) ? palette.ink.withValues(alpha: .84) : palette.ink2;
+  }
+
+  /// The edge of glass, in the colours of what it stands on.
+  static Border rimOf(BuildContext context) {
+    final palette = SakinaPalette.of(context);
+    if (SakinaOnPicture.of(context)) {
+      return Border.all(color: palette.onViewer.withValues(alpha: .18), width: _rim);
+    }
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Border.all(
+      color: palette.ink.withValues(alpha: dark ? .16 : .10),
+      width: _rim,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -75,19 +123,17 @@ class SakinaGlass extends StatelessWidget {
         final plain = highContrast || lessTransparency;
         final look = plain ? GlassLook.solid : asked;
 
-        final rim = plain
-            ? Border.all(color: palette.ink, width: _plainRim)
-            : Border.all(
-                color: palette.ink.withValues(alpha: .16),
-                width: _rim,
-              );
+        final onPicture = SakinaOnPicture.of(context);
+        final tone = onPicture ? palette.chip : palette.menu;
+        final rim =
+            plain ? Border.all(color: palette.ink, width: _plainRim) : rimOf(context);
 
         final Widget surface;
         switch (look) {
           case GlassLook.solid:
             surface = DecoratedBox(
               decoration: BoxDecoration(
-                color: plain ? palette.ground : palette.menu,
+                color: plain ? palette.ground : tone,
                 border: rim,
                 borderRadius: borderRadius,
               ),
@@ -105,7 +151,7 @@ class SakinaGlass extends StatelessWidget {
                 filter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
                 child: DecoratedBox(
                   decoration: BoxDecoration(
-                    color: palette.menu.withValues(alpha: opacity),
+                    color: tone.withValues(alpha: onPicture ? .66 : opacity),
                     border: rim,
                     borderRadius: borderRadius,
                   ),
@@ -117,26 +163,61 @@ class SakinaGlass extends StatelessWidget {
 
         // Always one box around the surface, so that a change of setting does
         // not rebuild what stands on it from nothing.
-        return DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: borderRadius,
-            boxShadow: [
-              if (apple && !plain)
-                BoxShadow(
-                  color: palette.viewer.withValues(alpha: dark ? .40 : .14),
-                  offset: const Offset(0, 6),
-                  blurRadius: 20,
-                  // Outside the surface only, so that it does not darken what
-                  // shows through.
-                  blurStyle: BlurStyle.outer,
-                ),
+        return CustomPaint(
+          painter: GlassShadow(
+            shadows: [
+              if (apple && !plain) ...shadowsOf(palette, dark: dark),
             ],
+            borderRadius: borderRadius,
+            under: look == GlassLook.solid,
           ),
           child: surface,
         );
       },
     );
   }
+}
+
+/// The shadow of a surface that lies over a page.
+class GlassShadow extends CustomPainter {
+  const GlassShadow({
+    required this.shadows,
+    required this.borderRadius,
+    required this.under,
+  });
+
+  final List<BoxShadow> shadows;
+  final BorderRadius borderRadius;
+
+  /// The surface hides what is under it, and the shadow may lie there. Where
+  /// the page shows through, the shadow ends at the surface's own edge and does
+  /// not darken it.
+  final bool under;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (shadows.isEmpty) return;
+    final shape = borderRadius.toRRect(Offset.zero & size);
+    if (!under) {
+      canvas.save();
+      canvas.clipPath(
+        Path()
+          ..fillType = PathFillType.evenOdd
+          ..addRect((Offset.zero & size).inflate(64))
+          ..addRRect(shape),
+      );
+    }
+    for (final shadow in shadows) {
+      canvas.drawRRect(shape.shift(shadow.offset), shadow.toPaint());
+    }
+    if (!under) canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(GlassShadow old) =>
+      !listEquals(old.shadows, shadows) ||
+      old.borderRadius != borderRadius ||
+      old.under != under;
 }
 
 /// Whether less transparency was asked for on the phone. Asked once, and again

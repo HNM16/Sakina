@@ -20,11 +20,19 @@ enum PhotoSize { small, large }
 
 class PhotoStore {
   /// [folder] and [now] stand in for the cache folder and the clock in tests.
-  PhotoStore(this._api, {Future<Directory> Function()? folder, DateTime Function()? now})
+  PhotoStore(
+    this._api, {
+    Future<Directory> Function()? folder,
+    DateTime Function()? now,
+    this.onBytes,
+  })
       : _folder = folder ?? _cacheFolder,
         _now = now ?? DateTime.now;
 
   final ApiClient _api;
+
+  /// Told how many bytes of a photo came.
+  final void Function(int count)? onBytes;
   final Future<Directory> Function() _folder;
   final DateTime Function() _now;
 
@@ -152,6 +160,7 @@ class PhotoStore {
     final bytes = BytesBuilder(copy: false);
     await for (final chunk in answer.stream.timeout(_patience)) {
       bytes.add(chunk);
+      onBytes?.call(chunk.length);
       // Leaving the loop ends the download.
       if (bytes.length > maxBytes) return null;
     }

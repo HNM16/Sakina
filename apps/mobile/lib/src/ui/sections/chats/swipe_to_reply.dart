@@ -1,23 +1,25 @@
-// MOTION: GESTURE — the bubble follows the finger and settles when let go.
-import 'package:flutter/material.dart';
+// MOTION: GESTURE — the message follows the finger and comes home when let go.
+import 'dart:math' as math;
 
-import '../../../l10n.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+
 import '../../../motion.dart';
 import '../../../theme.dart';
+import '../../icons.dart';
 
 /// Pull a message to the left to answer it. To the right is the way back.
-///
-/// The most-used gesture in modern messengers, and a textbook Nielsen #7 win:
-/// an expert shortcut that costs beginners nothing, because a bubble that does
-/// not get dragged behaves exactly as before.
 ///
 /// The haptic at the threshold is the part that matters most. It lets someone
 /// swipe without watching the screen — the phone tells the thumb when to let
 /// go — which is how the gesture becomes muscle memory rather than something
-/// you have to aim.
+/// you have to aim. A sign comes in behind the message and grows at the same
+/// point.
 ///
-/// Follows the finger while dragging (with resistance past the threshold, so
-/// there is a felt edge) and settles back with no overshoot, per brand rule 3.
+/// While the finger moves nothing is built and nothing is laid out: the message
+/// is only painted further to the side.
 class SwipeToReply extends StatefulWidget {
   const SwipeToReply({
     super.key,
@@ -29,47 +31,61 @@ class SwipeToReply extends StatefulWidget {
   final Widget child;
   final VoidCallback onReply;
 
-  /// False in a channel a subscriber cannot post to — a gesture that leads to
-  /// a composer they do not have is a promise the app cannot keep.
+  /// False where nobody can answer — a gesture that leads to a composer they do
+  /// not have is a promise the app cannot keep.
   final bool enabled;
 
-  /// How far to drag before releasing triggers a reply.
+  /// How far to drag before releasing triggers a reply, and how far a message
+  /// goes at most.
   static const double threshold = 48;
+  static const double most = 80;
 
   @override
   State<SwipeToReply> createState() => _SwipeToReplyState();
 }
 
-class _SwipeToReplyState extends State<SwipeToReply> with SingleTickerProviderStateMixin {
-  late final AnimationController _settle = AnimationController(
-    vsync: this,
-    duration: SakinaMotion.base,
-  );
+class _SwipeToReplyState extends State<SwipeToReply>
+    with SingleTickerProviderStateMixin {
+  /// How far the message is from its place.
+  late final AnimationController _pulled =
+      AnimationController.unbounded(vsync: this);
 
-  double _offset = 0;
   bool _passed = false;
 
   /// Which way is "to the left" for this reader: against the way back, which is
   /// the other way round where the writing goes from right to left.
-  double get _sign => Directionality.of(context) == TextDirection.rtl ? 1 : -1;
+  double _sign = -1;
+
+  @override
+  void initState() {
+    super.initState();
+    _pulled.value = 0;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _sign = Directionality.of(context) == TextDirection.rtl ? 1 : -1;
+  }
+
+  @override
+  void didUpdateWidget(SwipeToReply oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.enabled && _pulled.value != 0) _home();
+  }
 
   @override
   void dispose() {
-    _settle.dispose();
+    _pulled.dispose();
     super.dispose();
   }
 
+  void _onStart(DragStartDetails details) => _pulled.stop();
+
   void _onUpdate(DragUpdateDetails details) {
-    var next = _offset + details.delta.dx * _sign;
-
-    if (next < 0) {
-      next = 0;
-    } else if (next > SwipeToReply.threshold) {
-      // Rubber-banding past the threshold. Without it the bubble keeps sliding
-      // and there is nothing to feel; with it, the gesture has an edge.
-      next = SwipeToReply.threshold + (next - SwipeToReply.threshold) * 0.28;
-    }
-
+    if (!widget.enabled) return;
+    final next =
+        (_pulled.value + details.delta.dx * _sign).clamp(0.0, SwipeToReply.most);
     final passed = next >= SwipeToReply.threshold;
     if (passed != _passed) {
       _passed = passed;
@@ -77,217 +93,200 @@ class _SwipeToReplyState extends State<SwipeToReply> with SingleTickerProviderSt
       // line would make an indecisive thumb feel like a fault.
       if (passed) SakinaHaptics.threshold(context);
     }
-
-    setState(() => _offset = next);
+    _pulled.value = next;
   }
 
   void _onEnd(DragEndDetails details) {
-    final fire = _passed;
-    final from = _offset;
-
-    _passed = false;
-    _settle
-      ..reset()
-      ..duration = SakinaMotion.duration(context, SakinaMotion.base);
-
-    void tick() {
-      if (!mounted) return;
-      setState(() {
-        _offset = from * (1 - SakinaMotion.snapBack.transform(_settle.value));
-      });
-    }
-
-    _settle.addListener(tick);
-    _settle.forward().whenComplete(() {
-      _settle.removeListener(tick);
-      if (mounted) setState(() => _offset = 0);
-    });
-
     // Fire on release rather than at the threshold: crossing the line is a
     // preview, letting go is the decision. That is what makes the gesture
     // cancellable, which is Nielsen #3.
+    final fire = _passed && widget.enabled;
+    _home();
     if (fire) widget.onReply();
   }
 
+  void _home() {
+    _passed = false;
+    if (SakinaMotion.reduced(context)) {
+      _pulled.value = 0;
+      return;
+    }
+    _pulled.animateTo(
+      0,
+      duration: SakinaMotion.swipeHome,
+      curve: SakinaMotion.snapBack,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final palette = SakinaPalette.of(context);
     // The same tree when the gesture is off, so that a message keeps its state
     // when it becomes one that can be answered.
-    final enabled = widget.enabled;
-    final palette = SakinaPalette.of(context);
-    final reveal = (_offset / SwipeToReply.threshold).clamp(0.0, 1.0);
-
-    return GestureDetector(
-      // Horizontal only, and the vertical drag falls through to the list, so
-      // scrolling a conversation never accidentally arms a reply.
-      onHorizontalDragUpdate: enabled ? _onUpdate : null,
-      onHorizontalDragEnd: enabled ? _onEnd : null,
-      onHorizontalDragCancel: enabled
-          ? () => setState(() {
-                _offset = 0;
-                _passed = false;
-              })
-          : null,
+    return RawGestureDetector(
       behavior:
-          enabled ? HitTestBehavior.opaque : HitTestBehavior.deferToChild,
-      child: Stack(
-        children: [
-          // The arrow sits under the bubble and is revealed by the drag, rather
-          // than travelling with it. It grows to full size exactly at the
-          // threshold, so the visual and the haptic agree.
-          Positioned.fill(
-            child: Align(
-              alignment: AlignmentDirectional.centerEnd,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                child: Opacity(
-                  opacity: reveal,
-                  child: Transform.scale(
-                    scale: 0.6 + 0.4 * reveal,
-                    child: Icon(
-                      Icons.reply,
-                      size: 20,
-                      color: reveal >= 1 ? palette.saffron : palette.ink2,
-                    ),
-                  ),
-                ),
-              ),
-            ),
+          widget.enabled ? HitTestBehavior.opaque : HitTestBehavior.deferToChild,
+      // A screen reader has an action of its own for it on the message.
+      excludeFromSemantics: true,
+      gestures: {
+        if (widget.enabled)
+          _TowardsAnswer: GestureRecognizerFactoryWithHandlers<_TowardsAnswer>(
+            () => _TowardsAnswer(debugOwner: this),
+            (recognizer) => recognizer
+              ..sign = _sign
+              ..gestureSettings = MediaQuery.maybeGestureSettingsOf(context)
+              ..onStart = _onStart
+              ..onUpdate = _onUpdate
+              ..onEnd = _onEnd
+              ..onCancel = _home,
           ),
-          Transform.translate(
-            offset: Offset(_offset * _sign, 0),
-            child: widget.child,
-          ),
-        ],
+      },
+      child: _Pulled(
+        by: _pulled,
+        sign: _sign,
+        ground: palette.theirs,
+        armed: palette.pressed,
+        ink: palette.mountain,
+        armedInk: palette.ink,
+        child: widget.child,
       ),
     );
   }
 }
 
-/// The bar above the composer showing what you are replying to.
-///
-/// Dismissible, because arming a reply by accident is the most likely failure
-/// of the swipe gesture and there has to be a way out that is not "send it
-/// anyway".
-class ReplyPreview extends StatelessWidget {
-  const ReplyPreview({
-    super.key,
-    required this.author,
-    required this.preview,
-    required this.onCancel,
-  });
+/// A finger that goes up, down or the other way leaves the message to whoever
+/// else wants it: the list, or the way back.
+class _TowardsAnswer extends HorizontalDragGestureRecognizer {
+  _TowardsAnswer({super.debugOwner});
 
-  final String author;
-  final String preview;
-  final VoidCallback onCancel;
+  double sign = -1;
 
   @override
-  Widget build(BuildContext context) {
-    final palette = SakinaPalette.of(context);
-
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: Row(
-        children: [
-          Container(width: 2.5, height: 34, color: palette.ink),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  author,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                      color: palette.ink, fontWeight: FontWeight.w600),
-                ),
-                Text(
-                  preview,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context)
-                      .textTheme
-                      .bodySmall
-                      ?.copyWith(color: palette.ink2),
-                ),
-              ],
-            ),
-          ),
-          IconButton(
-            onPressed: onCancel,
-            icon: const Icon(Icons.close, size: 18),
-            tooltip: L10n.of(context).t('app.close_reply'),
-            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-            padding: EdgeInsets.zero,
-          ),
-        ],
-      ),
-    );
-  }
+  bool hasSufficientGlobalDistanceToAccept(
+    PointerDeviceKind pointerDeviceKind,
+    double? deviceTouchSlop,
+  ) =>
+      globalDistanceMoved * sign > 0 &&
+      super.hasSufficientGlobalDistanceToAccept(pointerDeviceKind, deviceTouchSlop);
 }
 
-/// The quoted message drawn inside a bubble.
-class QuotedMessage extends StatelessWidget {
-  const QuotedMessage({
-    super.key,
-    required this.author,
-    required this.preview,
-    this.onTap,
-    this.mine = false,
+/// Paints the message to the side, and behind it the sign of what letting go
+/// will do.
+class _Pulled extends SingleChildRenderObjectWidget {
+  const _Pulled({
+    required this.by,
+    required this.sign,
+    required this.ground,
+    required this.armed,
+    required this.ink,
+    required this.armedInk,
+    required super.child,
   });
 
-  final String author;
-  final String preview;
-
-  /// Jumps to the original. Null when it is not in the loaded history.
-  final VoidCallback? onTap;
-
-  /// True inside my own bubble, which takes its own words' colours.
-  final bool mine;
+  final ValueListenable<double> by;
+  final double sign;
+  final Color ground;
+  final Color armed;
+  final Color ink;
+  final Color armedInk;
 
   @override
-  Widget build(BuildContext context) {
-    final palette = SakinaPalette.of(context);
-    final words = mine ? palette.mineInk : palette.ink;
-    final quiet = mine ? palette.mineInk2 : palette.theirsInk2;
+  RenderObject createRenderObject(BuildContext context) => _RenderPulled(this);
 
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(6),
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 5),
-        padding: const EdgeInsetsDirectional.only(start: 8, top: 2, bottom: 2),
-        decoration: BoxDecoration(
-          border: BorderDirectional(start: BorderSide(color: words, width: 2.5)),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              author,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context)
-                  .textTheme
-                  .labelSmall
-                  ?.copyWith(color: words, fontWeight: FontWeight.w600),
-            ),
-            if (preview.isNotEmpty)
-              Text(
-                preview,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context)
-                    .textTheme
-                    .bodySmall
-                    ?.copyWith(color: quiet),
-              ),
-          ],
+  @override
+  void updateRenderObject(BuildContext context, _RenderPulled renderObject) =>
+      renderObject.look = this;
+}
+
+class _RenderPulled extends RenderProxyBox {
+  _RenderPulled(this._look);
+
+  _Pulled _look;
+  set look(_Pulled value) {
+    final old = _look;
+    _look = value;
+    if (attached && old.by != value.by) {
+      old.by.removeListener(markNeedsPaint);
+      value.by.addListener(markNeedsPaint);
+    }
+    if (_look.by.value != 0) markNeedsPaint();
+  }
+
+  static const double _side = 32;
+  static const double _apart = 8;
+  static const double _icon = 20;
+
+  /// From how far before the threshold the sign grows, and by how much.
+  static const double _grows = 8;
+  static const double _more = .25;
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _look.by.addListener(markNeedsPaint);
+  }
+
+  @override
+  void detach() {
+    _look.by.removeListener(markNeedsPaint);
+    super.detach();
+  }
+
+  Offset get _moved => Offset(_look.by.value * _look.sign, 0);
+
+  @override
+  void applyPaintTransform(RenderBox child, Matrix4 transform) =>
+      transform.translateByDouble(_moved.dx, 0, 0, 1);
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      result.addWithPaintOffset(
+        offset: _moved,
+        position: position,
+        hitTest: (result, at) => super.hitTestChildren(result, position: at),
+      );
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    super.paint(context, offset + _moved);
+    final by = _look.by.value;
+    if (by <= 0) return;
+    final passed = by >= SwipeToReply.threshold;
+    final growth =
+        ((by - SwipeToReply.threshold + _grows) / _grows).clamp(0.0, 1.0);
+    final side = _side * (1 + _more * growth);
+    final middle = offset +
+        Offset(
+          _look.sign < 0
+              ? size.width - by + _apart + _side / 2
+              : by - _apart - _side / 2,
+          size.height / 2,
+        );
+    context.canvas.drawCircle(
+      middle,
+      side / 2,
+      Paint()..color = passed ? _look.armed : _look.ground,
+    );
+    const icon = SakinaIcons.reply;
+    final sign = TextPainter(
+      textDirection: TextDirection.ltr,
+      text: TextSpan(
+        text: String.fromCharCode(icon.codePoint),
+        style: TextStyle(
+          inherit: false,
+          fontFamily: icon.fontFamily,
+          package: icon.fontPackage,
+          fontSize: _icon * side / _side,
+          height: 1,
+          leadingDistribution: TextLeadingDistribution.even,
+          color: passed ? _look.armedInk : _look.ink,
         ),
       ),
+    )..layout();
+    sign.paint(
+      context.canvas,
+      middle - Offset(sign.width / 2, math.max(sign.height, 0) / 2),
     );
+    sign.dispose();
   }
 }

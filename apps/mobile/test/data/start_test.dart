@@ -8,12 +8,17 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:sakina/main.dart';
+import 'package:sakina/src/alerts.dart';
+import 'package:sakina/src/api_client.dart';
 import 'package:sakina/src/app_config.dart';
 import 'package:sakina/src/chat_repository.dart';
 import 'package:sakina/src/local_store.dart';
 import 'package:sakina/src/models.dart';
 import 'package:sakina/src/token_vault.dart';
 import 'package:sakina/src/ui/auth/auth_screen.dart';
+import 'package:sakina/src/ui/auth/update_screen.dart';
+import 'package:sakina/src/ui/sections/chats/conversation/conversation_page.dart';
+import 'package:sakina/src/ui/sections/chats/write/send_page.dart';
 import 'package:sakina/src/ui/sections/section.dart';
 import 'package:sakina/src/ui/shell.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -82,6 +87,7 @@ class _Phone {
 
   Future<void> start({
     Introduce? introduce,
+    SakinaAlerts? alerts,
   }) =>
       runSakina(AppConfig(
         apiUrl: 'https://test',
@@ -91,6 +97,7 @@ class _Phone {
         vault: vault,
         databaseName: database,
         push: false,
+        alerts: alerts == null ? null : () => alerts,
         introduce: introduce,
       ));
 
@@ -109,14 +116,14 @@ class _Phone {
   AuthScreen get auth => tester.widget<AuthScreen>(find.byType(AuthScreen));
 
   /// What the sign-in page does once the code was right.
-  Future<void> signIn(String userId) async {
+  Future<void> signIn(String userId, {bool newcomer = false, PublicUser? invitedBy}) async {
     final page = auth;
     await page.session.save(
       accessToken: 'access-of-$userId',
       refreshToken: 'refresh-of-$userId',
       user: PublicUser(id: userId, displayName: 'Name of $userId'),
     );
-    page.onSignedIn();
+    page.onSignedIn(newcomer: newcomer, invitedBy: invitedBy);
     await pass(const Duration(seconds: 1));
   }
 
@@ -130,6 +137,21 @@ class _Phone {
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 30));
     await tester.pump();
+  }
+}
+
+/// Alerts of a phone somebody has tapped one on.
+class _Tapped extends NoAlerts {
+  _Tapped([this.opened]);
+
+  /// The chat of the one the app was opened with.
+  String? opened;
+
+  @override
+  String? takeOpened() {
+    final chatId = opened;
+    opened = null;
+    return chatId;
   }
 }
 
@@ -236,13 +258,17 @@ void main() {
       expect(find.text('a page above'), findsOneWidget);
 
       set(phone.server);
-      tester
+      var out = false;
+      unawaited(tester
           .widget<SakinaShell>(find.byType(SakinaShell, skipOffstage: false))
           .scope
-          .onSignOut();
-      // Each of the two requests has five seconds.
-      await phone.pass(const Duration(seconds: 5));
-      await phone.pass(const Duration(seconds: 5));
+          .onSignOut()
+          .then((_) => out = true));
+      // The server has five seconds in all.
+      await phone.pass(const Duration(milliseconds: 4900));
+      await phone.pass(const Duration(milliseconds: 200));
+      await phone.pass();
+      expect(out, isTrue);
       await phone.pass(const Duration(seconds: 1));
 
       expect(auth, findsOneWidget);
@@ -252,10 +278,8 @@ void main() {
 
       final asked = phone.server.asked('POST', '/v1/auth/logout');
       expect(jsonDecode(asked.single.body), {'refresh_token': 'refresh'});
-      expect(phone.server.asked('DELETE', '/v1/devices/push-token'), hasLength(1));
 
-      expect(await phone.store.countRows(),
-          {'chats': 0, 'messages': 0, 'people': 0, 'facts': 0});
+      expect((await phone.store.countRows()).values, everyElement(0));
       expect(await phone.vault.read(), isNull);
       expect(await phone.vault.readGoodbye(), heard ? isNull : 'refresh');
       expect(phone.filesLeft(), isEmpty);
@@ -434,6 +458,164 @@ void main() {
     await phone.pass(const Duration(seconds: 1));
     expect(repository.firstLoadFailed, isFalse);
     expect(find.text('Оила'), findsWidgets);
+    await phone.close();
+  });
+
+  group('opened from outside', () {
+    ConversationPage page(WidgetTester tester) =>
+        tester.widget<ConversationPage>(find.byType(ConversationPage));
+
+    Future<_Phone> withTwoChats(WidgetTester tester, {SakinaAlerts? alerts}) async {
+      final phone = _Phone(tester, FakeServer(), tokens: _signedIn);
+      final chats = [
+        chat('c1', lastSeq: 2, last: message(2)),
+        chat('c2', kind: 'group', title: 'Оила', lastSeq: 1, last: message(1, chat: 'c2')),
+      ];
+      phone.server.chats = chats;
+      await phone.prepare(owner: me, chats: chats);
+      await phone.start(alerts: alerts);
+      await phone.pass(const Duration(seconds: 1));
+      return phone;
+    }
+
+    testWidgets('an alert that is tapped opens its chat, and Back leads to the list',
+        (tester) async {
+      final alerts = _Tapped();
+      final phone = await withTwoChats(tester, alerts: alerts);
+      expect(find.byType(ConversationPage), findsNothing);
+      phone.scope.tab.value = 'profile';
+
+      alerts.onOpenChat!('c2');
+      await phone.pass(const Duration(seconds: 1));
+      expect(page(tester).chatId, 'c2');
+
+      // Another one while that chat is open takes its place.
+      alerts.onOpenChat!('c1');
+      await phone.pass(const Duration(seconds: 1));
+      expect(page(tester).chatId, 'c1');
+
+      await tester.binding.handlePopRoute();
+      await phone.pass(const Duration(seconds: 1));
+      expect(find.byType(ConversationPage, skipOffstage: false), findsNothing);
+      expect(phone.scope.tab.value, 'chats');
+      await phone.close();
+    });
+
+    testWidgets('and also when it was the alert that opened the app', (tester) async {
+      final alerts = _Tapped('c2');
+      final phone = await withTwoChats(tester, alerts: alerts);
+      expect(page(tester).chatId, 'c2');
+      expect(alerts.opened, isNull);
+      await phone.close();
+    });
+
+    testWidgets('a photo Android gives back late is in the chat it was taken for',
+        (tester) async {
+      const picker = MethodChannel('plugins.flutter.io/image_picker');
+      final phone = _Phone(tester, FakeServer(), tokens: _signedIn);
+      final chats = [chat('c2', kind: 'group', title: 'Оила', lastSeq: 1)];
+      phone.server.chats = chats;
+      await phone.prepare(owner: me, chats: chats);
+      await tester.runAsync(
+          () => phone.store.keep('picking_for', {'chat': 'c2'}, DateTime.now()));
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        picker,
+        (call) async => call.method == 'retrieve'
+            ? {'type': 'image', 'path': p.join(phone.cache.path, 'media', 'one.jpg')}
+            : null,
+      );
+      addTearDown(() => tester.binding.defaultBinaryMessenger
+          .setMockMethodCallHandler(picker, null));
+      await phone.start();
+      await phone.pass(const Duration(seconds: 1));
+      // It is seen before it is sent, over the chat it is for.
+      final send = tester.widget<SendPage>(find.byType(SendPage));
+      expect(send.chatId, 'c2');
+      expect(send.picked.name, 'one.jpg');
+      await tester.binding.handlePopRoute();
+      await phone.pass(const Duration(seconds: 1));
+      expect(page(tester).chatId, 'c2');
+      await phone.close();
+    });
+  });
+
+  testWidgets('an app that is too old shows nothing else, and Back leaves it', (tester) async {
+    final phone = _Phone(tester, FakeServer(), tokens: _signedIn);
+    phone.server.onFrame = (wire, kind, data) {
+      if (kind != 'hello') return false;
+      wire.say('error', {'code': 'update_required', 'message': 'too old'});
+      return true;
+    };
+    await phone.prepare(owner: me, chats: [chat('c1', kind: 'group', title: 'Оила')]);
+    await phone.start();
+    await phone.pass(const Duration(seconds: 1));
+    expect(find.byType(UpdateScreen), findsOneWidget);
+    // What is beneath is neither read out nor tapped.
+    expect(find.semantics.byLabel(RegExp('Оила')), findsNothing);
+    await tester.tapAt(tester.getCenter(find.text('Оила').first));
+    await phone.pass(const Duration(seconds: 1));
+    expect(find.byType(ConversationPage, skipOffstage: false), findsNothing);
+
+    final left = <String>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform,
+        (call) async {
+      left.add(call.method);
+      return null;
+    });
+    await tester.binding.handlePopRoute();
+    expect(left, contains('SystemNavigator.pop'));
+    tester.binding.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, null);
+    await phone.close();
+  });
+
+  testWidgets('who has just come is known, also at the next start', (tester) async {
+    final phone = _Phone(tester, FakeServer());
+    await phone.prepare();
+    await phone.start();
+    await phone.pass(const Duration(seconds: 1));
+    await phone.signIn(
+      me,
+      newcomer: true,
+      invitedBy: const PublicUser(id: them, displayName: 'Нозанин'),
+    );
+    expect(phone.scope.repository.account.newcomer, isTrue);
+    expect(phone.scope.repository.account.invitedBy!.displayName, 'Нозанин');
+
+    await tester.pumpWidget(const SizedBox());
+    await phone.start();
+    await phone.pass(const Duration(seconds: 1));
+    expect(phone.scope.repository.account.newcomer, isTrue);
+    expect(phone.scope.repository.account.invitedBy!.displayName, 'Нозанин');
+    await phone.close();
+  });
+
+  testWidgets('what one person chose is not the next one’s', (tester) async {
+    final phone = _Phone(tester, FakeServer(), tokens: _signedIn);
+    await phone.prepare(owner: me);
+    await phone.start();
+    await phone.pass(const Duration(seconds: 1));
+    await phone.scope.settings.rememberSite('example.tj');
+    await phone.scope.settings.setKeepAtMost(1000);
+
+    // The server ends the sign-in: what was not sent waits for the same person,
+    // and so does what they chose.
+    Future<void> over() async {
+      unawaited(phone.scope.repository.api.onSessionExpired!(
+          const ApiException('unauthorized', 'the sign-in is over')));
+      await phone.pass(const Duration(seconds: 1));
+      expect(auth, findsOneWidget);
+    }
+
+    await over();
+    await phone.signIn(me);
+    expect(phone.scope.settings.knowsSite('example.tj'), isTrue);
+
+    await over();
+    await phone.signIn('another');
+    expect(phone.scope.settings.knowsSite('example.tj'), isFalse);
+    // How the phone's storage is used is about the phone.
+    expect(phone.scope.settings.keepAtMost, 1000);
     await phone.close();
   });
 }

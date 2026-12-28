@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sakina/src/motion.dart';
+import 'package:sakina/src/ui/bubble.dart';
 import 'package:sakina/src/ui/chorkhona_refresh.dart';
-import 'package:sakina/src/ui/indicators.dart';
 import 'package:sakina/src/ui/motion_primitives.dart';
-import 'package:sakina/src/ui/sections/chats/chat_list_screen.dart';
-import 'package:sakina/src/ui/sections/profile/profile_screen.dart';
+import 'package:sakina/src/ui/sections/chats/list/chats_page.dart';
+import 'package:sakina/src/ui/sections/profile/you/profile_page.dart';
 import 'package:sakina/src/ui/sheet.dart';
 import 'package:sakina/src/ui/shell.dart';
 import 'package:sakina/src/ui/skeletons.dart';
@@ -152,9 +152,9 @@ void main() {
           matching: find.text('Профиль'),
         ));
         await tester.pump();
-        expect(tester.getTopLeft(find.byType(ProfileScreen)).dx, 0);
+        expect(tester.getTopLeft(find.byType(ProfilePage)).dx, 0);
         expect(
-          tester.getTopLeft(find.byType(ChatListScreen, skipOffstage: false)).dx,
+          tester.getTopLeft(find.byType(ChatsPage, skipOffstage: false)).dx,
           -360,
         );
         expect(tester.binding.transientCallbackCount, 0);
@@ -177,9 +177,11 @@ void main() {
         }
       });
 
-      testWidgets('three dots do not move', (tester) async {
+      testWidgets('a message on its way does not move', (tester) async {
         lessMovement(tester, how);
-        await tester.pumpWidget(app(const Scaffold(body: TypingDots())));
+        await tester.pumpWidget(app(const Scaffold(
+          body: SakinaStamp(time: '09:02', tick: TickState.sending, mine: true),
+        )));
         await tester.pump(ms(50));
         expect(tester.binding.transientCallbackCount, 0);
       });

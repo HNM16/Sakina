@@ -63,7 +63,10 @@ if (!flutter) {
 const result = spawnSync(flutter, ["test", "--reporter", "compact"], {
   cwd: app,
   encoding: "utf8",
+  // More than a megabyte of output would otherwise end the run in the middle.
+  maxBuffer: 1024 * 1024 * 1024,
 });
+if (result.error) console.log(`  the tests did not run to the end: ${result.error.message}`);
 const output = `${result.stdout ?? ""}${result.stderr ?? ""}`
   .split("\n")
   // The compact reporter redraws its progress line with carriage returns, so
@@ -78,7 +81,7 @@ const output = `${result.stdout ?? ""}${result.stderr ?? ""}`
 console.log(output);
 console.log("");
 
-if (result.status === 0) {
+if (result.status === 0 && !result.error) {
   console.log("All checks passed.\n");
   process.exit(0);
 }

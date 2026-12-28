@@ -4,10 +4,12 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
+import 'account_models.dart' show ChatMember;
 import 'api_exception.dart';
 import 'models.dart';
 import 'phone.dart';
 
+export 'account_models.dart' show ChatMember;
 export 'api_exception.dart';
 
 class AuthTokens {
@@ -57,9 +59,18 @@ class ApiClient {
     http.Client? client,
     Future<PhoneInfo> Function()? about,
     String Function()? locale,
+    this.onBytes,
+    this.onPhotoBytes,
   })  : client = client ?? http.Client(),
         _about = about,
         _locale = locale;
+
+  /// Told how many bytes went out and came in with each request: addresses,
+  /// headers and bodies as the app writes and reads them.
+  final void Function(int count)? onBytes;
+
+  /// The same of the photos of people and rooms that go up.
+  final void Function(int count)? onPhotoBytes;
 
   final String baseUrl;
 
@@ -161,6 +172,11 @@ class ApiClient {
       if (token != null) request.headers['authorization'] = 'Bearer $token';
       if (body != null) request.body = jsonEncode(body);
 
+      onBytes?.call(_weight(
+        '$method ${uri.path}${uri.hasQuery ? '?${uri.query}' : ''} HTTP/1.1',
+        request.headers,
+        request.bodyBytes.length,
+      ));
       response = await client.send(request).then(http.Response.fromStream).timeout(patience);
     } on TimeoutException {
       giveUp.complete();
@@ -169,6 +185,12 @@ class ApiClient {
       // Its kind and not its text: the text has the address in it.
       throw ApiException('network', 'could not reach the server (${err.runtimeType})');
     }
+
+    onBytes?.call(_weight(
+      'HTTP/1.1 ${response.statusCode} ${response.reasonPhrase ?? ''}',
+      response.headers,
+      response.bodyBytes.length,
+    ));
 
     if (response.statusCode == 204) return <String, dynamic>{};
 
@@ -220,6 +242,11 @@ class ApiClient {
     }
     return Map<String, dynamic>.from(decoded);
   }
+
+  /// The first line, each header with its colon, the empty line after them, all
+  /// with the end of their line, and the body.
+  static int _weight(String first, Map<String, String> headers, int body) => headers.entries
+      .fold(first.length + 4 + body, (sum, h) => sum + h.key.length + h.value.length + 4);
 
   /// Reads the fields of an answer; one that lacks them is a `bad_answer`.
   T _shaped<T>(T Function() read) {
@@ -515,6 +542,15 @@ class ApiClient {
     required String title,
     required List<String> memberIds,
     String? description,
+  }) async =>
+      (await openGroup(title: title, memberIds: memberIds, description: description)).chat;
+
+  /// [createGroup], with the ids of those who could not be added. No reason
+  /// comes with them.
+  Future<({ChatSummary chat, List<String> refused})> openGroup({
+    required String title,
+    required List<String> memberIds,
+    String? description,
   }) async {
     final res = await call(
       'POST',
@@ -526,7 +562,12 @@ class ApiClient {
         if (description != null && description.isNotEmpty) 'description': description,
       },
     );
-    return _shaped(() => ChatSummary.fromJson(res));
+    return _shaped(() => (chat: ChatSummary.fromJson(res), refused: _refusedIn(res)));
+  }
+
+  static List<String> _refusedIn(Map<String, dynamic> res) {
+    final refused = res['refused'];
+    return refused is List ? refused.whereType<String>().toList() : const [];
   }
 
   /// A channel with no [username] stays private: subscribers are added, not
@@ -567,8 +608,7 @@ class ApiClient {
       '/v1/chats/$chatId/members',
       body: {'user_ids': userIds},
     );
-    final refused = res['refused'];
-    return refused is List ? refused.whereType<String>().toList() : const [];
+    return _refusedIn(res);
   }
 
   /// Removing someone, or — when [userId] is your own — leaving.
@@ -584,17 +624,24 @@ class ApiClient {
     );
   }
 
+  /// Null leaves a field as it is, and an empty one takes it away. The name of a
+  /// room cannot be taken away.
   Future<ChatSummary> updateChat(
     String chatId, {
     String? title,
     String? description,
+    String? username,
+    bool? newMembersSeeHistory,
   }) async {
     final res = await call(
       'PATCH',
       '/v1/chats/$chatId',
       body: {
         if (title != null) 'title': title,
-        if (description != null) 'description': description,
+        if (description != null) 'description': description.isEmpty ? null : description,
+        if (username != null)
+          'username': username.isEmpty ? null : username.toLowerCase().replaceFirst('@', ''),
+        if (newMembersSeeHistory != null) 'new_members_see_history': newMembersSeeHistory,
       },
     );
     return _shaped(() => ChatSummary.fromJson(res));
@@ -656,10 +703,12 @@ class ApiClient {
   }
 
   /// Deep backfill for scroll-back, and for clients too far behind to catch up
-  /// on the socket.
+  /// on the socket. [beforeSeq] gives the page that ends just before it,
+  /// [afterSeq] the one that begins just after it, and neither the newest.
   Future<({List<Message> messages, bool hasMore})> history(
     String chatId, {
     int? beforeSeq,
+    int? afterSeq,
     int limit = 50,
   }) async {
     final res = await call(
@@ -668,6 +717,7 @@ class ApiClient {
       query: {
         'limit': '$limit',
         if (beforeSeq != null) 'before_seq': '$beforeSeq',
+        if (afterSeq != null) 'after_seq': '$afterSeq',
       },
     );
     return _shaped(() => (
@@ -710,16 +760,5 @@ class UploadTicket {
         ),
         kind: json['kind'] as String? ?? 'file',
         maxSize: (json['max_size'] as num?)?.toInt() ?? 0,
-      );
-}
-
-class ChatMember {
-  const ChatMember({required this.user, required this.role});
-  final PublicUser user;
-  final String role;
-
-  factory ChatMember.fromJson(Map<String, dynamic> json) => ChatMember(
-        user: PublicUser.fromJson(json),
-        role: json['role'] as String? ?? 'member',
       );
 }

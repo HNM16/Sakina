@@ -11,13 +11,8 @@ const all = [ru, tg, en];
 
 /// The words of the screens that are not in the prototype.
 const ownKeys = '''
-sign_in_subtitle email_title email_hint email_invalid code_sent_to invite_hint continue
-code_title code_hint calls_empty_title calls_empty_body explore_empty_title explore_empty_body
-profile_unnamed profile_copy_id profile_id_copied no_chats message_hint connecting offline
-typing peer_id_hint push_new_message join_channel group_name channel_name channel_name_hint
-chat_description chat_description_hint channel_handle channel_handle_help
-channel_handle_invalid channel_private_note members subscribers add_by_id no_one_yet create
-read_only_channel attachment from_camera from_gallery system_event loading
+continue calls_empty_title calls_empty_body explore_empty_title explore_empty_body
+profile_unnamed typing push_new_message from_gallery
 message_unavailable someone
 ''';
 
@@ -25,20 +20,12 @@ message_unavailable someone
 const newKeys = <String, Set<String>>{
   'app.not_sent_again': {},
   'app.not_kept': {},
-  'app.file_failed': {},
   'app.file_cannot_open': {'name'},
-  'app.big_file': {'size'},
   'app.first_list_failed': {},
-  'app.close_reply': {},
-  'app.photo_from': {'name'},
-  'app.video_from': {'name'},
-  'app.file_from': {'name', 'file'},
   'app.sys_group_created': {'by'},
   'app.sys_channel_renamed': {'title'},
   'app.sys_other': {},
-  'app.push_channel': {},
   'app.push_channel_about': {},
-  'app.reply_to': {'name'},
 };
 
 /// Which form Russian takes, told by the last two digits alone.
@@ -100,18 +87,18 @@ void main() {
 
   group('places', () {
     test('are filled from the values', () {
-      expect(ru.t('app.reply_to', {'name': 'Мадина'}), 'Ответ: Мадина');
-      expect(tg.t('app.file_from', {'name': 'Умед', 'file': 'а.pdf'}), 'Умед: файли а.pdf');
+      expect(ru.t('conversations.sent_one', {'name': 'Мадина'}), 'Отправлено: Мадина');
+      expect(tg.t('people.join.by', {'name': 'Умед'}), 'Соҳиб: Умед');
       expect(en.t('conversations.sys_added', {'by': 'Ocha', 'who': 'Zarina'}), 'Ocha added Zarina');
     });
 
     test('braces inside a value stay as they are', () {
-      expect(en.t('app.reply_to', {'name': '{name} {x}'}), 'Reply to {name} {x}');
+      expect(en.t('conversations.sent_one', {'name': '{name} {x}'}), 'Sent: {name} {x}');
     });
 
     test('a missing value and a value too many fail in a debug build', () {
-      expect(() => ru.t('app.reply_to'), throwsA(isA<AssertionError>()));
-      expect(() => ru.t('app.reply_to', {'name': 'а', 'who': 'б'}), throwsA(isA<AssertionError>()));
+      expect(() => ru.t('conversations.sent_one'), throwsA(isA<AssertionError>()));
+      expect(() => ru.t('conversations.sent_one', {'name': 'а', 'who': 'б'}), throwsA(isA<AssertionError>()));
       expect(() => ru.t('kit.back', {'name': 'а'}), throwsA(isA<AssertionError>()));
       expect(() => ru.n('people.n.members', 2, {'who': 'б'}), throwsA(isA<AssertionError>()));
     });
@@ -123,7 +110,7 @@ void main() {
 
     test('t still serves where a function of one string is asked for', () {
       final String Function(String) lookup = ru.t;
-      expect(lookup('message_hint'), 'Сообщение...');
+      expect(lookup('kit.message'), 'Сообщение');
     });
 
     test('a key nobody has comes back as it is, from t and from pick', () {
@@ -147,7 +134,7 @@ void main() {
 
   test('every word of our own has its three languages', () {
     final keys = ownKeys.split(RegExp(r'\s+')).where((k) => k.isNotEmpty).toList();
-    expect(keys, hasLength(46));
+    expect(keys, hasLength(11));
     for (final key in keys) {
       for (final l in all) {
         expect(l.t(key), isNot(key), reason: '$key in ${l.language}');
@@ -161,8 +148,7 @@ void main() {
     };
     final own = [
       ...ownKeys.split(RegExp(r'\s+')).where((k) => k.isNotEmpty),
-      // The name of a list in the phone's settings, which is not a screen.
-      ...newKeys.keys.where((key) => key != 'app.push_channel' && newKeys[key]!.isEmpty),
+      ...newKeys.keys.where((key) => newKeys[key]!.isEmpty),
     ];
     for (final key in own) {
       expect(taken, isNot(contains((ru.t(key), tg.t(key), en.t(key)))), reason: key);
@@ -181,17 +167,10 @@ void main() {
     }
   });
 
-  test('the question about a big file names no kind of network', () {
-    for (final l in all) {
-      expect(l.t('app.big_file', {'size': l.size(9000000)}),
-          isNot(matches(RegExp('мобильн|интернет|mobile|data|Wi-Fi', caseSensitive: false))));
-    }
-  });
-
   test('a failed download does not speak of sending', () {
-    expect(ru.t('app.file_failed'), isNot(contains('отправ')));
-    expect(tg.t('app.file_failed'), isNot(contains('Фиристод')));
-    expect(en.t('app.file_failed'), isNot(contains('send')));
+    expect(ru.t('app.problem_download'), isNot(contains('отправ')));
+    expect(tg.t('app.problem_download'), isNot(contains('Фиристод')));
+    expect(en.t('app.problem_download'), isNot(contains('send')));
   });
 
   test('t looks in the prototype words second', () {

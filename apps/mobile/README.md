@@ -65,20 +65,30 @@ Without the Firebase files the app runs and is never notified: `docs/PUSH.md`.
 
 - `pnpm test:flutter` analyzes the code. `pnpm test:widgets` runs the tests on a
   computer, with no phone, real network, camera or player.
+- `SAKINA_PICTURES=/some/folder flutter test test/look/tour` goes through every
+  screen in every state that can be reached and writes a picture of each on
+  seven phones, 320 to 834 wide. `SAKINA_PHONE=android-day` takes one of them
+  (`test/look/tour/phones.dart`). Without a folder it takes no pictures and
+  checks what it passes on the narrowest two, in Tajik with large letters.
 - `pnpm test:l10n`, `test:motion`, `test:boundaries`, `test:design` and
   `test:devices` read the source and compare it with the rules.
 - `--check` reads a finished Android build back: its id, names, version,
   permissions and native code. It does not start the app.
 - `tools/android/emulator.sh <sdk>` starts an Android 9 phone on this computer,
-  and `tools/android/finger.mjs` touches it. On 27 December 2026 the trial
-  app was used in it: signing in, writing, a photo from the gallery, both tabs,
-  the night theme, turning the phone, and opening it again. Not tried there:
-  finishing a sign-out, changing the language in Profile, the camera, files,
-  voice and notifications. It says nothing about speed.
+  and `tools/android/finger.mjs` touches it. On 28 December 2026 the trial
+  app was used in it: signing in with a code and with an invitation, writing,
+  sending again what did not leave, a photo and a file from the phone, a voice
+  message played and one recorded with a silent microphone, the microphone and
+  the camera refused and then allowed, a group made and people added, somebody
+  blocked, storage, the three languages, text size and the night theme, a
+  notification that opens its chat, turning the phone, signing out, and opening
+  it again. Not tried there: taking a photo, reading a QR code from another
+  screen, a voice that somebody hears, a slow or lost connection. It says
+  nothing about speed.
 
-The trial app counts its own frames: «Плавность» on its first screen shows, for
-five movements, the frames a second, the frames missed and the longest pause
-(`lib/src/demo/frame_counter.dart`). Only the numbers of a real phone count.
+The trial app counts its own frames: a small button with three bars, in the bar
+of the tabs, opens a page that shows, for five movements, the frames a second,
+the frames missed and the longest pause (`lib/src/demo/frame_counter.dart`). Only the numbers of a real phone count.
 
 ## What has never been tried
 

@@ -46,9 +46,11 @@
 	<key>NSAppleMusicUsageDescription</key>
 	<string>Чтобы выбрать музыку и отправить её.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Чтобы снять фото и отправить его.</string>
+	<string>Чтобы снимать фото для отправки и читать QR-коды.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Чтобы записывать звук, когда вы сами начинаете запись.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Чтобы сохранять фото и видео из чатов среди ваших.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Чтобы выбрать фото или видео и отправить его.</string>
 	<key>UIApplicationSceneManifest</key>

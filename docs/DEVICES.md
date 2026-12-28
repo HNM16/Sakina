@@ -104,9 +104,6 @@ at 1.6x. Past that the honest choice is between a broken layout and a smaller
 font, and a broken layout helps nobody — but the floor is 1.0, because shrinking
 text for someone who asked for bigger text is user-hostile.
 
-`hasRoomForInlineLabels` is a function of width *and* text scale, so a wide phone
-at a large font is correctly treated as cramped. A raw width check would miss it.
-
 ## Reduced motion
 
 `SakinaLayout.motion()` returns `Duration.zero` when the platform asks for

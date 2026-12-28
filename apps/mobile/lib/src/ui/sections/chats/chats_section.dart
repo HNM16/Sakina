@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../icons.dart';
 import '../section.dart';
-import 'chat_list_screen.dart';
+import 'list/chats_page.dart';
 
 /// Conversations. The section the app is for.
 class ChatsSection extends SakinaSection {
@@ -14,14 +15,12 @@ class ChatsSection extends SakinaSection {
   String get labelKey => 'kit.tab.chats';
 
   @override
-  IconData get icon => Icons.chat_bubble_outline;
+  IconData get icon => SakinaIcons.chats;
 
   @override
-  IconData get selectedIcon => Icons.chat_bubble;
+  IconData get selectedIcon => SakinaIcons.chatsOpen;
 
   @override
-  Widget build(BuildContext context, SectionScope scope) => ChatListScreen(
-        repository: scope.repository,
-        media: scope.media,
-      );
+  Widget build(BuildContext context, SectionScope scope) =>
+      ChatsPage(scope: scope);
 }
