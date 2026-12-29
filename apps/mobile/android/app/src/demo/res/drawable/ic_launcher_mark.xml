@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Written by tools/android/make-icons.mjs. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:pathData="M118.8,-10.8 L118.8,38.52 L47.16,38.52 A7.74,7.74 0 0 0 47.16,54 L60.84,54 A7.74,7.74 0 0 1 60.84,69.48 L-10.8,69.48 L-10.8,-10.8 Z"
+        android:fillColor="#0C0C0C"/>
+</vector>

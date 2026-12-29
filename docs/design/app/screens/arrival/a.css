@@ -1,0 +1,83 @@
+/* One question, one answer: every sign-in page starts at the same height.
+   The first block is shared by A and B; from docs/design/reports/arrival-brief.md. */
+.arrival-step { padding: 8px var(--gutter) 24px; }
+.banner + .body > .arrival-step { padding-top: 24px; }
+/* like the kit's headers, a question grows less than reading text, or Tajik words split */
+.arrival-step > h1.t-large { font-size: calc(28px * min(var(--ts), 1.2)); overflow-wrap: break-word; }
+.arrival-step > p { margin-top: 8px; }
+/* no word left alone on the last line */
+.arrival-step > h1, .page[data-screen^='arrival/'] .empty > h2, .overlay[data-screen^='arrival/'] h2 { text-wrap: balance; }
+.arrival-step :is(p, .field-hint, .field-error), .page[data-screen^='arrival/'] .empty > p, .arrival-said { text-wrap: pretty; }
+.arrival-step > p:not(.ink) { color: var(--ink-2); }
+.arrival-step > .field { margin-top: 24px; }
+.arrival-step > .row { width: auto; margin-inline: calc(-1 * var(--gutter)); }
+.arrival-step > .row + .field { margin-top: 12px; }
+.arrival-step > h1 + .row { margin-top: 8px; }
+.arrival-step > p + p { margin-top: 12px; }
+.arrival-foot { padding: 8px var(--gutter) 16px; }
+
+/* the pencil and the cross end where the field ends */
+.arrival-step > .row .ib { margin-right: -12px; }
+/* a small phone with its keyboard up: question, field and button share 300px */
+@media (max-height: 400px) {
+  .arrival-step, .banner + .body > .arrival-step { padding-top: 0; padding-bottom: 8px; }
+  .banner + .body > .arrival-step { padding-top: 12px; }
+  .page[data-screen^='arrival/'] > .hd { min-height: 48px; }
+  .arrival-step > h1.t-large { font-size: calc(20px * min(var(--ts), 1.2)); }
+  .arrival-step > .field { margin-top: 8px; }
+  .arrival-foot { padding-bottom: 8px; }
+}
+
+/* A only */
+.page[data-screen='arrival/code'] > .hd .hd-title > h1 { display: none; }
+.arrival-step > .arrival-secret + .field { margin-top: 20px; }
+/* the banner takes 56px: with it the full page needs up to 540px, and the title moves beside Back sooner */
+@media (max-height: 540px) {
+  .page[data-screen='arrival/code']:has(> .banner) > .hd .hd-title > h1 { display: block; }
+  .banner + .body > .arrival-code > :is(h1.t-large, .arrival-sent) { display: none; }
+  .banner + .body > .arrival-step.arrival-code { padding-block: 8px 0; }
+}
+/* the code with the keyboard up (the full page needs up to 450px): the title moves beside Back, and
+   the warning, the field, its line and the clock have to share as little as 288px of height at 320 wide */
+@media (max-height: 460px) {
+  .page[data-screen='arrival/code'] > .hd .hd-title > h1 { display: block; }
+  .arrival-code > h1.t-large, .arrival-code > .arrival-sent { display: none; }
+  .arrival-code > .row { min-height: 48px; padding-block: 0; margin-top: -4px; }
+  .arrival-code > .arrival-secret { margin-top: 0; }
+  .arrival-code > .arrival-secret + .field { margin-top: 8px; }
+  /* still read out by a screen reader */
+  .arrival-code .field-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .arrival-code .arrival-slot { min-height: 44px; margin-top: 4px; }
+  .arrival-step.arrival-code { padding-bottom: 0; }
+  .banner + .body > .arrival-step.arrival-code { padding-top: 4px; }
+}
+/* the smallest phone, its keyboard and the banner: without a connection no new code can be sent,
+   so the clock that counts to one gives way to the warning, the field and its line */
+@media (max-height: 352px) {
+  .page[data-screen='arrival/code'] > .banner { padding-block: 4px; }
+  .banner + .body > .arrival-step.arrival-code { padding-top: 0; }
+  .banner + .body > .arrival-code > .arrival-secret + .field { margin-top: 4px; }
+  .banner + .body > .arrival-code > .arrival-slot { display: none; }
+}
+.arrival-lang { display: flex; flex-direction: column; min-height: 100%; }
+.arrival-lang > .arrival-top { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; gap: 8px; padding: 24px var(--gutter); }
+/* the mark stands beside the name, and both are smaller on a narrow phone */
+.arrival-named { --mark: min(65px, 17.8cqw); display: flex; align-items: center; gap: calc(var(--mark) * .33); }
+.arrival-named > .sakina-mark { flex: none; width: var(--mark); height: var(--mark); }
+.arrival-langs { padding-bottom: 16px; }
+.arrival-langs > .row { min-height: 60px; }
+.arrival-slot { display: flex; align-items: center; min-height: 48px; margin-top: 12px; }
+.arrival-slot > p { font-variant-numeric: tabular-nums; }
+.arrival-slot > p:not(.ink) { color: var(--ink-2); }
+/* a long address wraps beside the pencil, so the pencil never drops under it */
+.arrival-code .row:not(.has-lead) .row-top { flex-wrap: nowrap; }
+.arrival-code .row-name { flex-basis: 0; }
+/* a dead code: still readable, plainly not a place to type */
+.arrival-code .field .field-box:has(input:disabled) { background: var(--bar); box-shadow: none; }
+/* a turned phone: all three languages stay above the edge */
+@media (orientation: landscape) and (max-height: 480px) {
+  .arrival-lang > .arrival-top { gap: 4px; padding-block: 12px 4px; }
+  .arrival-named { --mark: 40px; }
+  .arrival-langs { padding-bottom: 8px; }
+  .arrival-langs > .row { min-height: 56px; }
+}

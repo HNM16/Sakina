@@ -1,0 +1,14 @@
+/* Android: how pages come and go. The movement itself is the shared kit's (runtime.js, kit.css "movement",
+   docs/MOTION.md): pages, the dark on the covered one, the tab bar that goes with its page, Back under the
+   finger. Here is only what Android says differently. */
+
+/* Google's standard spring, cut off at its end. It also starts near the speed of a finger that has just let go.
+   The times stay the voted ones: a page opens in --a-slow (the kit's 320 ms), leaves in 200 and returns in 320
+   for a whole width; the dark and the sheets are not touched. */
+#phone[data-platform=android] { --page-time: var(--a-slow); --page-curve: var(--a-spring); }
+
+/* A page that a drag can take is not painted blue by it. A finger never selects by dragging; a mouse did, and
+   the kit then left the page where it was. Fields keep their own selection. data-leave is the kit's mark of
+   such a page (a Back button or a cross in the header), there before the page is put in: user-select is
+   inherited, so a mark that came later would style the whole page again. */
+#phone[data-platform=android] > .page[data-leave] { -webkit-user-select: none; user-select: none; }

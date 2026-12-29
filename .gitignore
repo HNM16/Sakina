@@ -1,27 +1,74 @@
-# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+# dependencies — anywhere in the workspace, not just the root
+node_modules/
 
-# dependencies
-/node_modules
-
-# next.js
-/.next/
-/out/
-
-# production
+# build output
+dist/
 /build
+.next/
+out/
 
-# debug
+# env — .env.example is committed on purpose
+.env
+.env.*
+!.env.example
+
+# typescript
+*.tsbuildinfo
+next-env.d.ts
+
+# logs
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
-# env files
-.env*
-
 # vercel
 .vercel
 
-# typescript
-*.tsbuildinfo
-next-env.d.ts
+# flutter — android/, ios/ and pubspec.lock are source. What is generated
+# inside them is not.
+apps/mobile/.dart_tool/
+apps/mobile/build/
+apps/mobile/linux/
+apps/mobile/macos/
+apps/mobile/windows/
+apps/mobile/web/
+apps/mobile/.flutter-plugins
+apps/mobile/.flutter-plugins-dependencies
+apps/mobile/android/local.properties
+apps/mobile/android/.gradle/
+apps/mobile/android/.kotlin/
+apps/mobile/android/build/
+apps/mobile/android/app/build/
+apps/mobile/android/app/.cxx/
+apps/mobile/android/app/src/main/java/io/flutter/plugins/
+apps/mobile/ios/Pods/
+apps/mobile/ios/.symlinks/
+apps/mobile/ios/Flutter/ephemeral/
+apps/mobile/ios/Flutter/Generated.xcconfig
+apps/mobile/ios/Flutter/flutter_export_environment.sh
+apps/mobile/ios/Runner/GeneratedPluginRegistrant.*
+
+# signing: keys and their passwords never go in
+apps/mobile/android/key.properties
+*.jks
+*.keystore
+
+# firebase config — identifies your project, not source
+apps/mobile/android/app/google-services.json
+apps/mobile/ios/Runner/GoogleService-Info.plist
+**/serviceAccountKey.json
+*.p8
+
+# local media store (STORAGE_PROVIDER=local)
+.data/
+
+# design lab output
+.design-shots/
+docs/design/app/dev*.html
+docs/design/app/kit/icons.js
+
+# The design prototype as one file, built by tools/design-lab/build.mjs --bundle
+docs/design/sakina-prototype.html
+docs/design/mac/dev*.html
+docs/design/sakina-mac.html

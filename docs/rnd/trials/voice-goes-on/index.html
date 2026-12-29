@@ -1,0 +1,968 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Проба: голос идёт дальше, место не теряется (S2, S9)</title>
+<link rel="stylesheet" href="tokens.css">
+<style>
+/* R&D trial for S2 and S9, 27 December 2026. Not the app, not the prototype.
+   Colours inside the phone come from tokens.css (a copy of the kit's). The page round the phone uses the
+   browser's own black and white. Only transform and opacity move. */
+@font-face { font-family: 'IBM Plex Sans'; font-weight: 400; src: url('../../../../apps/mobile/assets/fonts/IBMPlexSans-Regular.ttf'); }
+@font-face { font-family: 'IBM Plex Sans'; font-weight: 500; src: url('../../../../apps/mobile/assets/fonts/IBMPlexSans-Medium.ttf'); }
+@font-face { font-family: 'IBM Plex Sans'; font-weight: 600; src: url('../../../../apps/mobile/assets/fonts/IBMPlexSans-SemiBold.ttf'); }
+
+/* ---- the page round the phone ------------------------------------------ */
+:root { color-scheme: light dark; }
+* { box-sizing: border-box; }
+body { margin: 0; padding: 12px 12px 40px; background: Canvas; color: CanvasText; font: 15px/1.45 'IBM Plex Sans', system-ui, sans-serif; }
+h1 { font-size: 20px; line-height: 1.3; margin: 0 0 4px; }
+h2 { font-size: 15px; margin: 16px 0 6px; }
+p { margin: 0 0 8px; }
+.trial { display: inline-block; border: 2px solid; border-radius: 6px; padding: 1px 8px; font-weight: 600; margin-bottom: 6px; }
+.layout { display: grid; gap: 16px; max-width: 1180px; margin: 0 auto; grid-template-columns: minmax(0, 1fr); }
+.layout > header { grid-column: 1 / -1; }
+@media (min-width: 900px) { .layout { grid-template-columns: 250px max-content minmax(260px, 1fr); align-items: start; } }
+.switches fieldset { border: 0; margin: 0 0 8px; padding: 0; }
+.switches legend { padding: 0; font-size: 13px; opacity: .8; }
+.seg { display: flex; flex-wrap: wrap; gap: 4px; }
+.switches button { min-height: 40px; padding: 4px 10px; font: inherit; color: inherit; background: transparent; border: 1px solid GrayText; border-radius: 8px; cursor: pointer; }
+.switches button[aria-pressed=true] { background: CanvasText; color: Canvas; border-color: CanvasText; font-weight: 600; }
+.switches summary { min-height: 40px; display: flex; align-items: center; font-weight: 600; cursor: pointer; }
+.fit { position: relative; margin: 0 auto; }
+.readout { max-width: 360px; margin: 8px auto 0; font-size: 13px; }
+.readout b { font-variant-numeric: tabular-nums; }
+.notes { max-width: 62ch; }
+.notes ol, .notes ul { padding-left: 20px; margin: 0 0 8px; }
+.notes table { border-collapse: collapse; font-size: 13px; margin-bottom: 8px; }
+.notes td, .notes th { border: 1px solid GrayText; padding: 3px 8px; text-align: left; vertical-align: top; }
+
+/* ---- the phone ---------------------------------------------------------- */
+#phone { position: absolute; top: 0; left: 0; overflow: hidden; border-radius: 26px; outline: 1px solid GrayText; transform-origin: 0 0; background: var(--ground); color: var(--ink); font-family: 'IBM Plex Sans', system-ui, sans-serif; line-height: 1.375; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none;
+  --bar-h: 64px; --tabbar-h: 64px; --gutter: 16px; --inset-bottom: 0px;
+  --glass-tint: color-mix(in srgb, var(--menu) 80%, transparent);
+  --glass-rim: inset 0 0 0 .5px color-mix(in srgb, var(--ink) 16%, transparent); }
+#phone[data-theme=day] { --glass-tint: color-mix(in srgb, var(--menu) 70%, transparent); --glass-rim: inset 0 0 0 .5px color-mix(in srgb, var(--ink) 10%, transparent), 0 3px 10px color-mix(in srgb, var(--viewer) 12%, transparent); }
+#phone[data-w="320"] { --bar-h: 56px; --tabbar-h: 60px; --gutter: 12px; }
+#phone[data-platform=ios] { --bar-h: 56px; --tabbar-h: 60px; --inset-bottom: 34px; }
+#phone button { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; text-align: inherit; cursor: pointer; }
+#phone :focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+#phone .bubble.mine :focus-visible { outline-color: var(--mine-ink); }
+#phone svg { display: block; flex: none; }
+#phone [hidden] { display: none !important; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.t-large { font-size: 28px; line-height: 36px; font-weight: 600; }
+.t-row { font-size: 16px; line-height: 22px; font-weight: 600; }
+.t-body { font-size: 16px; line-height: 22px; font-weight: 400; }
+.t-label { font-size: 14px; line-height: 20px; font-weight: 600; }
+.t-sub { font-size: 14px; line-height: 20px; font-weight: 400; }
+.t-num { font-size: 12px; line-height: 16px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.t-tab { font-size: 12px; line-height: 16px; font-weight: 500; }
+.one { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.two { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; line-height: 1.3; }
+.ink-2 { color: var(--ink-2); }
+
+.screen { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--ground); }
+.screen.is-chat { background: var(--chat); }
+.screen.anim { transition: transform .26s var(--settle); }
+.screen.off-right { transform: translateX(100%); }
+.screen.off-left { transform: translateX(-33%); }
+
+.hd { flex: none; display: flex; align-items: center; gap: 4px; min-height: var(--bar-h); padding: 0 4px; }
+.is-chat > .hd { background: var(--bar); }
+.hd .title { flex: 1; min-width: 0; padding-left: calc(var(--gutter) - 4px); margin: 0; }
+.hd.large { min-height: 64px; }
+#phone[data-platform=ios] .hd.large { min-height: var(--bar-h); }
+.ib { flex: none; width: 48px; height: 48px; display: grid !important; place-items: center; border-radius: 50%; }
+#phone .ib:active { background: var(--raised); }
+.hd-who { flex: 1; min-width: 0; display: flex !important; align-items: center; gap: 8px; min-height: 48px; }
+.hd-who > span:last-child { flex: 1; min-width: 0; }
+#phone[data-platform=ios] .is-chat > .hd { background: none; gap: 8px; padding: 0 var(--gutter); }
+#phone[data-platform=ios] .is-chat > .hd > .ib, #phone[data-platform=ios] .hd > .hd-who { background: var(--glass-tint); box-shadow: var(--glass-rim); }
+#phone[data-platform=ios] .hd > .ib { width: 44px; height: 44px; }
+#phone[data-platform=ios] .hd > .hd-who { min-height: 44px; border-radius: 22px; padding: 2px 12px 2px 4px; }
+
+.av { flex: none; position: relative; display: grid; place-items: center; width: var(--av-d, var(--av)); height: var(--av-d, var(--av)); font-size: calc(var(--av-d, var(--av)) * .42); border-radius: 50%; font-weight: 500; line-height: 1; overflow: hidden; }
+.av.room { border-radius: var(--r-room); }
+.av > .av-photo { position: absolute; inset: 0; width: 100% !important; height: 100% !important; }
+.av.saved { background: var(--raised); color: var(--ink); }
+.av.cobalt { background: var(--glaze-cobalt); color: var(--glaze-cobalt-ink); }
+.av.firuza { background: var(--glaze-firuza); color: var(--glaze-firuza-ink); }
+.av.ochre { background: var(--glaze-ochre); color: var(--glaze-ochre-ink); }
+.av.pomegranate { background: var(--glaze-pomegranate); color: var(--glaze-pomegranate-ink); }
+.av.pistachio { background: var(--glaze-pistachio); color: var(--glaze-pistachio-ink); }
+.av.clay { background: var(--glaze-clay); color: var(--glaze-clay-ink); }
+.av.s40 { --av-d: 40px; } .av.s32 { --av-d: 32px; } .av.s96 { --av-d: 80px; }
+
+.banner { flex: none; display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 8px var(--gutter); background: var(--raised); color: var(--ink); }
+.banner > span { flex: 1; min-width: 0; }
+#phone[data-platform=ios] .banner { position: relative; min-height: 52px; padding: 6px calc(var(--gutter) + 14px) 10px; background: none; isolation: isolate; }
+#phone[data-platform=ios] .banner::before { content: ''; position: absolute; z-index: -1; inset: 2px var(--gutter) 6px; border-radius: 20px; background: var(--glass-tint); box-shadow: var(--glass-rim); }
+
+/* ---- the one line of the player ---------------------------------------- */
+.vline { flex: none; display: flex; align-items: center; height: 48px; padding: 0 4px; background: var(--bar); color: var(--ink); }
+.vline > .ib { border-radius: var(--r-control); }
+.vline > .vname { flex: 1; min-width: 0; height: 48px; display: flex !important; align-items: center; gap: 8px; padding: 0 4px !important; white-space: nowrap; overflow: hidden; }
+.vline > .vname > .who { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.vline > .vname > .what { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ink-2); }
+#phone[data-platform=ios] .vline { position: relative; isolation: isolate; background: none; padding: 0 var(--gutter); }
+#phone[data-platform=ios] .vline::before { content: ''; position: absolute; z-index: -1; inset: 1px var(--gutter); border-radius: 24px; background: var(--glass-tint); box-shadow: var(--glass-rim); }
+.area > .vline { position: absolute; z-index: 6; top: 0; left: 0; right: 0; }
+#phone[data-platform=ios] .area > .vline::before { background: var(--menu); }
+
+/* ---- lists -------------------------------------------------------------- */
+.area { flex: 1 1 0; min-height: 0; position: relative; }
+.body { position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; }
+.body.has-under { padding-bottom: 88px; }
+.row { display: flex !important; align-items: center; gap: 12px; width: 100%; min-height: 72px; padding: 10px var(--gutter) !important; }
+.row.arch { min-height: 56px; }
+.row.arch > .lead { width: 52px; display: grid; place-items: center; color: var(--mountain); }
+#phone .row:active { background: var(--raised); }
+.row-text { flex: 1; min-width: 0; display: block; }
+.row-top, .row-bottom { display: flex; align-items: center; gap: 8px; }
+.row-top > .row-name { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; color: var(--ink); }
+.row-name > .icon, .row-top .pin { color: var(--mountain); }
+.row-meta { flex: none; color: var(--ink-2); display: flex; align-items: center; gap: 3px; }
+.row-meta .icon, .row-sub .icon { width: 16px; height: 16px; }
+.row-bottom { min-height: 22px; }
+.row-sub { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; color: var(--ink-2); }
+.row-sub > span { min-width: 0; }
+.badge { display: inline-flex; flex: none; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.badge.quiet { background: var(--badge-quiet); color: var(--on-badge-quiet); }
+.fab { position: absolute; z-index: 4; right: 16px; bottom: 16px; width: 56px; height: 56px; display: grid !important; place-items: center; border-radius: var(--r-control) !important; background: var(--accent) !important; color: var(--on-accent) !important; }
+#phone[data-platform=ios] .fab { display: none !important; }
+.tabbar { flex: none; display: grid; grid-template-columns: 1fr 1fr; height: var(--tabbar-h); background: var(--bar); }
+.tabbar > button { display: flex !important; flex-direction: column; align-items: center; justify-content: center; gap: 2px; color: var(--ink-2); }
+.tabbar > button[aria-current=page] { color: var(--ink); }
+.tab-ic { position: relative; display: grid; place-items: center; width: 56px; height: 32px; border-radius: 999px; }
+#phone[data-platform=android] .tabbar > button[aria-current=page] .tab-ic { background: var(--pressed); }
+.tab-ic > .badge { position: absolute; top: -2px; left: 30px; }
+#phone[data-platform=ios] .tabbar { position: absolute; z-index: 4; left: 16px; right: 16px; bottom: 24px; height: 60px; border-radius: 30px; background: var(--glass-tint); backdrop-filter: blur(18px) saturate(1.8); -webkit-backdrop-filter: blur(18px) saturate(1.8); box-shadow: var(--glass-rim); }
+.identity { display: flex; align-items: center; gap: 16px; padding: 8px var(--gutter) 16px; }
+.plain-row { display: flex; align-items: center; gap: 16px; min-height: 52px; padding: 8px var(--gutter); }
+.plain-row > .icon { color: var(--mountain); }
+
+/* ---- chat --------------------------------------------------------------- */
+.body.chat { display: flex; flex-direction: column; background: var(--chat); }
+.thread { flex: none; margin-top: auto; padding: 8px; }
+#phone[data-w="320"] .thread { padding-inline: 8px; }
+.thread.has-line { padding-top: 56px; }
+.day, .unread-line { text-align: center; }
+.day { margin: 16px 0 8px; color: var(--ink-2); }
+.thread > .day:first-child { margin-top: 0; }
+.unread-line { margin: 20px 0 8px; }
+.msg { display: flex; align-items: flex-end; gap: 8px; margin-top: 10px; }
+.msg.join { margin-top: 2px; }
+.day + .msg, .unread-line + .msg { margin-top: 0; }
+.msg.mine { justify-content: flex-end; }
+.msg-pic { flex: none; width: 32px; }
+.msg-col { display: flex; flex-direction: column; align-items: flex-start; max-width: 82%; min-width: 0; }
+.msg.mine .msg-col { align-items: flex-end; }
+.bubble { position: relative; isolation: isolate; max-width: 100%; min-width: 0; padding: 7px 12px; border-radius: var(--r-bubble); }
+.bubble.theirs { background: var(--theirs); border-bottom-left-radius: var(--r-tail); }
+.bubble.mine { background: var(--mine); color: var(--mine-ink); border-bottom-right-radius: var(--r-tail); }
+.bubble::after { content: ''; position: absolute; z-index: -1; inset: 0; border-radius: inherit; background: var(--theirs-in); opacity: 0; transition: opacity .3s; }
+.bubble.mine::after { background: var(--mine-in); }
+.bubble.media::after, .bubble.audio::after { background: var(--mountain); z-index: 1; pointer-events: none; }
+.bubble.found::after { opacity: 1; }
+.bubble.media.found::after, .bubble.audio.found::after { opacity: .25; }
+.author { display: block; }
+.stamp { float: right; margin: 6px 0 -2px 8px; display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; color: var(--theirs-ink-2); }
+.mine .stamp { color: var(--mine-ink-2); }
+.stamp .icon { width: 16px; height: 16px; }
+.bubble.audio { width: 268px; padding: 6px; }
+.bubble.audio > .author { padding: 1px 6px 4px; }
+.bubble.media { width: 260px; padding: 4px; }
+.photo { display: block; width: 100%; aspect-ratio: 4 / 3; border-radius: 14px; overflow: hidden; }
+.photo > svg { width: 100% !important; height: 100% !important; }
+.media > .text { padding: 4px 8px 3px; }
+.quote { display: block !important; width: 100%; min-width: 0; min-height: 44px; padding: 3px 8px 4px !important; border-radius: 14px !important; background: var(--theirs-in) !important; text-align: start !important; }
+.mine .quote { background: var(--mine-in) !important; }
+.bubble > .quote { margin: -3px -8px 5px; width: calc(100% + 16px); }
+.bubble:has(> .quote) { min-width: 180px; }
+.voice, .file { display: flex; align-items: center; gap: 10px; width: 100%; }
+.ctl { flex: none; width: 44px; height: 44px; display: grid !important; place-items: center; border-radius: var(--r-control) !important; background: var(--theirs-in) !important; }
+.mine .ctl { background: var(--mine-in) !important; }
+#phone .ctl:active { opacity: .7; }
+.ctl.loading > .icon { animation: nafas var(--breath) ease-in-out infinite alternate; }
+@keyframes nafas { from { opacity: .35; } to { opacity: 1; } }
+.voice-body { flex: 1; min-width: 0; padding-right: 6px; }
+.wave { position: relative; display: block; width: 158px; max-width: 100%; height: 20px; margin: 2px 0 4px; overflow: hidden; }
+.wave svg { width: 158px; height: 20px; fill: var(--theirs-track); }
+.wave .clip { position: absolute; top: 0; left: 0; width: 158px; height: 20px; overflow: hidden; transform: translateX(-100%); }
+.wave .clip svg { transform: translateX(158px); fill: var(--ink); }
+.meta { display: flex; align-items: center; gap: 6px; color: var(--theirs-ink-2); }
+.meta > .stamp { float: none; margin: 0 0 0 auto; }
+.dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+
+.composer { flex: none; display: flex; align-items: center; gap: 4px; padding: 8px 8px calc(8px + var(--inset-bottom)); background: var(--bar); }
+.composer .field { flex: 1; min-width: 0; min-height: 44px; display: flex; align-items: center; gap: 4px; padding: 0 14px; border-radius: var(--r-control); background: var(--field-bar); color: var(--ink-2); }
+.composer .field > span { flex: 1; min-width: 0; }
+.composer .ib { width: 44px; height: 44px; color: var(--ink-2); }
+#phone[data-platform=android] .composer .field { padding-right: 0; }
+#phone[data-platform=ios] .composer { gap: 8px; padding: 8px var(--gutter) 24px; background: none; }
+#phone[data-platform=ios] .composer .field, #phone[data-platform=ios] .composer .ib { background: var(--glass-tint); box-shadow: var(--glass-rim); }
+#phone[data-platform=ios] .composer .field { border-radius: 22px; }
+
+/* ---- the day while scrolling, and the round button ---------------------- */
+.daychip { position: absolute; z-index: 5; top: 8px; left: 50%; transform: translateX(-50%); padding: 3px 12px; border-radius: 999px; background: var(--chip); color: var(--on-chip); white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity .12s linear; }
+.daychip.show { opacity: 1; }
+.daychip.under-line { top: 56px; }
+.down { position: absolute; z-index: 5; right: 8px; bottom: 8px; width: 48px; height: 48px; display: grid !important; place-items: center; border-radius: 50% !important; background: var(--pressed) !important; box-shadow: 0 0 0 2px var(--chat); }
+#phone[data-platform=android] .down { border-radius: var(--r-control) !important; }
+#phone[data-platform=ios] .down { width: 44px; height: 44px; right: var(--gutter); bottom: 4px; background: var(--glass-tint) !important; box-shadow: var(--glass-rim); }
+.down > .badge { position: absolute; top: -10px; left: 50%; transform: translateX(-50%); }
+
+.snack { position: absolute; z-index: 20; left: 12px; right: 12px; bottom: calc(76px + var(--inset-bottom)); min-height: 48px; display: flex; align-items: center; padding: 12px 16px; border-radius: var(--r-control); background: var(--snack); color: var(--on-snack); opacity: 0; pointer-events: none; transition: opacity .12s linear; }
+.snack.show { opacity: 1; }
+
+#phone.reduced .screen.anim, #phone.reduced .daychip, #phone.reduced .snack, #phone.reduced .bubble::after { transition: none; }
+#phone.reduced .ctl.loading > .icon { animation: none; opacity: .55; }
+@media (prefers-reduced-motion: reduce) { #phone .screen.anim, #phone .daychip, #phone .snack, #phone .bubble::after { transition: none; } #phone .ctl.loading > .icon { animation: none; opacity: .55; } }
+</style>
+</head>
+<body>
+<div class="layout">
+<header>
+  <span class="trial">Это проба, а не приложение</span>
+  <h1>Голос идёт дальше, место не теряется</h1>
+  <p>S2 и S9. Всё выдумано, звук — гудок вместо голоса.</p>
+</header>
+
+<form class="switches" onsubmit="return false">
+  <details id="sw" open>
+    <summary>Переключатели</summary>
+    <fieldset><legend>Что показывать</legend><div class="seg" data-key="mode"><button type="button" data-v="trial">Проба</button><button type="button" data-v="today">Как сегодня</button></div></fieldset>
+    <fieldset><legend>Телефон</legend><div class="seg" data-key="platform"><button type="button" data-v="android">Android</button><button type="button" data-v="ios">iPhone</button></div></fieldset>
+    <fieldset><legend>День и ночь</legend><div class="seg" data-key="theme"><button type="button" data-v="day">День</button><button type="button" data-v="night">Ночь</button></div></fieldset>
+    <fieldset><legend>Язык в телефоне</legend><div class="seg" data-key="lang"><button type="button" data-v="ru">Русский</button><button type="button" data-v="tg">Тоҷикӣ</button></div></fieldset>
+    <fieldset><legend>Ширина</legend><div class="seg" data-key="w"><button type="button" data-v="320">320 × 568</button><button type="button" data-v="360">360 × 640</button></div></fieldset>
+    <fieldset><legend>Связь</legend><div class="seg" data-key="online"><button type="button" data-v="1">Есть</button><button type="button" data-v="0">Нет</button></div></fieldset>
+    <fieldset><legend>Движение</legend><div class="seg" data-key="reduced"><button type="button" data-v="0">Обычное</button><button type="button" data-v="1">Меньше</button></div></fieldset>
+    <fieldset><legend>Фото между голосовыми</legend><div class="seg" data-key="skip"><button type="button" data-v="0">Остановиться</button><button type="button" data-v="1">Пропустить</button></div></fieldset>
+    <fieldset><legend>Пятое голосовое</legend><div class="seg" data-key="away"><button type="button" data-v="0">На телефоне</button><button type="button" data-v="1">Не скачано</button></div></fieldset>
+    <fieldset><legend>Звук-заглушка</legend><div class="seg" data-key="sound"><button type="button" data-v="1">Гудок</button><button type="button" data-v="0">Без звука</button></div></fieldset>
+    <fieldset><legend>Случилось</legend><div class="seg"><button type="button" id="ring">Звонит телефон</button><button type="button" id="arrive">Пришло в «Оила»</button><button type="button" id="reset">Начать заново</button></div></fieldset>
+  </details>
+</form>
+
+<div>
+  <div class="fit" id="fit"><div id="phone" aria-label="Телефон пробы"></div></div>
+  <div class="readout">
+    <p id="measure"></p>
+    <p id="journal" role="status"></p>
+  </div>
+</div>
+
+<div class="notes">
+  <h2>Что сделать (по порядку)</h2>
+  <ol>
+    <li>В чате с Очей нажмите первое голосовое и слушайте. Само пойдёт второе и третье; перед фото остановится.</li>
+    <li>Пока играет, выйдите в список.</li>
+    <li>В списке поставьте паузу, пустите снова, нажмите на имя.</li>
+    <li>Пока играет, выключите связь.</li>
+    <li>Откройте «Оила». Внизу нажмите цитату, прочтите то, что было в понедельник, потом круглую кнопку дважды. (Две цитаты подряд: у Мадины в 11:42, потом у Ҷамшеда в четверг.)</li>
+    <li>Пролистайте три дня.</li>
+  </ol>
+  <h2>Идея неверна, если</h2>
+  <ul>
+    <li>человек, который это не делал, за 3 секунды не скажет, кто говорит, или не остановит с первого раза;</li>
+    <li>на 320 со всеми строками видно меньше 5 сообщений;</li>
+    <li>кто-то ждёт, что круглая кнопка пойдёт вниз, и удивляется;</li>
+    <li>дату при прокрутке принимают за сообщение, или она закрывает сообщение.</li>
+  </ul>
+  <h2>Сколько места остаётся: 320 × 568, всё сразу</h2>
+  <p>Строка плеера и строка «Нет интернета» вместе; дата при прокрутке лежит поверх. Без строки состояния самого телефона: на настоящем ещё на 20–24 px меньше. Измерено на этой странице в Chrome на компьютере, не на телефоне.</p>
+  <table>
+    <tr><th>Высота чата</th><th>Android</th><th>iPhone</th></tr>
+    <tr><td>Как сегодня, со связью</td><td>452 px</td><td>436 px</td></tr>
+    <tr><td>Нет связи и строка плеера</td><td>364 px</td><td>336 px (по-таджикски 326–332)</td></tr>
+  </table>
+  <table>
+    <tr><th>Сообщений целиком: обычно (в худшем месте)</th><th>Android</th><th>iPhone</th></tr>
+    <tr><td>Чат с Очей, как сегодня</td><td>4 (3)</td><td>4 (3)</td></tr>
+    <tr><td>Чат с Очей, всё сразу</td><td>2 (2)</td><td>2 (2; по-таджикски 1)</td></tr>
+    <tr><td>«Оила», как сегодня</td><td>5 (4)</td><td>4 (3)</td></tr>
+    <tr><td>«Оила», всё сразу</td><td>4 (3)</td><td>3 (2)</td></tr>
+  </table>
+  <p>Если считать и наполовину видные: 6 сегодня и 4–5 со всеми строками. Значит, порог «меньше 5» по целым сообщениям не выдержан на 320. Числа зависят от самих сообщений: фото с подписью — 218 px, голосовое — 56 px.</p>
+  <h2>Что увидели, пока делали</h2>
+  <ul>
+    <li>Дата при прокрутке ложится на сообщение: закрывает имя отправителя или строку текста.</li>
+    <li>Когда всё доиграло, строка в списке убирается сама, и чаты прыгают на 48 px вверх, в том числе под пальцем.</li>
+    <li>В чате строка лежит поверх и ничего не сдвигает.</li>
+  </ul>
+  <h2>Правила, как они сделаны здесь</h2>
+  <ul>
+    <li>Дальше идёт только следующее же сообщение: голосовое, от того же человека, не прослушанное, уже на телефоне. Пауза 0,4 с. Ничего не скачивается само.</li>
+    <li>В открытом чате строки нет, пока говорящее сообщение на экране.</li>
+    <li>После нажатия на цитату кнопка показывает стрелку назад и без числа. Путь назад забывается, когда рукой пролистан целый экран.</li>
+    <li>Дата стоит в 8 px под тем, что сверху; появляется и уходит за 0,12 с; уходит через 1 с после остановки; при «меньше движения» — без затухания.</li>
+  </ul>
+  <h2>Чего здесь нет</h2>
+  <p>Настоящего голоса, микрофона, настоящего звонка, плеера в шторке Android и на экране блокировки, скорости и перемотки (R20). Строка и список на компьютерах. Прокрутка с настоящей инерцией на дешёвом телефоне не проверялась. Новые таджикские фразы — черновик для проверяющего.</p>
+</div>
+</div>
+
+<script src="art.js"></script>
+<script>
+(() => {
+'use strict';
+const A = window.ART;
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const phone = $('#phone');
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const icon = (n, size) => (size ? A.icons[n].replace('width="24" height="24"', `width="${size}" height="${size}"`) : A.icons[n]);
+
+/* ---- words: the prototype's own where it has them; the rest are drafts ---- */
+const W = {
+  ru: { chats: 'Чаты', profile: 'Профиль', archive: 'Архив', message: 'Сообщение', offline: 'Нет интернета. Обновлено\u00a0в\u00a012:58', voice: 'Голосовое', voiceLow: 'голосовое', play: 'Слушать', pause: 'Пауза', close: 'Закрыть', back: 'Назад', search: 'Поиск', newm: 'Новые сообщения', today: 'Сегодня', mon: 'Понедельник', thu: 'Четверг', unheard: 'Не прослушано', you: 'Вы', down: 'К новым сообщениям', downn: 'К новым сообщениям: {n}', ret: 'Вернуться к ответу', nodl: 'Нет связи. Скачать можно позже.', online: 'в сети, там 15:07', members: '7 участников', saved: 'Избранное', record: 'Записать голосовое', attach: 'Прикрепить', yesterday: 'вчера', playing: 'Играет голосовое', ring: 'Звонят: голос на паузе', norec: 'Проба не записывает. Голос на паузе.', only: 'В пробе открыты только Оча и Оила', toName: 'К этому сообщению', reply: 'Ответ на сообщение', photo: 'Фото', toch: 'Изменить', sets: ['Уведомления', 'Конфиденциальность', 'Данные и память', 'Язык', 'Оформление'] },
+  tg: { chats: 'Сӯҳбатҳо', profile: 'Профил', archive: 'Бойгонӣ', message: 'Паём', offline: 'Интернет нест. Навсозии\u00a0охирин:\u00a012:58', voice: 'Паёми овозӣ', voiceLow: 'паёми овозӣ', play: 'Гӯш кардан', pause: 'Таваққуф', close: 'Пӯшидан', back: 'Бозгашт', search: 'Ҷустуҷӯ', newm: 'Паёмҳои нав', today: 'Имрӯз', mon: 'Душанбе', thu: 'Панҷшанбе', unheard: 'Гӯш карда нашуд', you: 'Шумо', down: 'Ба паёмҳои нав', downn: 'Ба паёмҳои нав: {n}', ret: 'Баргаштан ба ҷавоб', nodl: 'Алоқа нест. Баъдтар боргирӣ кунед.', online: 'дар шабака, он ҷо 15:07', members: '7 аъзо', saved: 'Захирашуда', record: 'Паёми овозӣ сабт кардан', attach: 'Замима кардан', yesterday: 'дирӯз', playing: 'Паёми овозӣ садо медиҳад', ring: 'Занг омад: овоз дар таваққуф', norec: 'Ин озмоиш сабт намекунад. Овоз дар таваққуф.', only: 'Дар ин озмоиш танҳо Оча ва Оила кушода мешаванд', toName: 'Ба ҳамин паём', reply: 'Ҷавоб ба паём', photo: 'Акс', toch: 'Тағйир додан', sets: ['Огоҳиномаҳо', 'Махфият', 'Маълумот ва хотира', 'Забон', 'Намуд'] },
+};
+const T = (k) => W[S.lang][k];
+
+/* ---- people (from the prototype's world) ------------------------------- */
+const names = { me: 'Некруз Раҳимов', ocha: 'Оча', zarina: 'Зарина Раҳимова', bobo: 'Бобоҷон', farrukh: 'Фаррух Назаров', madina: 'Мадина', jamshed: 'Ҷамшед Қодиров', oila: 'Оила' };
+const pitch = { ocha: 220, bobo: 130 };
+
+/* ---- the messages ------------------------------------------------------- */
+const wave = (s) => s.split(' ').map(Number);
+const WAVES = [
+  wave('4 9 17 22 26 19 8 3 11 21 27 29 24 16 7 2 2 13 20 23 18 25 30 22 12 6 14 19 27 21 15 9'),
+  wave('2 7 15 23 28 26 20 12 5 3 9 18 16 22 27 31 24 17 10 4 2 8 14 21 19 25 18 13 9 6 12 16'),
+  wave('3 8 19 26 24 15 6 2 9 20 28 25 17 10 4 2 6 14 22 18 11 7 13 21 16 9 5 3 8 12'),
+  wave('5 16 27 30 23 12 4 2 10 24 29 21 13 6 3 8 18 26 31 25 14 7 2 4 15 22 28 19 11 5'),
+  wave('2 6 12 18 23 20 13 7 3 2 5 14 21 25 22 15 8 4 2 2 9 17 24 27 19 10 5 3 8 16'),
+];
+const m = (from, text, time, x = {}) => ({ from, text, time, ...x });
+const vm = (from, time, s, w, x = {}) => ({ from, time, voice: { s, kb: s * 2, w: WAVES[w], heard: false, here: true, pos: 0 }, ...x });
+let chats;
+let unreadInOila;
+const build = () => {
+  unreadInOila = 0;
+  chats = {
+    ocha: [
+      { day: 'yesterday' },
+      m('ocha', 'Нонатро хӯрдӣ?', '20:14'),
+      m('me', 'Ҳа оча, ош пухтем бо бачаҳо', '20:20'),
+      m('me', 'Фардо занг мезанам, пас аз кор', '20:33'),
+      { day: 'today' },
+      m('ocha', 'Хайр писарам. Бобот пурсид, кай меоӣ', '09:02'),
+      { unread: true },
+      vm('ocha', '12:30', 7, 0),
+      vm('ocha', '12:31', 11, 1),
+      vm('ocha', '12:33', 4, 2),
+      m('ocha', 'Имрӯз нон пухтам', '12:34', { photo: true }),
+      vm('ocha', '12:35', 9, 3),
+      vm('ocha', '12:37', 12, 4),
+    ],
+    oila: [
+      { day: 'mon' },
+      /* 1 */ m('zarina', 'Рӯзи шанбе ҳама дар хонаи бобо ҷамъ мешавем', '19:02'),
+      m('farrukh', 'Хуб, мо ҳам меоем', '19:05'),
+      m('madina', 'Ман кулча меорам', '19:06'),
+      m('me', 'Ман аз Маскав занг мезанам', '19:20'),
+      m('jamshed', 'Хуб', '19:31'),
+      m('zarina', 'Мадина, рӯйхати бозорро фирист', '19:40'),
+      m('madina', null, '19:48', { file: true }),
+      { ...vm('bobo', '20:10', 14, 2), voice: { s: 14, kb: 28, w: WAVES[2], heard: true, here: true, pos: 0 } },
+      m('zarina', 'Бобо мегӯяд, ки барвақт биёед', '20:12'),
+      { day: 'thu' },
+      m('farrukh', 'Салом. Дар Маскав хунук шуд', '08:14'),
+      m('zarina', 'Дар Хуҷанд офтоб аст', '08:20'),
+      m('madina', 'Имрӯз мактаб дертар сар мешавад', '08:25'),
+      m('me', 'Худро гарм пӯшонед', '08:40'),
+      /* 15 */ m('jamshed', 'Шанбе соати чанд ҷамъ мешавем?', '12:05', { reply: 1 }),
+      m('zarina', 'Баъди пешин', '12:10'),
+      m('madina', 'Ош мепазем?', '12:12'),
+      m('zarina', 'Ҳа, бобо худаш мепазад', '12:15'),
+      m('me', 'Пулро бегоҳ мефиристам', '13:05'),
+      m('zarina', 'Раҳмат, ака', '13:10'),
+      m('farrukh', 'Ман гӯшт мехарам', '18:30'),
+      m('jamshed', 'Ман нон меорам', '18:34'),
+      { day: 'today' },
+      m('zarina', 'Имрӯз шанбе. Фаромӯш накунед', '08:10'),
+      m('madina', 'Ман дар роҳам', '08:12'),
+      m('farrukh', 'Мо видео занг мезанем, соати чанд?', '08:30', { reply: 1 }),
+      m('zarina', 'Соати 7, бо вақти мо', '08:31'),
+      m('me', 'То 5 аз кор мебароям, мерасам', '08:44'),
+      vm('bobo', '08:52', 8, 4),
+      m('madina', 'Аксҳоро баъд мефиристам', '09:15'),
+      m('zarina', 'Дег монда шуд', '11:40'),
+      m('madina', 'Ман баъди пешин мерасам', '11:42', { reply: 15 }),
+      m('farrukh', 'Мо ҳам тайёр', '11:50'),
+      m('zarina', 'Хуб, интизорем', '12:02'),
+      m('jamshed', 'Ман дар дарвозаам', '12:20'),
+      m('zarina', 'Дароед', '12:21'),
+      m('me', 'Ба бобо гӯед, ки ман хубам', '13:06'),
+    ],
+  };
+  applyAway();
+};
+const applyAway = () => { const v = chats.ocha.filter((x) => x.voice)[4].voice; v.here = !S.away; if (!S.away) v.loading = false; };
+
+/* ---- settings ----------------------------------------------------------- */
+const S = {
+  mode: 'trial', platform: 'android', theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'night' : 'day', lang: 'ru', w: 320,
+  online: true, reduced: matchMedia('(prefers-reduced-motion: reduce)').matches, skip: false, away: false, sound: true,
+};
+let nav = ['list', 'ocha'];
+const views = {};
+const view = (id) => (views[id] ??= { top: null, back: [], travel: 0, auto: false, returned: false, below: null });
+const trial = () => S.mode === 'trial';
+
+/* ---- the one player ----------------------------------------------------- */
+let P = null; // { chat, i, playing, at, from, gap, timer }
+const msgOf = () => chats[P.chat][P.i];
+const posNow = () => (P && P.playing && !P.gap ? Math.min(msgOf().voice.s, (performance.now() - P.from) / 1000) : P ? msgOf().voice.pos : 0);
+const journal = (s) => { $('#journal').textContent = s; };
+
+let audio, osc, gain;
+const toneStart = (from) => {
+  if (!S.sound) return;
+  try {
+    audio ??= new (window.AudioContext || window.webkitAudioContext)();
+    audio.resume();
+    toneStop();
+    osc = audio.createOscillator(); gain = audio.createGain();
+    osc.type = 'triangle'; osc.frequency.value = pitch[from] ?? 180;
+    gain.gain.value = 0;
+    osc.connect(gain).connect(audio.destination); osc.start();
+  } catch { /* no sound: the trial still works */ }
+};
+const toneStop = () => { if (osc) { try { gain.gain.setTargetAtTime(0, audio.currentTime, .02); osc.stop(audio.currentTime + .1); } catch {} osc = gain = null; } };
+
+const begin = () => { // starts the message P points at
+  const v = msgOf().voice;
+  P.gap = false; P.playing = true;
+  if (v.pos >= v.s - .05) v.pos = 0;
+  P.from = performance.now() - v.pos * 1000;
+  v.heard = true;
+  toneStart(msgOf().from);
+  clearInterval(P.timer);
+  P.timer = setInterval(step, 100);
+  sync();
+};
+const halt = () => { if (!P) return; if (!P.gap && P.playing) msgOf().voice.pos = posNow(); clearInterval(P.timer); clearTimeout(P.wait); P.playing = false; P.gap = false; toneStop(); };
+const pause = () => { halt(); sync(); };
+const drop = () => { halt(); P = null; sync(); };
+
+const findNext = (chat, i) => {
+  const list = chats[chat];
+  const from = list[i].from;
+  let j = i + 1;
+  const skipDays = () => { while (list[j] && !list[j].from) j++; };
+  skipDays();
+  while (S.skip && list[j] && list[j].photo && list[j].from === from) { j++; skipDays(); }
+  const n = list[j];
+  if (!n) return { why: 'это было последнее' };
+  if (n.from !== from) return { why: 'следующее сообщение не от того же человека' };
+  if (n.photo) return { why: 'дальше стоит фото, а не голосовое' };
+  if (!n.voice) return { why: 'следующее сообщение не голосовое' };
+  if (n.voice.heard) return { why: 'следующее уже прослушано' };
+  if (!n.voice.here) return { why: 'следующее не скачано; ничего не потрачено' };
+  return { i: j };
+};
+const step = () => {
+  if (!P || !P.playing || P.gap) return;
+  const v = msgOf().voice;
+  const pos = posNow();
+  if (gain) { const a = v.w[Math.min(v.w.length - 1, Math.floor((pos / v.s) * v.w.length))]; gain.gain.setTargetAtTime(.004 + (a / 31) * .035, audio.currentTime, .03); }
+  if (pos < v.s - .02) { progress(); return; }
+  v.pos = 0;
+  clearInterval(P.timer); toneStop();
+  const next = trial() ? findNext(P.chat, P.i) : { why: 'сегодня само дальше не идёт' };
+  if (next.i === undefined) { journal(`Остановилось: ${next.why}.`); P = null; sync(); return; }
+  P.i = next.i; P.gap = true; // the line already names the next one
+  P.wait = setTimeout(begin, 400);
+  journal('Дальше: следующее через 0,4 с.');
+  sync();
+};
+const tapVoice = (chat, i) => {
+  const msg = chats[chat][i];
+  const v = msg.voice;
+  if (P && P.chat === chat && P.i === i) { if (P.playing) pause(); else begin(); return; }
+  if (!v.here) {
+    if (!S.online) { snack(T('nodl')); return; }
+    v.loading = true; sync();
+    setTimeout(() => { if (!v.loading) return; v.loading = false; v.here = true; tapVoice(chat, i); }, 1200);
+    return;
+  }
+  halt();
+  P = { chat, i, playing: false, gap: false };
+  journal('');
+  begin();
+};
+
+/* ---- drawing ------------------------------------------------------------ */
+const bars = (w) => `<svg viewBox="0 0 158 20" aria-hidden="true">${Array.from({ length: 40 }, (_, i) => { const a = Math.floor(i * w.length / 40); const loud = Math.max(...w.slice(a, Math.max(a + 1, Math.floor((i + 1) * w.length / 40)))); const h = 3 + Math.round(loud / 31 * 17); return `<rect x="${i * 4}" y="${(20 - h) / 2}" width="2" height="${h}" rx="1"/>`; }).join('')}</svg>`;
+const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+const dayName = (d) => (d === 'yesterday' ? T('yesterday').replace(/^./, (c) => c.toUpperCase()) : T(d));
+const stamp = (x) => `<span class="stamp t-num">${x.time}${x.from === 'me' ? icon('done_all', 16) : ''}</span>`;
+const textOf = (x) => (x.voice ? `${T('voice')}, ${mmss(x.voice.s)}` : x.photo ? x.text : x.file ? 'рӯйхат_бозор.pdf' : x.text);
+const av = (id, size) => A.av[id].replace(/class="av /, `class="av ${size} `);
+
+const voiceInner = (x) => {
+  const v = x.voice;
+  return `<button type="button" class="ctl" data-act="voice"></button><span class="voice-body"><span class="wave">${bars(v.w)}<span class="clip">${bars(v.w)}</span></span><span class="meta t-num"><span class="facts"></span><span class="dot" role="img"></span>${stamp(x)}</span></span>`;
+};
+const thread = (id) => {
+  const list = chats[id];
+  const group = id === 'oila';
+  return list.map((x, i) => {
+    if (x.day) return `<div class="day t-num" data-day="${x.day}">${esc(dayName(x.day))}</div>`;
+    if (x.unread) return `<div class="unread-line t-label">${esc(T('newm'))}</div>`;
+    const mine = x.from === 'me';
+    const join = list[i - 1]?.from === x.from;
+    const last = list[i + 1]?.from !== x.from;
+    const quoted = x.reply !== undefined ? list[x.reply] : null;
+    const author = group && !mine && !join ? `<span class="author t-label">${esc(names[x.from])}</span>` : '';
+    const q = quoted ? `<button type="button" class="quote" data-act="quote" data-to="${x.reply}" data-from="${i}" aria-label="${esc(`${T('reply')}: ${names[quoted.from]}, ${textOf(quoted)}`)}"><span class="t-label one">${esc(names[quoted.from])}</span><span class="t-sub one">${esc(textOf(quoted))}</span></button>` : '';
+    let inner;
+    if (x.voice) inner = `<div class="voice" data-voice="${i}">${voiceInner(x)}</div>`;
+    else if (x.photo) inner = `<span class="photo" role="img" aria-label="${esc(T('photo'))}">${A.photo}</span><div class="text t-body">${esc(x.text)}${stamp(x)}</div>`;
+    else if (x.file) inner = `<div class="file"><span class="ctl">${icon('dl')}</span><span><span class="t-body one">рӯйхат_бозор.pdf</span><span class="meta t-num">180 КБ, ${x.time}</span></span></div>`;
+    else inner = `<div class="t-body">${esc(x.text)}${stamp(x)}</div>`;
+    const kind = x.photo ? 'media' : x.voice || x.file ? 'audio' : '';
+    const pic = group && !mine ? `<span class="msg-pic">${last ? av(x.from, 's32') : ''}</span>` : '';
+    return `<div class="msg ${mine ? 'mine' : 'theirs'}${join ? ' join' : ''}" data-i="${i}">${pic}<div class="msg-col"><div class="bubble ${mine ? 'mine' : 'theirs'} ${kind}">${author}${q}${inner}</div></div></div>`;
+  }).join('');
+};
+
+const offlineBar = () => (S.online ? '' : `<div class="banner" role="status">${icon('cloud_off', 20)}<span class="t-sub">${esc(T('offline'))}</span></div>`);
+const tabbar = (on) => {
+  const tab = (id, ic, label, n) => `<button type="button" data-act="tab" data-to="${id}" ${on === id ? 'aria-current="page"' : ''}><span class="tab-ic">${icon(on === id ? ic : ic + '_o')}${n ? `<span class="badge t-num">${n}</span>` : ''}</span><span class="t-tab">${esc(label)}</span></button>`;
+  return `<nav class="tabbar">${tab('list', 'chat', T('chats'), 2)}${tab('profile', 'me', T('profile'))}</nav>`;
+};
+const rows = () => {
+  const lastOcha = chats.ocha.filter((x) => x.from).at(-1);
+  const lastOila = chats.oila.filter((x) => x.from).at(-1);
+  const list = [
+    ['oila', 'Оила', lastOila.time, `<span class="one">${esc(lastOila.from === 'me' ? T('you') : names[lastOila.from].split(' ')[0])}: ${esc(textOf(lastOila))}</span>`, unreadInOila ? `<span class="badge t-num">${unreadInOila}</span>` : `<span class="pin">${icon('keep', 16)}</span>`],
+    ['ocha', 'Оча', lastOcha.time, `${icon('mic', 16)}<span class="one">${esc(textOf(lastOcha))}</span>`, ''],
+    ['mahalla', 'Маҳаллаи Гулистон', '11:05', `${icon('photo', 16)}<span class="one">Дар ин кӯчаҳо об намешавад</span>`, '<span class="badge quiet t-num">1</span>', icon('muted', 16)],
+    ['zarina', 'Зарина Раҳимова', '10:19', `${icon('movie', 16)}<span class="one">Бобо чой дам мекунад</span>`, ''],
+    ['brigada', 'Бригада Химки', T('yesterday'), '<span class="one">Фаррух: Каски новые привезли?</span>', '<span class="badge t-num">14</span>'],
+    ['bobo', 'Бобоҷон', T('yesterday'), `${icon('mic', 16)}<span class="one">${esc(T('voice'))}, 0:23</span>`, ''],
+    ['saved', T('saved'), T('yesterday'), `${icon('file', 16)}<span class="one">Рақами паспорт, нусха</span>`, ''],
+  ];
+  return `<button type="button" class="row arch" data-act="only"><span class="lead">${icon('archive')}</span><span class="t-body">${esc(T('archive'))}</span></button>`
+    + list.map(([id, title, time, sub, trail, extra = '']) => `<button type="button" class="row" data-act="open" data-id="${id}">${av(id, '')}<span class="row-text"><span class="row-top"><span class="row-name"><span class="t-row one">${esc(title)}</span>${extra}</span><span class="row-meta t-num">${esc(time)}</span></span><span class="row-bottom"><span class="row-sub t-body">${sub}</span>${trail}</span></span></button>`).join('');
+};
+
+const screenHTML = (name) => {
+  const ios = S.platform === 'ios';
+  if (name === 'list') {
+    return `<div class="hd large"><h1 class="title t-large">${esc(T('chats'))}</h1><button type="button" class="ib" data-act="only" aria-label="${esc(T('search'))}">${icon('search')}</button>${ios ? `<button type="button" class="ib" data-act="only" aria-label="edit">${icon('edit_sq')}</button>` : ''}</div>${offlineBar()}<div class="slot"></div><div class="area"><div class="body has-under">${rows()}</div><button type="button" class="fab" data-act="only" aria-label="${esc(T('message'))}">${icon('edit')}</button></div>${tabbar('list')}`;
+  }
+  if (name === 'profile') {
+    const sets = ['bell', 'lock', 'data', 'lang', 'moon'].map((ic, i) => `<div class="plain-row">${icon(ic)}<span class="t-body">${esc(T('sets')[i])}</span></div>`).join('');
+    return `<div class="hd large"><h1 class="title t-large">${esc(T('profile'))}</h1></div>${offlineBar()}<div class="slot"></div><div class="area"><div class="body has-under"><div class="identity">${av('me', 's96')}<div><div class="t-row">${names.me}</div><div class="t-sub ink-2">@nekruz_r</div></div></div>${sets}</div></div>${tabbar('profile')}`;
+  }
+  const sub = name === 'ocha' ? T('online') : T('members');
+  return `<div class="hd"><button type="button" class="ib" data-act="back" aria-label="${esc(T('back'))}">${icon(ios ? 'back_ios' : 'arrow_back')}</button><button type="button" class="hd-who" data-act="only">${av(name, 's40')}<span><span class="t-row one">${names[name]}</span><span class="t-sub ink-2 two">${esc(sub)}</span></span></button><button type="button" class="ib" data-act="only" aria-label="${esc(T('search'))}">${icon('search')}</button></div>${offlineBar()}<div class="area"><div class="body chat"><div class="thread">${thread(name)}</div></div><div class="daychip t-num" aria-hidden="true"></div><button type="button" class="down" data-act="down" hidden></button></div><div class="composer">${ios ? `<button type="button" class="ib" data-act="only" aria-label="${esc(T('attach'))}">${icon('clip')}</button>` : ''}<span class="field t-body"><span>${esc(T('message'))}</span>${ios ? '' : `<button type="button" class="ib" data-act="only" aria-label="${esc(T('attach'))}">${icon('clip')}</button>`}</span><button type="button" class="ib" data-act="record" aria-label="${esc(T('record'))}">${icon('mic_s')}</button></div>`;
+};
+
+const screens = () => $$('#phone > .screen:not(.leaving)');
+const front = () => screens().at(-1);
+const makeScreen = (name) => {
+  const el = document.createElement('section');
+  const isChat = name in chats;
+  el.className = `screen${isChat ? ' is-chat' : ''}`;
+  el.dataset.name = name;
+  el.innerHTML = screenHTML(name);
+  return el;
+};
+const keepTops = () => { for (const el of screens()) { const b = $('.body', el); if (b) view(el.dataset.name).top = b.dataset.atEnd === '1' ? null : b.scrollTop; } };
+
+const mountScreen = (el) => {
+  const name = el.dataset.name;
+  const v = view(name);
+  const body = $('.body', el);
+  if (!(name in chats)) { body.scrollTop = v.top ?? 0; syncScreen(el); return; }
+  // the line's room at the top of the thread, before the place is put back
+  const th = $('.thread', el);
+  th.classList.toggle('has-line', trial() && !!P);
+  const unread = $('.unread-line', el);
+  if (v.top !== null && v.top !== undefined) body.scrollTop = v.top;
+  else if (v.fresh !== false && name === 'ocha' && unread) body.scrollTop = unread.offsetTop - 8;
+  else body.scrollTop = body.scrollHeight;
+  v.fresh = false;
+  let last = body.scrollTop;
+  let chipTimer = 0;
+  let ready = false;
+  let autoTimer = 0;
+  const hand = () => { v.auto = false; ready = true; };
+  body.addEventListener('pointerdown', hand, { passive: true });
+  body.addEventListener('touchstart', hand, { passive: true });
+  body.addEventListener('wheel', hand, { passive: true });
+  body.addEventListener('keydown', hand);
+  body.addEventListener('scroll', () => {
+    const moved = Math.abs(body.scrollTop - last);
+    last = body.scrollTop;
+    const dist = body.scrollHeight - body.scrollTop - body.clientHeight;
+    body.dataset.atEnd = dist < 2 ? '1' : '0';
+    if (!v.auto) {
+      v.travel += moved;
+      if (v.back.length && (v.travel > body.clientHeight || (dist < 2 && moved))) v.back = [];
+      if (v.returned && (v.travel > 24 || dist < 2)) v.returned = false;
+    } else { clearTimeout(autoTimer); autoTimer = setTimeout(() => { v.auto = false; v.travel = 0; }, 160); }
+    if (moved && (ready || v.auto) && trial()) {
+      clearTimeout(chipTimer);
+      el.dataset.scrolling = '1';
+      chipTimer = setTimeout(() => { delete el.dataset.scrolling; chip(el); }, 1000);
+    }
+    syncScreen(el);
+  }, { passive: true });
+  body.dataset.atEnd = body.scrollHeight - body.scrollTop - body.clientHeight < 2 ? '1' : '0';
+  syncScreen(el);
+};
+
+const render = () => {
+  keepTops();
+  phone.dataset.platform = S.platform;
+  phone.dataset.theme = S.theme;
+  phone.dataset.w = S.w;
+  phone.classList.toggle('reduced', S.reduced);
+  phone.lang = S.lang;
+  phone.style.width = `${S.w}px`;
+  phone.style.height = `${S.w === 320 ? 568 : 640}px`;
+  phone.innerHTML = '';
+  const shown = nav.length > 1 ? nav.slice(-2) : nav;
+  shown.forEach((name, i) => {
+    const el = makeScreen(name);
+    if (i < shown.length - 1) el.classList.add('off-left');
+    phone.append(el);
+  });
+  phone.insertAdjacentHTML('beforeend', '<div class="snack t-sub" role="status"></div>');
+  screens().forEach(mountScreen);
+  fit();
+  measure();
+};
+
+const fit = () => {
+  const w = +S.w, h = w === 320 ? 568 : 640;
+  const k = Math.min(1, (document.documentElement.clientWidth - 26) / w);
+  phone.style.transform = k < 1 ? `scale(${k})` : '';
+  $('#fit').style.width = `${w * k}px`;
+  $('#fit').style.height = `${h * k + 2}px`;
+};
+
+/* ---- what changes while things play and scroll -------------------------- */
+const progress = () => {
+  if (!P) return;
+  const p = posNow() / msgOf().voice.s;
+  for (const el of screens()) {
+    if (el.dataset.name !== P.chat) continue;
+    const box = $(`[data-voice="${P.i}"]`, el);
+    if (!box) continue;
+    $('.clip', box).style.transform = `translateX(${(p - 1) * 158}px)`;
+    $('.clip svg', box).style.transform = `translateX(${(1 - p) * 158}px)`;
+  }
+};
+const paintVoices = (el) => {
+  const id = el.dataset.name;
+  for (const box of $$('[data-voice]', el)) {
+    const i = +box.dataset.voice;
+    const v = chats[id][i].voice;
+    const on = P && P.chat === id && P.i === i;
+    const playing = on && (P.playing || P.gap);
+    const btn = $('.ctl', box);
+    const want = v.loading ? 'loading' : playing ? 'pause' : 'play';
+    if (btn.dataset.s !== want + S.lang) {
+      btn.dataset.s = want + S.lang;
+      btn.classList.toggle('loading', !!v.loading);
+      btn.innerHTML = icon(want === 'pause' ? 'pause' : want === 'loading' ? 'dl' : 'play');
+      btn.setAttribute('aria-label', `${playing ? T('pause') : T('play')}, ${names[chats[id][i].from]}, ${mmss(v.s)}`);
+    }
+    $('.facts', box).textContent = v.here ? mmss(v.s) : `${mmss(v.s)}, ${v.kb}\u00a0КБ`;
+    const dot = $('.dot', box);
+    dot.hidden = v.heard;
+    dot.setAttribute('aria-label', T('unheard'));
+    const p = on ? posNow() / v.s : v.pos / v.s;
+    $('.clip', box).style.transform = `translateX(${(p - 1) * 158}px)`;
+    $('.clip svg', box).style.transform = `translateX(${(1 - p) * 158}px)`;
+  }
+};
+const lineHTML = () => {
+  const x = msgOf();
+  const playing = P.playing || P.gap;
+  const what = P.chat === 'oila' ? names.oila : T('voiceLow');
+  return `<button type="button" class="ib" data-act="v-toggle" aria-label="${esc(playing ? T('pause') : T('play'))}">${icon(playing ? 'pause' : 'play')}</button><button type="button" class="vname" data-act="v-go" aria-label="${esc(`${playing ? T('playing') : T('voice')}: ${names[x.from]}. ${T('toName')}`)}"><span class="who t-row">${esc(names[x.from])}</span><span class="what t-sub">${esc(what)}</span></button><button type="button" class="ib" data-act="v-close" aria-label="${esc(T('close'))}">${icon('close')}</button>`;
+};
+// Is the speaking bubble on the screen? Measured in the chat's own units, so a scaled phone changes nothing.
+// What lies under the 48 px of the line counts as not on the screen, so showing the line cannot flip the answer.
+const bubbleSeen = (el) => {
+  if (!P || el.dataset.name !== P.chat) return false;
+  const body = $('.body', el);
+  const node = $(`.msg[data-i="${P.i}"]`, el);
+  if (!node) return false;
+  const y = node.offsetTop - body.scrollTop;
+  return y + node.offsetHeight > 48 + 16 && y < body.clientHeight - 16;
+};
+const paintLine = (el) => {
+  const chat = el.dataset.name in chats;
+  const show = trial() && !!P && !(chat && bubbleSeen(el));
+  let line = $('.vline', el);
+  if (!show) { line?.remove(); return; }
+  if (!line) {
+    line = document.createElement('div');
+    line.className = 'vline';
+    if (chat) $('.area', el).append(line); else $('.slot', el).append(line);
+  }
+  const sig = `${P.chat}|${P.i}|${P.playing || P.gap}|${S.lang}`;
+  if (line.dataset.sig !== sig) {
+    const held = line.contains(document.activeElement) ? document.activeElement.dataset.act : null;
+    line.dataset.sig = sig;
+    line.innerHTML = lineHTML();
+    if (held) $(`[data-act="${held}"]`, line)?.focus({ preventScroll: true });
+  }
+};
+const chip = (el) => {
+  const c = $('.daychip', el);
+  if (!c) return;
+  const body = $('.body', el);
+  const under = !!$('.vline', el);
+  c.classList.toggle('under-line', under);
+  const top = body.scrollTop + (under ? 48 : 0);
+  const days = $$('.day', el);
+  let cur = -1;
+  days.forEach((d, i) => { if (d.offsetTop + d.offsetHeight <= top + 2) cur = i; });
+  const next = days[cur + 1];
+  // no real label above the top, or the next real label is where the chip would stand: the real one is enough
+  const clash = cur < 0 || (next && next.offsetTop < top + 8 + 26 + 4);
+  if (!clash) c.textContent = days[cur].textContent;
+  c.classList.toggle('show', !!el.dataset.scrolling && !clash && trial());
+};
+const paintDown = (el) => {
+  const id = el.dataset.name;
+  const v = view(id);
+  const body = $('.body', el);
+  const btn = $('.down', el);
+  const dist = body.scrollHeight - body.scrollTop - body.clientHeight;
+  const edge = body.scrollTop + body.clientHeight;
+  let n = 0;
+  if (id === 'oila' && unreadInOila) {
+    const nodes = $$('.msg', el).slice(-unreadInOila);
+    n = nodes.filter((x) => x.offsetTop >= edge - 4).length;
+    if (v.below !== null) n = Math.min(n, v.below);
+    v.below = n;
+    if (!n) { unreadInOila = 0; v.below = null; }
+  }
+  const way = trial() && v.back.length > 0;
+  const show = way || dist > 160 || (trial() && v.returned && dist > 8);
+  btn.hidden = !show;
+  const sig = `${way}|${n}|${S.lang}`;
+  if (btn.dataset.sig !== sig) {
+    btn.dataset.sig = sig;
+    btn.innerHTML = way ? icon('arrow_back') : `${icon('down')}${n ? `<span class="badge t-num">${n}</span>` : ''}`;
+    btn.setAttribute('aria-label', way ? T('ret') : n ? T('downn').replace('{n}', n) : T('down'));
+  }
+};
+const syncScreen = (el) => {
+  if (el.dataset.name in chats) {
+    paintVoices(el);
+    paintLine(el);
+    paintDown(el);
+    chip(el);
+    if (el === front()) measure();
+  } else paintLine(el);
+};
+// The line in a chat lies over its top. The thread keeps 48 px free there while something is loaded in the
+// player, and the place is moved by as much, so nothing under a finger jumps.
+const sync = () => {
+  for (const el of screens()) {
+    const th = $('.thread', el);
+    if (th) {
+      const want = trial() && !!P;
+      if (th.classList.contains('has-line') !== want) {
+        const body = $('.body', el);
+        const before = body.scrollHeight;
+        const top = body.scrollTop;
+        view(el.dataset.name).auto = true;
+        th.classList.toggle('has-line', want);
+        body.scrollTop = top + (body.scrollHeight > before ? 48 : body.scrollHeight < before ? -48 : 0);
+        requestAnimationFrame(() => { view(el.dataset.name).auto = false; });
+      }
+    }
+    syncScreen(el);
+  }
+  progress();
+};
+
+const measure = () => {
+  const el = front();
+  if (!el) return;
+  const out = $('#measure');
+  if (!(el.dataset.name in chats)) { out.textContent = 'Место в чате и число сообщений считаются, когда открыт чат.'; return; }
+  const body = $('.body', el);
+  const line = $('.vline', el) ? 48 : 0;
+  const h = body.clientHeight - line;
+  const top = body.scrollTop + line;
+  const bottom = body.scrollTop + body.clientHeight;
+  let whole = 0, part = 0;
+  for (const x of $$('.msg', el)) {
+    const a = x.offsetTop, b = a + x.offsetHeight;
+    if (a >= top - 1 && b <= bottom + 1) whole++;
+    else if (b > top + 12 && a < bottom - 12) part++;
+  }
+  out.innerHTML = `Чату сейчас: <b>${h} px</b>. Сообщений целиком: <b>${whole}</b>, частью: <b>${part}</b>.`;
+};
+
+/* ---- moving about ------------------------------------------------------- */
+let moving = false;
+const open = (id) => {
+  if (moving) return;
+  keepTops();
+  const under = front();
+  nav = [nav[0], id];
+  view(id).top = null;
+  const el = makeScreen(id);
+  if (!S.reduced) el.classList.add('off-right');
+  phone.insertBefore(el, $('.snack', phone));
+  mountScreen(el);
+  if (S.reduced) { under.classList.add('off-left'); measure(); return; }
+  moving = true;
+  el.getBoundingClientRect();
+  el.classList.add('anim'); under.classList.add('anim');
+  el.classList.remove('off-right'); under.classList.add('off-left');
+  setTimeout(() => { moving = false; el.classList.remove('anim'); under.classList.remove('anim'); measure(); }, 280);
+};
+const back = () => {
+  if (moving || nav.length < 2) return;
+  const top = front();
+  const left = nav.pop();
+  Object.assign(view(left), { back: [], returned: false, top: null });
+  if (!trial() && P && P.chat === left) { halt(); P = null; journal('Как сегодня: вышли из чата — голос оборвался.'); }
+  top.classList.add('leaving');
+  // the list is drawn anew, so that it says what is true now
+  const old = screens().at(-1);
+  old?.remove();
+  const under = makeScreen(nav.at(-1));
+  if (!S.reduced) under.classList.add('off-left');
+  phone.insertBefore(under, top);
+  mountScreen(under);
+  if (S.reduced) { top.remove(); measure(); return; }
+  moving = true;
+  under.getBoundingClientRect();
+  under.classList.add('anim'); top.classList.add('anim');
+  under.classList.remove('off-left'); top.classList.add('off-right');
+  setTimeout(() => { moving = false; top.remove(); under.classList.remove('anim'); measure(); }, 280);
+};
+const jump = (el, i) => {
+  const v = view(el.dataset.name);
+  const body = $('.body', el);
+  const node = $(`.msg[data-i="${i}"]`, el);
+  if (!node) return;
+  v.auto = true; v.travel = 0;
+  const top = Math.max(0, Math.min(body.scrollHeight - body.clientHeight, node.offsetTop - (body.clientHeight - node.offsetHeight) / 2));
+  body.scrollTo({ top, behavior: S.reduced ? 'auto' : 'smooth' });
+  setTimeout(() => { v.auto = false; v.travel = 0; }, 900);
+  const bubble = $('.bubble', node);
+  bubble.classList.add('found');
+  setTimeout(() => bubble.classList.remove('found'), 900);
+};
+const newest = (el) => {
+  const v = view(el.dataset.name);
+  const body = $('.body', el);
+  v.auto = true; v.returned = false; v.travel = 0;
+  body.scrollTo({ top: body.scrollHeight, behavior: S.reduced ? 'auto' : 'smooth' });
+  setTimeout(() => { v.auto = false; }, 900);
+};
+
+let snackTimer = 0;
+const snack = (s) => {
+  const n = $('.snack', phone);
+  n.textContent = s;
+  n.classList.add('show');
+  clearTimeout(snackTimer);
+  snackTimer = setTimeout(() => n.classList.remove('show'), 2500);
+};
+
+phone.addEventListener('click', (e) => {
+  const hit = e.target.closest('[data-act]');
+  if (!hit) return;
+  const el = hit.closest('.screen');
+  const name = el?.dataset.name;
+  const act = hit.dataset.act;
+  if (act === 'open') { if (hit.dataset.id in chats) open(hit.dataset.id); else snack(T('only')); }
+  else if (act === 'back') back();
+  else if (act === 'tab') { keepTops(); nav = [hit.dataset.to]; render(); }
+  else if (act === 'only') snack(T('only'));
+  else if (act === 'record') { if (P && P.playing) { pause(); snack(T('norec')); } else snack(T('norec')); }
+  else if (act === 'voice') tapVoice(name, +hit.closest('[data-voice]').dataset.voice);
+  else if (act === 'quote') {
+    const v = view(name);
+    const to = +hit.dataset.to;
+    if (trial()) { v.back.push(+hit.dataset.from); v.returned = false; }
+    jump(el, to);
+    syncScreen(el);
+  } else if (act === 'down') {
+    const v = view(name);
+    if (trial() && v.back.length) { const i = v.back.pop(); v.returned = !v.back.length; jump(el, i); }
+    else newest(el);
+    syncScreen(el);
+  } else if (act === 'v-toggle') { if (P.playing || P.gap) pause(); else begin(); }
+  else if (act === 'v-close') drop();
+  else if (act === 'v-go') {
+    const { chat, i } = P;
+    if (name === chat) jump(el, i);
+    else {
+      if (name in chats) { keepTops(); nav = [nav[0], chat]; view(chat).top = null; render(); }
+      else open(chat);
+      jump(front(), i);
+    }
+  }
+});
+
+/* ---- the switches ------------------------------------------------------- */
+const press = () => {
+  for (const seg of $$('.seg[data-key]')) {
+    const k = seg.dataset.key;
+    const v = typeof S[k] === 'boolean' ? (S[k] ? '1' : '0') : String(S[k]);
+    for (const b of $$('button', seg)) b.setAttribute('aria-pressed', String(b.dataset.v === v));
+  }
+};
+$('.switches').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  const k = b?.parentElement.dataset.key;
+  if (!k) return;
+  S[k] = ['online', 'reduced', 'skip', 'away', 'sound'].includes(k) ? b.dataset.v === '1' : k === 'w' ? +b.dataset.v : b.dataset.v;
+  press();
+  if (k === 'mode') { halt(); P = null; build(); for (const key of Object.keys(views)) delete views[key]; }
+  if (k === 'away') applyAway();
+  if (k === 'sound') { if (!S.sound) toneStop(); else if (P && P.playing) toneStart(msgOf().from); return; }
+  render();
+});
+$('#ring').addEventListener('click', () => { if (P && (P.playing || P.gap)) pause(); snack(T('ring')); });
+$('#arrive').addEventListener('click', () => {
+  keepTops();
+  const list = chats.oila;
+  if (!unreadInOila) { const old = list.findIndex((x) => x.unread); if (old >= 0) list.splice(old, 1); list.push({ unread: true }); }
+  list.push(m('madina', 'Шумо дар куҷоед?', '13:08'));
+  unreadInOila += 1;
+  view('oila').below = null;
+  render();
+  journal('В «Оила» пришло новое сообщение.');
+});
+$('#reset').addEventListener('click', () => {
+  halt(); P = null; build(); nav = ['list', 'ocha'];
+  for (const key of Object.keys(views)) delete views[key];
+  phone.innerHTML = '';
+  journal('');
+  render();
+});
+
+build();
+press();
+if (document.documentElement.clientWidth < 900) $('#sw').open = false;
+render();
+document.fonts.ready.then(() => { for (const key of Object.keys(views)) views[key].top = null; views.ocha && (views.ocha.fresh = true); phone.innerHTML = ''; render(); });
+addEventListener('resize', fit);
+window.TRIAL = { S, views, render, get P() { return P; } };
+})();
+</script>
+</body>
+</html>

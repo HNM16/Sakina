@@ -1,0 +1,19 @@
+# `build/` is generated output and gitignored. Without this, the first person
+# to run `flutter build` turns `pnpm test:flutter` into a wall of complaints
+# about code nobody wrote.
+# android/ and ios/ hold no Dart of ours, only what the build writes there. The
+# Flutter tool adds these two lines itself on a build.
+analyzer:
+  exclude:
+    - build/**
+    - linux/**
+    - android/**
+    - ios/**
+include: package:flutter_lints/flutter.yaml
+
+linter:
+  rules:
+    - prefer_const_constructors
+    - prefer_final_locals
+    - avoid_print
+    - unawaited_futures

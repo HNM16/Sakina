@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The launch screen, day and night, by the phone's own setting. -->
+<resources>
+    <color name="sakina_ground">#0C0C0C</color>
+    <color name="sakina_mark">#F2F2F3</color>
+    <bool name="sakina_dark_icons">false</bool>
+</resources>

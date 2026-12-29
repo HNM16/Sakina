@@ -1,0 +1,947 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Проба S5: фото под пальцами (не приложение)</title>
+<style>
+/* ---- look: copied from docs/design/app/kit on 27.12.2026 (tokens.css, fonts.css, kit.css).
+   The kit was being changed that day, so this is a copy and will go stale. Fonts by path. */
+@font-face { font-family: 'IBM Plex Sans'; font-weight: 400; src: url('../../../../apps/mobile/assets/fonts/IBMPlexSans-Regular.ttf'); }
+@font-face { font-family: 'IBM Plex Sans'; font-weight: 500; src: url('../../../../apps/mobile/assets/fonts/IBMPlexSans-Medium.ttf'); }
+@font-face { font-family: 'IBM Plex Sans'; font-weight: 600; src: url('../../../../apps/mobile/assets/fonts/IBMPlexSans-SemiBold.ttf'); }
+:root[data-theme=night] {
+  color-scheme: dark;
+  --ground: #0C0C0C; --bar: #141414; --raised: #1D1D1D; --pressed: #292929; --chat: #0C0C0C;
+  --ink: #ECECEC; --ink-2: #959595; --accent: #F2F2F3; --on-accent: #0C0C0D; --accent-pressed: #CFCFD2;
+  --theirs: #1D1D1D; --theirs-in: #292929; --field-bar: #1D1D1D; --snack: #292929; --on-snack: #ECECEC;
+  --btn: #292929; --btn-pressed: #343434;
+  --glaze-clay: #BF7A5F; --glaze-clay-ink: #2C1309; --glaze-cobalt: #2151A1; --glaze-cobalt-ink: #EDF6FF;
+  --glaze-ochre: #DBA84A; --glaze-ochre-ink: #251800;
+  --scrim: rgba(0, 0, 0, .68);
+}
+:root[data-theme=day] {
+  color-scheme: light;
+  --ground: #FBFBFB; --bar: #F0F0F0; --raised: #E9E9E9; --pressed: #D7D7D7; --chat: #E5E5E5;
+  --ink: #151515; --ink-2: #4D4D4D; --accent: #151517; --on-accent: #FFFFFF; --accent-pressed: #3A3A3E;
+  --theirs: #FFFFFF; --theirs-in: #F0F0F0; --field-bar: #FFFFFF; --snack: #242424; --on-snack: #F0F0F0;
+  --btn: #D7D7D7; --btn-pressed: #E2E2E2;
+  --glaze-clay: #BF7A5F; --glaze-clay-ink: #2C1309; --glaze-cobalt: #2151A1; --glaze-cobalt-ink: #EDF6FF;
+  --glaze-ochre: #DEA63D; --glaze-ochre-ink: #251800;
+  --scrim: rgba(0, 0, 0, .44);
+}
+:root {
+  --viewer: #000000; --on-viewer: #FFFFFF; --chip: #141414; --on-chip: #F0F0F0;
+  --r-bubble: 18px; --r-tail: 6px; --r-control: 14px; --r-sheet: 22px;
+  --settle: cubic-bezier(.215, .61, .355, 1); --page: cubic-bezier(.2, .75, .2, 1);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; overscroll-behavior: none; }
+body { background: var(--ground); color: var(--ink); font: 400 16px/1.375 'IBM Plex Sans', system-ui, sans-serif; -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; touch-action: manipulation; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+[hidden] { display: none !important; }
+
+.strip { display: flex; align-items: center; gap: 8px; height: calc(44px + env(safe-area-inset-top, 0px)); padding: env(safe-area-inset-top, 0px) 8px 0; background: var(--raised); font-size: 14px; }
+.strip b { flex: 1; min-width: 0; font-weight: 600; line-height: 1.2; }
+.strip button { min-height: 44px; padding: 0 10px; font-weight: 600; white-space: nowrap; }
+.layout { display: flex; gap: 24px; padding: 20px; align-items: flex-start; justify-content: center; }
+.phone { position: relative; flex: none; width: 360px; height: 780px; overflow: hidden; background: var(--chat); border-radius: 24px; box-shadow: 0 0 0 1px var(--pressed); isolation: isolate; }
+.panel { width: 420px; max-width: 100%; max-height: calc(100vh - 84px); overflow-y: auto; padding: 0 4px 24px; }
+.panel h1 { font-size: 20px; line-height: 1.3; font-weight: 600; margin-bottom: 4px; }
+.panel h2 { font-size: 16px; font-weight: 600; margin: 20px 0 8px; }
+.panel p, .panel li { font-size: 14px; line-height: 1.43; }
+.panel .quiet { color: var(--ink-2); }
+.panel ul { padding-left: 18px; }
+.seg { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0; }
+.seg > span { flex-basis: 100%; font-size: 14px; font-weight: 600; }
+.seg button, .wide-btn { min-height: 44px; min-width: 64px; padding: 8px 14px; border-radius: var(--r-control); background: var(--btn); font-size: 14px; font-weight: 600; }
+.seg button[aria-pressed=true] { background: var(--accent); color: var(--on-accent); }
+.wide-btn { display: block; width: 100%; margin: 8px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; font-variant-numeric: tabular-nums; }
+th, td { text-align: right; padding: 4px 0 4px 8px; font-weight: 400; vertical-align: top; }
+th:first-child, td:first-child { text-align: left; padding-left: 0; }
+th { color: var(--ink-2); }
+ol.journal { list-style: none; font-size: 14px; font-variant-numeric: tabular-nums; }
+ol.journal li { padding: 3px 0; }
+.drawer-close { display: none; }
+
+@media (max-width: 759px) {
+  .layout { display: block; padding: 0; }
+  .phone { width: 100% !important; height: calc(100vh - 44px - env(safe-area-inset-top, 0px)) !important; height: calc(100dvh - 44px - env(safe-area-inset-top, 0px)) !important; border-radius: 0; box-shadow: none; }
+  .panel { display: none; position: fixed; inset: 0; z-index: 90; width: 100%; max-height: none; background: var(--ground); padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 32px; }
+  .panel.open { display: block; }
+  .drawer-close { display: block; }
+  .only-wide { display: none !important; }
+}
+@media (min-width: 760px) { .strip .open-panel { display: none; } }
+
+/* ---- the chat (what is underneath) ---- */
+.page { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--bar); }
+.under-shade { position: absolute; inset: 0; z-index: 5; background: var(--viewer); opacity: 0; pointer-events: none; }
+.hd { flex: none; display: flex; align-items: center; gap: 4px; min-height: 56px; padding: 0 4px; }
+.hd .names { flex: 1; min-width: 0; padding: 4px; }
+.hd b { display: block; font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hd .sub { display: block; font-size: 14px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.phone[data-platform=ios] .hd.centred { display: grid; grid-template-columns: minmax(48px, 1fr) auto minmax(48px, 1fr); }
+.phone[data-platform=ios] .hd.centred .names { text-align: center; }
+.phone[data-platform=ios] .hd.centred > .end { justify-self: end; }
+.ib { position: relative; flex: none; width: 48px; height: 48px; display: grid; place-items: center; border-radius: 50%; }
+.ib:active { background: var(--raised); }
+.av { flex: none; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; background: var(--glaze-clay); color: var(--glaze-clay-ink); font-weight: 500; }
+.av.cobalt { background: var(--glaze-cobalt); color: var(--glaze-cobalt-ink); }
+.av.ochre { background: var(--glaze-ochre); color: var(--glaze-ochre-ink); }
+.icon { display: block; width: 24px; height: 24px; fill: currentColor; }
+.thread-wrap { flex: 1; min-height: 0; overflow-y: auto; background: var(--chat); display: flex; flex-direction: column; overscroll-behavior: contain; }
+.thread { margin-top: auto; padding: 8px; }
+.day { text-align: center; color: var(--ink-2); font-size: 14px; margin: 16px 0 8px; }
+.msg { display: flex; margin-top: 10px; }
+.bubble { position: relative; max-width: 82%; padding: 7px 12px; border-radius: var(--r-bubble); border-bottom-left-radius: var(--r-tail); background: var(--theirs); }
+.bubble.media { padding: 4px; }
+.bubble .time { float: right; margin: 6px 0 0 8px; font-size: 12px; font-weight: 500; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.photo-btn { position: relative; display: block; overflow: hidden; border-radius: 14px; border-bottom-left-radius: 4px; background: var(--theirs-in); }
+.photo-btn img { display: block; width: 100%; height: 100%; }
+.photo-btn .chip { position: absolute; right: 8px; bottom: 8px; padding: 2px 6px; border-radius: 6px; background: var(--chip); color: var(--on-chip); font-size: 12px; font-weight: 500; }
+.photo-btn.out { visibility: hidden; }
+.cap { padding: 6px 8px 2px; }
+.empty-card { display: block; max-width: 88%; }
+.empty-card p { font-size: 14px; margin-bottom: 8px; }
+.filled { display: block; width: 100%; min-height: 48px; padding: 12px 16px; border-radius: var(--r-control); background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.filled:active { background: var(--accent-pressed); }
+.phone[data-platform=ios] .filled { border-radius: 25px; }
+.task { margin: 8px; padding: 10px 12px; border-radius: var(--r-control); background: var(--raised); font-size: 14px; font-weight: 600; }
+.composer { flex: none; display: flex; align-items: center; gap: 4px; padding: 8px 8px calc(8px + env(safe-area-inset-bottom, 0px)); background: var(--bar); }
+.composer .field { flex: 1; min-width: 0; min-height: 44px; display: flex; align-items: center; padding: 0 14px; border-radius: var(--r-control); background: var(--field-bar); color: var(--ink-2); }
+.phone[data-platform=ios] .composer { padding-bottom: max(34px, env(safe-area-inset-bottom, 0px)); }
+
+/* ---- the viewer: black in both themes ---- */
+.viewer { position: absolute; inset: 0; z-index: 10; color: var(--on-viewer); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.viewer :focus-visible { outline-color: var(--on-viewer); }
+.v-shade { position: absolute; inset: 0; background: var(--viewer); }
+.viewer .hd { position: absolute; left: 0; right: 0; top: 0; z-index: 3; }
+.viewer .sub { color: var(--on-viewer); }
+.viewer .ib:active { background: var(--chip); }
+.stage { position: absolute; left: 0; right: 0; z-index: 2; overflow: hidden; }
+.viewer.trial, .viewer.trial .stage { touch-action: none; }
+.viewer.free .stage { overflow: visible; }
+.vphoto { position: absolute; display: block; max-width: none; transform-origin: 50% 50%; -webkit-user-drag: none; pointer-events: none; }
+.stage .hit { position: absolute; inset: 0; width: 100%; height: 100%; }
+.stage .hit:focus-visible { outline-offset: -4px; }
+.v-foot { position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; padding: 12px 8px calc(12px + env(safe-area-inset-bottom, 0px)); }
+.phone[data-platform=ios] .v-foot { padding-bottom: max(34px, env(safe-area-inset-bottom, 0px)); }
+.phone[data-platform=ios] .viewer.full .hd, .phone[data-platform=ios] .viewer.full .v-foot { background: color-mix(in srgb, var(--viewer) 62%, transparent); }
+.v-cap { padding: 0 8px 12px; }
+.two { display: flex; flex-wrap: wrap; gap: 8px; }
+.two .btn { flex: 1 1 140px; min-height: 48px; min-width: 64px; padding: 12px 8px; border-radius: var(--r-control); background: var(--snack); color: var(--on-snack); font-weight: 600; white-space: nowrap; }
+.two.three .btn { flex: 1 1 auto; min-width: max-content; }
+.two .btn:active { background: var(--chip); }
+.phone[data-platform=ios] .two .btn { min-height: 50px; border-radius: 25px; }
+/* today's viewer: a page that scrolls, the photo 100% wide, 250% when enlarged */
+.stage.today { overflow: auto; display: flex; touch-action: pan-x pan-y; }
+.stage.today img { flex: none; margin: auto; width: 100%; height: auto; }
+.stage.today.zoomed img { width: 250%; }
+
+/* ---- sheet and snack ---- */
+.sheet-wrap { position: absolute; inset: 0; z-index: 30; }
+.sheet-dark { position: absolute; inset: 0; background: var(--scrim); }
+.sheet { position: absolute; left: 0; right: 0; bottom: 0; max-height: 85%; overflow-y: auto; padding: 8px 8px calc(16px + env(safe-area-inset-bottom, 0px)); border-radius: var(--r-sheet) var(--r-sheet) 0 0; background: var(--bar); color: var(--ink); }
+.sheet-head { display: flex; align-items: center; gap: 8px; padding-left: 8px; }
+.sheet-head h2 { flex: 1; font-size: 20px; line-height: 1.3; font-weight: 600; }
+.sheet > p { padding: 4px 8px 8px; font-size: 14px; }
+.sheet .row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 6px 8px; text-align: left; font-weight: 600; border-radius: var(--r-control); }
+.sheet .row:active { background: var(--raised); }
+.snack { position: absolute; left: 8px; right: 8px; bottom: 96px; z-index: 40; padding: 12px 16px; border-radius: var(--r-control); background: var(--snack); color: var(--on-snack); font-size: 14px; pointer-events: none; }
+</style>
+</head>
+<body>
+<div class="strip">
+  <b data-t="strip"></b>
+  <button type="button" id="lang"></button>
+  <button type="button" class="open-panel" id="open-panel" data-t="settings"></button>
+</div>
+
+<div class="layout">
+  <div class="phone" id="phone" data-platform="android">
+    <div class="page" id="chat">
+      <header class="hd" id="chat-hd"></header>
+      <div class="thread-wrap" id="thread-wrap"><div class="thread" id="thread"></div></div>
+      <div class="composer" id="composer"></div>
+    </div>
+    <div class="under-shade" id="under"></div>
+    <!-- the viewer, the sheet and the snack are put here -->
+  </div>
+
+  <aside class="panel" id="panel" aria-label="Проба">
+    <button type="button" class="wide-btn drawer-close" id="close-panel" data-t="to_phone"></button>
+    <h1 data-t="title"></h1>
+    <p class="quiet" data-t="not_app"></p>
+
+    <div class="seg" data-set="mode"><span data-t="s_mode"></span><button type="button" data-v="today" data-t="v_today"></button><button type="button" data-v="trial" data-t="v_trial"></button></div>
+    <div class="seg" data-set="share"><span data-t="s_share"></span><button type="button" data-v="a" data-t="v_a"></button><button type="button" data-v="b" data-t="v_b"></button></div>
+    <div class="seg" data-set="grow"><span data-t="s_grow"></span><button type="button" data-v="off" data-t="v_off"></button><button type="button" data-v="on" data-t="v_on"></button></div>
+    <div class="seg" data-set="platform"><span data-t="s_phone"></span><button type="button" data-v="android">Android</button><button type="button" data-v="ios">iPhone</button></div>
+    <div class="seg" data-set="theme"><span data-t="s_theme"></span><button type="button" data-v="night" data-t="v_night"></button><button type="button" data-v="day" data-t="v_day"></button></div>
+    <div class="seg only-wide" data-set="width"><span data-t="s_width"></span><button type="button" data-v="320">320</button><button type="button" data-v="360">360</button><button type="button" data-v="393">393</button></div>
+    <div class="seg" data-set="motion"><span data-t="s_motion"></span><button type="button" data-v="phone" data-t="v_asphone"></button><button type="button" data-v="less" data-t="v_less"></button></div>
+    <div class="seg" data-set="cap"><span data-t="s_cap"></span><button type="button" data-v="asis" data-t="v_asis"></button><button type="button" data-v="2048" data-t="v_2048"></button></div>
+
+    <h2 data-t="h_photos"></h2>
+    <p data-t="photos_why"></p>
+    <button type="button" class="wide-btn" id="choose" data-t="choose"></button>
+    <input type="file" id="files" accept="image/*" multiple hidden>
+    <ul id="checklist"></ul>
+
+    <h2 data-t="h_task"></h2>
+    <button type="button" class="wide-btn" id="task" data-t="task_start"></button>
+    <p id="task-count"></p>
+
+    <h2 data-t="h_journal"></h2>
+    <p id="pull-count"></p>
+    <ol class="journal" id="journal" aria-live="polite"></ol>
+
+    <h2 data-t="h_frames"></h2>
+    <p class="quiet" data-t="frames_why"></p>
+    <table><thead><tr><th data-t="th_move"></th><th data-t="th_last"></th><th data-t="th_worst"></th><th data-t="th_n"></th></tr></thead><tbody id="frames"></tbody></table>
+    <p id="words" class="quiet" style="margin-top:8px"></p>
+
+    <h2 data-t="h_try"></h2>
+    <ul>
+      <li data-t="try1"></li><li data-t="try2"></li><li data-t="try3"></li><li data-t="try4"></li><li data-t="try5"></li>
+    </ul>
+    <h2 data-t="h_rules"></h2>
+    <p data-t="rules"></p>
+  </aside>
+</div>
+
+<script>
+(() => {
+'use strict';
+const $ = (s, el = document) => el.querySelector(s);
+const phone = $('#phone');
+
+/* ---- words: Russian and Tajik. The Tajik is a draft for the Tajik reviewer. ---- */
+const W = {
+  strip: ['Проба, не приложение', 'Санҷиш, на барнома'],
+  settings: ['Настройки', 'Танзимот'],
+  to_phone: ['Вернуться к телефону', 'Ба телефон баргаштан'],
+  title: ['Проба S5: фото под пальцами', 'Санҷиши S5: акс дар зери ангуштон'],
+  not_app: ['Это проба исследователей, а не Sakina. Ничего никуда не отправляется и не сохраняется.', 'Ин санҷиши тадқиқотчиён аст, на Sakina. Ҳеҷ чиз ба ҷое фиристода ва захира намешавад.'],
+  s_mode: ['Как ведёт себя фото', 'Акс чӣ тавр рафтор мекунад'], v_today: ['Как сейчас', 'Мисли ҳозира'], v_trial: ['Проба', 'Санҷиш'],
+  s_share: ['«Поделиться»', '«Мубодила»'], v_a: ['А: третья кнопка', 'А: тугмаи сеюм'], v_b: ['Б: значок сверху', 'Б: нишона дар боло'],
+  s_grow: ['Фото растёт из сообщения (второй шаг)', 'Акс аз паём калон мешавад (қадами дуюм)'], v_off: ['Нет', 'Не'], v_on: ['Да', 'Ҳа'],
+  s_phone: ['Телефон', 'Телефон'], s_theme: ['Тема', 'Намуд'], v_night: ['Ночь', 'Шаб'], v_day: ['День', 'Рӯз'],
+  s_width: ['Ширина', 'Паҳноӣ'], s_motion: ['Меньше движения', 'Ҳаракати камтар'], v_asphone: ['Как в телефоне', 'Мисли телефон'], v_less: ['Да', 'Ҳа'],
+  s_cap: ['Какое фото открывается', 'Кадом акс кушода мешавад'], v_asis: ['Как снято (до 4096)', 'Чӣ хеле гирифта шуд (то 4096)'], v_2048: ['2048, как шлёт приложение', '2048, мисли барнома'],
+  h_photos: ['Ваши фотографии', 'Аксҳои шумо'],
+  photos_why: ['Нужны свои: высокая, широкая и одна на 12 Мп с лицом. Они остаются в этом телефоне и пропадают, когда закроете страницу.', 'Аксҳои худатон лозиманд: яке баланд, яке васеъ ва яке 12 Мп бо чеҳра. Онҳо дар ҳамин телефон мемонанд ва бо пӯшидани саҳифа нест мешаванд.'],
+  choose: ['Выбрать фото', 'Интихоби акс'], add_more: ['Добавить фото', 'Боз акс илова кардан'],
+  need_tall: ['Высокое', 'Баланд'], need_wide: ['Широкое', 'Васеъ'], need_big: ['12 Мп', '12 Мп'], have: ['есть', 'ҳаст'], missing: ['нет', 'нест'],
+  empty_title: ['Здесь будут ваши фотографии. Нужны высокая, широкая и одна на 12 Мп с лицом. Из телефона они не уходят.', 'Ин ҷо аксҳои шумо мешаванд. Яке баланд, яке васеъ ва яке 12 Мп бо чеҳра лозим аст. Онҳо аз телефон намебароянд.'],
+  reading: ['Читаю фото…', 'Акс хонда мешавад…'], bad_file: ['Это фото не открылось в браузере', 'Ин акс дар браузер кушода нашуд'],
+  h_task: ['Задание для человека', 'Супориш барои одам'], task_start: ['Дать задание', 'Супориш додан'],
+  task_card: ['Отдайте это фото человеку, который сидит рядом.', 'Ин аксро ба одаме, ки дар паҳлӯятон нишастааст, диҳед.'],
+  task_count: ['Первое нажатие: «Поделиться» {s}, «Переслать» {f}, «Сохранить» {v}', 'Пахши аввал: «Мубодила» {s}, «Бозфиристодан» {f}, «Захира» {v}'],
+  h_journal: ['Что произошло', 'Чӣ рӯй дод'], pull_count: ['Тяга вниз: закрыто {c}, вернулось {r}', 'Кашидан ба поён: пӯшида шуд {c}, баргашт {r}'],
+  h_frames: ['Самый долгий кадр, мс', 'Кадри дарозтарин, мс'],
+  frames_why: ['Меряет эта страница в этом браузере. 17 мс это кадр при 60 Гц; предел пробы 33 мс.', 'Ин саҳифа дар ҳамин браузер чен мекунад. 17 мс як кадр ҳангоми 60 Гц; ҳадди санҷиш 33 мс.'],
+  th_move: ['Движение', 'Ҳаракат'], th_last: ['сейчас', 'ҳозир'], th_worst: ['хуже всего', 'бадтарин'], th_n: ['раз', 'бор'],
+  m_open: ['Открытие', 'Кушодан'], m_grow: ['Рост из сообщения', 'Калон шудан аз паём'], m_swap: ['Подмена на полное фото', 'Иваз ба акси пурра'],
+  m_pinch: ['Щипок', 'Ду ангушт'], m_pan: ['Двигать увеличенное', 'Ҷунбондани калоншуда'], m_settle: ['Возврат в границы', 'Баргашт ба ҳудуд'],
+  m_tap: ['Тап, 2,5x', 'Як пахш, 2,5x'], m_pull: ['Тяга вниз', 'Кашидан ба поён'], m_close: ['Закрытие', 'Пӯшидан'], m_ret: ['Возврат на место', 'Ба ҷои худ баргаштан'], m_back: ['Назад пальцем', 'Бозгашт бо ангушт'],
+  h_try: ['Что попробовать', 'Чиро санҷидан лозим'],
+  try1: ['Открыть фото и двумя пальцами приблизить лицо, походить по нему, вернуть целиком.', 'Аксро кушоед, бо ду ангушт чеҳраро наздик кунед, гардед, боз пурра нишон диҳед.'],
+  try2: ['Медленно потянуть вниз и отпустить рано.', 'Оҳиста ба поён кашед ва барвақт сар диҳед.'],
+  try3: ['Потянуть далеко. Потом быстро смахнуть вниз.', 'Дур кашед. Баъд зуд ба поён сила кунед.'],
+  try4: ['Уйти назад, потянув вправо, и кнопкой или жестом телефона.', 'Ба рост кашида баргардед, инчунин бо тугма ё ҳаракати телефон.'],
+  try5: ['Отдать это фото тому, кто рядом.', 'Ин аксро ба одами паҳлӯ диҳед.'],
+  h_rules: ['Правила пробы', 'Қоидаҳои санҷиш'],
+  rules: ['От 1x до 4x, за краями не больше чем на 10%, назад за 180 мс. Тап: 2,5x в эту точку. При 1x тяга вниз начинается после 10 px и только круче 45°, чёрное тает до нуля к 300 px; закрывает дальше 100 px или быстрее 700 px/с вниз. Увеличенное только двигается. Добавлено нами: ближе 1,05x считается 1x; быстрый рывок вверх не закрывает; тянуть вправо при 1x значит «назад». При меньшем движении фото за тягой не едет.', 'Аз 1x то 4x, берун аз ҳудуд на зиёда аз 10%, баргашт дар 180 мс. Як пахш: 2,5x дар ҳамон нуқта. Ҳангоми 1x кашидан ба поён пас аз 10 px ва танҳо тезтар аз 45° сар мешавад, ранги сиёҳ то 300 px нест мешавад; дуртар аз 100 px ё тезтар аз 700 px/с мепӯшад. Акси калоншуда танҳо меҷунбад. Мо илова кардем: камтар аз 1,05x чун 1x; ҳаракати зуд ба боло намепӯшад; кашидан ба рост ҳангоми 1x «бозгашт» аст. Бо ҳаракати камтар акс аз паси ангушт намеравад.'],
+  oche: ['Оча', 'Оча'], online: ['в сети, там 14:52', 'дар шабака, он ҷо 14:52'], today: ['Сегодня', 'Имрӯз'], message: ['Сообщение', 'Паём'],
+  back: ['Назад', 'Бозгашт'], close: ['Закрыть', 'Пӯшидан'], attach: ['Прикрепить фото', 'Замима кардани акс'],
+  zoom_in: ['Увеличить', 'Калон кардан'], zoom_out: ['Уменьшить', 'Хурд кардан'], photo: ['Фото', 'Акс'],
+  save: ['Сохранить', 'Захира кардан'], forward: ['Переслать', 'Бозфиристодан'], share: ['Поделиться', 'Мубодила кардан'],
+  saved_snack: ['Фото в галерее телефона (в пробе не сохраняется)', 'Акс дар галереяи телефон (дар санҷиш захира намешавад)'],
+  sent_snack: ['Отправлено: {name} (в пробе никуда не уходит)', 'Фиристода шуд: {name} (дар санҷиш ба ҷое намеравад)'],
+  shared_snack: ['Окно телефона приняло фото', 'Равзанаи телефон аксро қабул кард'],
+  saved_chat: ['Избранное', 'Захирашуда'],
+  stand_title: ['Замена, не окно телефона', 'Ивазкунанда, на равзанаи телефон'],
+  stand_body: ['На настоящем телефоне здесь открылось бы его собственное окно «Поделиться»: в нём Quick Share и Bluetooth на Android, AirDrop на iPhone. Этот браузер с этой страницы его не открывает.', 'Дар телефони ҳақиқӣ ин ҷо равзанаи «Мубодила»-и худи телефон кушода мешуд: Quick Share ва Bluetooth дар Android, AirDrop дар iPhone. Ин браузер аз ин саҳифа онро намекушояд.'],
+  why_insecure: ['Причина: страница открыта не по https.', 'Сабаб: саҳифа бо https кушода нашудааст.'],
+  why_none: ['Причина: у браузера нет такой функции для файлов.', 'Сабаб: браузер чунин имконро барои файл надорад.'],
+  e_pull_close: ['Тяга {d} px, {v} px/с: закрылось', 'Кашидан {d} px, {v} px/с: пӯшида шуд'],
+  e_pull_back: ['Тяга {d} px, {v} px/с: вернулось', 'Кашидан {d} px, {v} px/с: баргашт'],
+  e_pinch: ['Щипок: {s}x', 'Ду ангушт: {s}x'], e_tap: ['Тап: {s}x', 'Як пахш: {s}x'],
+  e_back_gone: ['Назад пальцем: ушло', 'Бозгашт бо ангушт: рафт'], e_back_stay: ['Назад пальцем: осталось', 'Бозгашт бо ангушт: монд'],
+  e_back_btn: ['Назад кнопкой или телефоном', 'Бозгашт бо тугма ё телефон'],
+  e_press: ['Нажато: {what}', 'Пахш шуд: {what}'], e_open: ['Открыто: {w}×{h}', 'Кушода шуд: {w}×{h}'],
+};
+let lang = 0; // 0 ru, 1 tg
+const T = (k, vars = {}) => (W[k]?.[lang] ?? k).replace(/\{(\w+)\}/g, (_, n) => vars[n]);
+const num = (x) => String(x).replace('.', ',');
+
+/* ---- icons: Material Symbols as in docs/design/app/icons (Apache 2.0, see the LICENSE there).
+   "ios_share" is our own drawing: the kit has no such icon. ---- */
+const ICONS = {"arrow_back": "m283.8-445.93 220.07 220.06q10.2 10.22 10.31 24 .12 13.78-10.07 24.08-10.2 10.33-24.07 10.21-13.87-.12-24.15-10.31l-278-278q-5.46-5.52-7.94-11.48-2.49-5.97-2.49-12.66t2.49-12.63q2.48-5.95 7.94-11.45l278.24-278.24q10.55-10.19 24.17-10.19 13.61 0 23.81 10.19 10.19 10.44 10.19 24.09 0 13.66-10.19 23.89L283.8-514.07h488.11q14.65 0 24.48 9.7t9.83 24.37q0 14.67-9.83 24.37-9.83 9.7-24.48 9.7H283.8Z", "arrow_back_ios_new": "m374.22-480 312.13 312.13q11.95 12.2 12.07 30.49.12 18.29-12.07 31.49-13.2 12.96-31.49 12.96t-31.25-12.96L297.24-432.26q-10.2-10.2-14.79-22.63-4.6-12.44-4.6-25.11t4.6-25.11q4.59-12.43 14.79-22.63l327.37-327.13q12.96-13.2 30.63-12.81 17.67.38 31.11 13.57 11.95 13.2 12.45 30.99t-12.45 30.99L374.22-480Z", "zoom_in": "M344.57-556h-50.81q-12.75 0-21.37-8.68-8.63-8.67-8.63-21.5 0-12.82 8.63-21.32 8.62-8.5 21.37-8.5h50.81v-50.04q0-12.51 8.67-21.26 8.68-8.74 21.5-8.74 12.83 0 21.33 8.74 8.5 8.75 8.5 21.26V-616h50.04q12.51 0 21.25 8.68 8.75 8.67 8.75 21.5 0 12.82-8.75 21.32-8.74 8.5-21.25 8.5h-50.04v50.73q0 12.82-8.68 21.45-8.68 8.62-21.5 8.62t-21.32-8.62q-8.5-8.63-8.5-21.45V-556Zm32 231.07q-109.84 0-185.96-76.2Q114.5-477.33 114.5-585t76.2-183.87q76.19-76.2 184.37-76.2 108.17 0 183.86 76.2 75.7 76.2 75.7 184.02 0 43.33-13.64 82.97t-40.92 74.4l240.56 238.57q10.2 9.99 10.2 24.76 0 14.78-10.08 24.98-10.44 10.43-25.28 10.43-14.83 0-24.58-10.43L531.33-378.5q-29.76 25.26-69.6 39.41-39.84 14.16-85.16 14.16Zm-.92-68.14q79.73 0 135.29-56.18Q566.5-505.43 566.5-585t-55.6-135.75q-55.59-56.18-135.25-56.18-80.49 0-136.76 56.18-56.26 56.18-56.26 135.75t56.23 135.75q56.23 56.18 136.79 56.18Z", "fullscreen_exit": "M249.41-249.41H148.09q-14.43 0-24.25-9.87-9.82-9.88-9.82-24.35 0-14.48 9.82-24.32 9.82-9.83 24.25-9.83h135.39q14.39 0 24.35 9.95 9.95 9.96 9.95 24.35v135.39q0 14.43-10.01 24.25t-24.49 9.82q-14.48 0-24.17-9.82-9.7-9.82-9.7-24.25v-101.32Zm461.42 0v101.32q0 14.43-9.87 24.25-9.88 9.82-24.49 9.82-14.62 0-24.32-9.82-9.69-9.82-9.69-24.25v-135.39q0-14.39 9.82-24.35 9.82-9.95 24.57-9.95h135.06q14.4 0 24.35 10.01 9.96 10.01 9.96 24.49 0 14.48-9.96 24.17-9.95 9.7-24.35 9.7H710.83ZM249.41-710.83v-101.08q0-14.4 9.87-24.35 9.88-9.96 24.35-9.96 14.48 0 24.32 9.96 9.83 9.95 9.83 24.35v135.06q0 14.75-9.95 24.57-9.96 9.82-24.35 9.82H148.09q-14.43 0-24.25-9.87t-9.82-24.49q0-14.61 9.82-24.31t24.25-9.7h101.32Zm461.42 0h101.08q14.4 0 24.35 9.87 9.96 9.88 9.96 24.49 0 14.62-9.96 24.32-9.95 9.69-24.35 9.69H676.85q-14.75 0-24.57-9.82t-9.82-24.57v-135.06q0-14.4 9.87-24.35 9.87-9.96 24.49-9.96 14.61 0 24.31 9.96 9.7 9.95 9.7 24.35v101.08Z", "share": "M686.7-74.02q-49.63 0-84.56-34.87-34.92-34.86-34.92-84.39 0-8 4.76-32.29L279.2-397.02q-17 17.34-38.66 27.05-21.67 9.71-47.02 9.71-49.79 0-84.64-34.67Q74.02-429.61 74.02-480q0-50.39 34.86-85.07 34.85-34.67 84.64-34.67 24.48 0 45.94 9.3 21.46 9.29 38.21 25.7l294.07-168.93q-1.76-7.76-3.14-16.03-1.38-8.26-1.38-16.78 0-49.63 34.94-84.68 34.93-35.06 84.57-35.06 49.64 0 84.56 35.06 34.93 35.06 34.93 84.7 0 49.63-34.89 84.56-34.89 34.92-84.73 34.92-23.96 0-45-9.24-21.03-9.24-37.75-24.48L307.5-516.48q3 8.21 4.5 17.9 1.5 9.69 1.5 18.25 0 8.57-1 16.43-1 7.86-3.24 15.86l295.35 168.21q16.72-15.49 37.58-24.34 20.85-8.85 44.69-8.85 50.21 0 84.77 34.87 34.57 34.88 34.57 84.7t-34.94 84.62q-34.94 34.81-84.58 34.81Zm-.09-66.46q22.63 0 37.89-15.24 15.26-15.25 15.26-37.79 0-22.53-15.26-37.79-15.26-15.27-38.06-15.27-22.59 0-37.68 15.3t-15.09 37.78q0 22.49 15.15 37.75 15.15 15.26 37.79 15.26Zm-493.1-286.24q22.53 0 38.03-15.24 15.5-15.25 15.5-38.02 0-22.78-15.51-38.04-15.51-15.26-38.12-15.26t-37.77 15.24q-15.16 15.25-15.16 38.02 0 22.78 15.24 38.04 15.25 15.26 37.79 15.26Zm530.99-302q15.26-15.29 15.26-37.89 0-22.49-15.29-37.82-15.3-15.33-37.91-15.33-22.6 0-37.86 15.36-15.27 15.37-15.27 38.08 0 22.5 15.42 37.69 15.42 15.2 37.9 15.2 22.49 0 37.75-15.29Zm-37.54 535.2ZM193.76-480Zm492.96-286.48Z", "close": "M480-432.26 272.87-225.13q-10.2 10.2-23.87 10.2-13.67 0-23.87-10.2-10.2-10.2-10.2-23.87 0-13.67 10.2-23.87L432.26-480 225.13-687.13q-10.2-10.2-10.2-23.87 0-13.67 10.2-23.87 10.2-10.2 23.87-10.2 13.67 0 23.87 10.2L480-527.74l207.13-207.13q10.2-10.2 23.87-10.2 13.67 0 23.87 10.2 10.2 10.2 10.2 23.87 0 13.67-10.2 23.87L527.74-480l207.13 207.13q10.2 10.2 10.2 23.87 0 13.67-10.2 23.87-10.2 10.2-23.87 10.2-13.67 0-23.87-10.2L480-432.26Z", "attach_file": "M737.33-324.33q0 105.4-74.69 177.85-74.69 72.46-180.14 72.46-105.7 0-180.47-72.46-74.77-72.45-74.77-177.85v-383.82q0-74.65 53.41-126.36 53.42-51.71 127.81-51.71t127.68 51.71q53.3 51.71 53.3 126.36v363.82q0 43.68-31.56 74.63-31.55 30.96-75.73 30.96-44.41 0-75.72-30.63-31.32-30.63-31.32-74.96v-336.89q0-13.94 9.63-23.52 9.63-9.59 23.77-9.59 14.14 0 23.6 9.59 9.46 9.58 9.46 23.52v336.89q0 16.05 12.02 27.59t29.2 11.54q17.19 0 28.69-11.54t11.5-27.59v-363.58q.24-47.29-33.38-79.57-33.62-32.28-81.35-32.28-47.74 0-81.14 32.22-33.41 32.23-33.41 79.39v383.82q.24 77.76 55.57 130.93 55.33 53.16 133.62 53.16 77.92 0 133.06-53.16 55.14-53.17 54.9-130.93v-363.58q0-14.19 9.63-23.77t23.77-9.58q14.14 0 23.6 9.58t9.46 23.77v363.58Z", "mic": "M403.22-447.74q-30.92-32.87-30.92-79.83v-249.8q0-44.26 31.41-75.48 31.42-31.22 76.29-31.22 44.87 0 76.4 31.22 31.53 31.22 31.53 75.48v249.8q0 46.96-31.01 79.83-31.02 32.87-76.91 32.87-45.88 0-76.79-32.87ZM480-649.09Zm-32.63 507.22v-103.85q-98.63-11-170.69-79.41-72.05-68.41-83.77-168.8-2.24-13.81 7.07-23.73 9.31-9.91 23.42-9.91 14.1 0 23.56 9.84 9.45 9.84 11.93 24.03 12.72 81.72 76.29 133.34 63.56 51.62 144.46 51.62 82.32 0 145.53-51.62 63.22-51.62 76.18-133.34 2.24-14.19 11.87-24.03 9.63-9.84 23.65-9.84 14.02 0 23.12 10.03 9.1 10.03 7.1 23.84-11.96 99.16-83.39 168.07-71.44 68.91-171.07 79.91v103.85q0 13.97-9.46 23.42-9.46 9.45-23.3 9.45-13.83 0-23.16-9.45-9.34-9.45-9.34-23.42Zm61.17-354.22q11.03-13.08 11.03-31.48v-249.77q0-16.22-11.43-27.41-11.43-11.18-28.14-11.18t-28.14 11.18q-11.43 11.19-11.43 27.41v249.77q0 18.4 11.05 31.48Q462.53-483 480.03-483q17.49 0 28.51-13.09Z", "bookmark": "m480-233.3-190.74 81.6q-34.06 14.68-64.65-5.51-30.59-20.19-30.59-57.14v-568.5q0-27.7 20.27-48.03 20.26-20.34 47.86-20.34h435.7q27.7 0 48.03 20.34 20.34 20.33 20.34 48.03v568.5q0 36.95-30.71 57.14-30.71 20.19-64.77 5.51L480-233.3Zm0-72.89 217.85 91.84v-568.5h-435.7v568.5L480-306.19Zm0-476.66H262.15h435.7H480Z"};
+const icon = (n) => (n === 'ios_share'
+  ? '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round"><path d="M12 15V3.5M8 7l4-3.800 4 3.800M8.5 10H6v10h12V10h-2.500"/></svg>'
+  : `<svg class="icon" viewBox="0 -960 960 960" aria-hidden="true"><path d="${ICONS[n]}"/></svg>`);
+const ib = (n, label, act) => `<button type="button" class="ib" data-act="${act}" aria-label="${label}">${icon(n)}</button>`;
+
+/* ---- settings ---- */
+const osLess = matchMedia('(prefers-reduced-motion: reduce)');
+const set = {
+  mode: 'trial', share: 'a', grow: 'on', platform: /iPhone|iPad|Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1 ? 'ios' : 'android',
+  theme: matchMedia('(prefers-color-scheme: light)').matches ? 'day' : 'night', width: '360', motion: 'phone', cap: 'asis',
+};
+// ?theme=day&platform=ios&width=320&lang=tg&share=b&grow=off&mode=today&motion=less, for pictures and for sending a friend one look
+for (const [k, v] of new URLSearchParams(location.search)) { if (k in set) set[k] = v; if (k === 'lang' && v === 'tg') lang = 1; }
+const less = () => set.motion === 'less' || osLess.matches;
+const HEIGHT = { 320: 568, 360: 780, 393: 852 };
+
+/* ---- journal and frame meter ---- */
+const journal = []; const counts = { closed: 0, returned: 0, share: 0, forward: 0, save: 0 };
+function note(key, vars) { journal.unshift([key, vars]); journal.length = Math.min(journal.length, 14); renderResults(); }
+const frames = {}; const running = new Map(); let looping = false;
+function tick(ts) {
+  for (const [k, m] of running) {
+    const d = ts - m.prev; m.prev = Math.max(ts, m.prev);
+    if (d > m.max) m.max = d;
+    if (m.left !== null && --m.left <= 0) {
+      running.delete(k);
+      const f = frames[k] ?? (frames[k] = { last: 0, worst: 0, n: 0 });
+      f.last = m.max; f.worst = Math.max(f.worst, m.max); f.n++;
+    }
+  }
+  if (running.size) requestAnimationFrame(tick); else { looping = false; renderResults(); }
+}
+function mStart(k) { running.set(k, { prev: performance.now(), max: 0, left: null }); if (!looping) { looping = true; requestAnimationFrame(tick); } }
+function mStop(k) { const m = running.get(k); if (m && m.left === null) m.left = 3; }
+window.trialFrames = frames; // read by whoever measures
+
+function renderResults() {
+  if (running.size) return; // never lay the panel out in the middle of a movement
+  $('#journal').innerHTML = journal.map(([k, v]) => `<li>${T(k, v?.whatKey ? { what: T(v.whatKey) } : v)}</li>`).join('');
+  $('#pull-count').textContent = T('pull_count', { c: counts.closed, r: counts.returned });
+  $('#task-count').textContent = T('task_count', { s: counts.share, f: counts.forward, v: counts.save });
+  $('#frames').innerHTML = Object.entries(frames).map(([k, f]) => `<tr><td>${T('m_' + k)}</td><td>${Math.round(f.last)}</td><td>${Math.round(f.worst)}</td><td>${f.n}</td></tr>`).join('');
+}
+
+/* ---- animation: transform and opacity only ---- */
+function move(el, to, ms, ease = 'var(--settle)') {
+  const from = {}; const cs = getComputedStyle(el);
+  for (const k of Object.keys(to)) from[k] = cs[k];
+  el.getAnimations().forEach((a) => a.cancel());
+  Object.assign(el.style, to);
+  if (!ms || less()) return Promise.resolve();
+  const curve = ease === 'var(--settle)' ? 'cubic-bezier(.215,.61,.355,1)' : ease === 'var(--page)' ? 'cubic-bezier(.2,.75,.2,1)' : ease;
+  const a = el.animate([from, to], { duration: ms, easing: curve });
+  return a.finished.then(() => true, () => false);
+}
+const stopAll = (...els) => els.forEach((el) => { if (!el) return; const cs = getComputedStyle(el); const t = cs.transform, o = cs.opacity; el.getAnimations().forEach((a) => a.cancel()); el.style.transform = t; el.style.opacity = o; });
+
+/* ---- photographs: the person's own, never uploaded ---- */
+const photos = []; // { w, h, mp, thumb, asis, small, file... }
+function canvasBlob(bmp, long, q) {
+  const k = Math.min(1, long / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  return new Promise((ok, no) => c.toBlob((b) => (b ? ok({ blob: b, url: URL.createObjectURL(b), w: c.width, h: c.height }) : no(new Error('toBlob'))), 'image/jpeg', q));
+}
+async function addFiles(list) {
+  if (!list.length) return;
+  snack(T('reading'), 60000);
+  let failed = false;
+  for (const file of list) {
+    try {
+      const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+      // re-encoded copies, so a shared picture carries no place and no camera data
+      const p = {
+        w: bmp.width, h: bmp.height, mp: bmp.width * bmp.height / 1e6,
+        thumb: await canvasBlob(bmp, Math.min(900, Math.ceil(280 * (devicePixelRatio || 1))), .82),
+        asis: await canvasBlob(bmp, 4096, .9),
+        small: await canvasBlob(bmp, 2048, .82),
+      };
+      bmp.close();
+      photos.push(p);
+    } catch (e) { failed = true; }
+  }
+  snack(failed ? T('bad_file') : '', failed ? 3000 : 0);
+  renderChat(); renderChecklist();
+  $('#thread-wrap').scrollTop = 1e6;
+  $('#panel').classList.remove('open');
+}
+const fullOf = (p) => (set.cap === '2048' ? p.small : p.asis);
+
+function renderChecklist() {
+  const need = [
+    ['need_tall', photos.some((p) => p.h / p.w >= 1.5)],
+    ['need_wide', photos.some((p) => p.w / p.h >= 1.5)],
+    ['need_big', photos.some((p) => p.mp >= 11.5)],
+  ];
+  $('#checklist').innerHTML = need.map(([k, ok]) => `<li>${T(k)}: ${T(ok ? 'have' : 'missing')}</li>`).join('')
+    + photos.map((p) => `<li class="quiet">${p.w}×${p.h}, ${num(p.mp.toFixed(1))} Мп</li>`).join('');
+  $('#choose').textContent = T(photos.length ? 'add_more' : 'choose');
+}
+
+/* ---- the chat underneath ---- */
+let taskOn = false;
+function renderChat() {
+  const ios = set.platform === 'ios';
+  $('#chat-hd').className = 'hd' + (ios ? ' centred' : '');
+  $('#chat-hd').innerHTML = `${ib(ios ? 'arrow_back_ios_new' : 'arrow_back', T('back'), 'nothing')}${ios ? '' : '<span class="av" aria-hidden="true">О</span>'}<span class="names"><b>${T('oche')}</b><span class="sub">${T('online')}</span></span>${ios ? '<span class="av end" aria-hidden="true">О</span>' : ''}`;
+  $('[data-act=nothing]', $('#chat-hd')).disabled = true;
+  const bubble = (text, time) => `<div class="msg"><div class="bubble">${text}<span class="time">${time}</span></div></div>`;
+  const widest = Math.min(260, Math.floor(($('#thread').clientWidth - 16) * .82) - 8);
+  const shots = photos.map((p, i) => {
+    let w = widest, h = w * p.h / p.w;
+    if (h > 320) { h = 320; w = h * p.w / p.h; }
+    const cap = i === 0 ? '<div class="cap">Имрӯз нон пухтам</div>' : '';
+    return `<div class="msg"><div class="bubble media"><button type="button" class="photo-btn" data-photo="${i}" style="width:${w.toFixed(2)}px;height:${h.toFixed(2)}px" aria-label="${T('photo')}, 12:40"><img src="${p.thumb.url}" alt=""><span class="chip">12:40</span></button>${cap}</div></div>`;
+  }).join('');
+  const empty = `<div class="msg"><div class="bubble empty-card"><p>${T('empty_title')}</p><button type="button" class="filled" data-act="choose">${T('choose')}</button></div></div>`;
+  $('#thread').innerHTML = `<p class="day">${T('today')}</p>${bubble('Хайр писарам. Бобот пурсид, кай меоӣ', '09:02')}${photos.length ? shots : empty}${bubble('Ба ту ҳам мефиристодам, агар мерасид', '12:41')}${taskOn ? `<p class="task" role="status">${T('task_card')}</p>` : ''}`;
+  $('#composer').innerHTML = `${ib('attach_file', T('attach'), 'choose')}<span class="field" aria-hidden="true">${T('message')}</span><span class="ib" aria-hidden="true">${icon('mic')}</span>`;
+}
+
+/* ---- sheet and snack ---- */
+let snackTimer = 0, sheet = null;
+function snack(text, ms = 3000) {
+  $('.snack', phone)?.remove(); clearTimeout(snackTimer);
+  if (!text) return;
+  const el = document.createElement('div'); el.className = 'snack'; el.setAttribute('role', 'status'); el.textContent = text;
+  phone.append(el);
+  if (!less()) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 120 });
+  snackTimer = setTimeout(() => el.remove(), ms);
+}
+function openSheet(title, body) {
+  closeSheet(true);
+  const back = document.activeElement;
+  sheet = document.createElement('div'); sheet.className = 'sheet-wrap';
+  sheet.innerHTML = `<div class="sheet-dark"></div><div class="sheet" role="dialog" aria-modal="true" aria-label="${title}"><div class="sheet-head"><h2>${title}</h2>${ib('close', T('close'), 'close-sheet')}</div>${body}</div>`;
+  sheet.back = back;
+  phone.append(sheet);
+  if (!less()) {
+    $('.sheet', sheet).animate([{ transform: 'translateY(100%)' }, { transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.215,.61,.355,1)' });
+    $('.sheet-dark', sheet).animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260 });
+  }
+  $('[data-act=close-sheet]', sheet).focus({ preventScroll: true });
+}
+function closeSheet(now) {
+  if (!sheet) return;
+  const s = sheet; sheet = null;
+  s.back?.focus?.({ preventScroll: true });
+  if (now || less()) { s.remove(); return; }
+  const o = { duration: 200, easing: 'cubic-bezier(.215,.61,.355,1)', fill: 'forwards' };
+  $('.sheet-dark', s).animate([{ opacity: 1 }, { opacity: 0 }], o);
+  $('.sheet', s).animate([{ transform: 'none' }, { transform: 'translateY(100%)' }], o).finished.then(() => s.remove());
+}
+
+/* ---- the viewer ---- */
+let V = null; // the open viewer
+const MAX = 4, GIVE = .1;
+
+function openViewer(i) {
+  if (V) return;
+  const p = photos[i], trial = set.mode === 'trial', ios = set.platform === 'ios';
+  const tile = $(`[data-photo="${i}"]`);
+  const el = document.createElement('div');
+  el.className = `viewer ${trial ? 'trial' : 'today'}${ios && trial ? ' full' : ''}`;
+  el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', T('photo'));
+  V = { el, p, i, tile, trial, s: 1, x: 0, y: 0, born: performance.now(), pointers: new Map(), mode: null, closing: false, today: !trial };
+  el.innerHTML = `<div class="v-shade"></div>
+    <header class="hd${ios ? ' centred' : ''}"></header>
+    <div class="stage${trial ? '' : ' today'}"></div>
+    <div class="v-foot">${i === 0 ? '<p class="v-cap">Имрӯз нон пухтам</p>' : ''}<div class="two"></div></div>`;
+  phone.append(el);
+  V.hd = $('.hd', el); V.stage = $('.stage', el); V.shade = $('.v-shade', el); V.foot = $('.v-foot', el);
+  renderBars();
+  $('#chat').inert = true;
+  try { history.pushState({ viewer: 1 }, ''); V.pushed = true; } catch (e) { V.pushed = false; }
+  note('e_open', { w: fullOf(p).w, h: fullOf(p).h });
+
+  if (!trial) {
+    // As drawn today: the page slides in and the photo is simply in it.
+    V.stage.innerHTML = `<img src="${fullOf(p).url}" alt="${T('photo')}">`;
+    V.img = $('img', V.stage);
+    layout();
+    mStart('open');
+    move($('#chat'), { transform: 'translateX(0px)' }, 0);
+    $('#chat').animate([{ transform: 'none' }, { transform: 'translateX(-33%)' }], { duration: less() ? 0 : 320, easing: 'cubic-bezier(.2,.75,.2,1)' });
+    el.style.transform = 'translateX(100%)';
+    move(el, { transform: 'translateX(0px)' }, 320, 'var(--page)').then(() => mStop('open'));
+    if (less()) mStop('open');
+    wireViewer();
+    focusBack();
+    return;
+  }
+
+  const img = new Image();
+  img.className = 'vphoto'; img.alt = T('photo'); img.src = p.thumb.url; img.draggable = false;
+  V.img = img;
+  V.stage.innerHTML = `<button type="button" class="hit" aria-label="${T('photo')}. ${T('zoom_in')}"></button>`;
+  V.stage.append(img);
+  layout();
+  wireViewer();
+  const grow = set.grow === 'on' && !less();
+  const from = grow ? tileTransform() : null;
+  const name = from ? 'grow' : 'open';
+  mStart(name);
+  const bars = [V.shade, V.hd, V.foot];
+  bars.forEach((b) => { b.style.opacity = 0; });
+  let arrived;
+  if (from) {
+    tile.classList.add('out');
+    img.style.transform = from;
+    getComputedStyle(img).transform;
+    arrived = move(img, { transform: 'translate(0px, 0px) scale(1)' }, 260);
+    bars.forEach((b) => move(b, { opacity: '1' }, 260));
+  } else {
+    bars.forEach((b) => move(b, { opacity: '1' }, 120));
+    arrived = move(img, { opacity: '1' }, 0);
+    if (!less()) img.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 120 });
+    arrived = new Promise((ok) => setTimeout(ok, less() ? 0 : 120));
+  }
+  const mine = V;
+  arrived.then(() => { mStop(name); putFull(mine); });
+  focusBack();
+}
+
+/* The full picture goes in when the small one rests. */
+async function putFull(mine) {
+  const full = new Image();
+  full.src = fullOf(mine.p).url; full.alt = T('photo'); full.draggable = false; full.className = 'vphoto';
+  try { await full.decode(); } catch (e) { return; }
+  const swap = () => {
+    if (V !== mine || mine.closing) return;
+    if (mine.pointers.size || running.has('tap') || running.has('settle')) { setTimeout(swap, 120); return; }
+    mStart('swap');
+    full.style.cssText = mine.img.style.cssText;
+    mine.img.replaceWith(full); mine.img = full; mine.full = true;
+    requestAnimationFrame(() => mStop('swap'));
+  };
+  swap();
+}
+
+function focusBack() { $('.hd [data-act=back]', V.el)?.focus({ preventScroll: true }); }
+
+function renderBars() {
+  const ios = set.platform === 'ios';
+  const zoomed = V.today ? V.stage.classList.contains('zoomed') : V.s > 1.01;
+  const shareIcon = ios ? 'ios_share' : 'share';
+  const corner = V.trial && set.share === 'b'
+    ? ib(shareIcon, T('share'), 'share')
+    : ib(zoomed ? 'fullscreen_exit' : 'zoom_in', T(zoomed ? 'zoom_out' : 'zoom_in'), 'zoom');
+  V.hd.innerHTML = `${ib(ios ? 'arrow_back_ios_new' : 'arrow_back', T('back'), 'back')}<span class="names"><b>${T('oche')}</b><span class="sub">${T('today')}, 12:40</span></span><span class="end">${corner}</span>`;
+  V.corner = zoomed;
+  const three = V.trial && set.share === 'a';
+  const two = $('.two', V.foot);
+  two.classList.toggle('three', three);
+  two.innerHTML = `<button type="button" class="btn" data-act="save">${T('save')}</button><button type="button" class="btn" data-act="forward">${T('forward')}</button>${three ? `<button type="button" class="btn" data-act="share">${T('share')}</button>` : ''}`;
+  if (three) measureWords(two);
+}
+function measureWords(two) {
+  const btns = [...two.children];
+  const rows = new Set(btns.map((b) => b.offsetTop)).size;
+  const c = document.createElement('canvas').getContext('2d'); c.font = "600 16px 'IBM Plex Sans'";
+  const list = btns.map((b) => `«${b.textContent}» ${Math.ceil(c.measureText(b.textContent).width)}`).join(', ');
+  $('#words').textContent = lang === 0
+    ? `Вариант А на ширине ${phone.clientWidth}: рядов ${rows}. Слова, px: ${list}.`
+    : `Варианти А дар паҳноии ${phone.clientWidth}: қаторҳо ${rows}. Калимаҳо, px: ${list}.`;
+  two.dataset.rows = rows;
+}
+
+/* where the photo rests at 1x, inside the stage */
+function layout() {
+  const ios = set.platform === 'ios';
+  const full = V.trial && ios;
+  V.stage.style.top = full ? '0px' : V.hd.offsetHeight + 'px';
+  V.stage.style.bottom = full ? '0px' : V.foot.offsetHeight + 'px';
+  if (!V.trial) return;
+  const sw = V.stage.clientWidth, sh = V.stage.clientHeight, ratio = V.p.w / V.p.h;
+  const w = Math.min(sw, sh * ratio), h = w / ratio;
+  V.g = { sw, sh, w, h };
+  Object.assign(V.img.style, { width: w + 'px', height: h + 'px', left: (sw - w) / 2 + 'px', top: (sh - h) / 2 + 'px' });
+}
+
+/* the transform that puts the resting photo onto its bubble; null when the bubble is not in sight */
+function tileTransform() {
+  const t = V.tile?.getBoundingClientRect(), list = $('#thread-wrap').getBoundingClientRect();
+  if (!t || !t.width || t.bottom < list.top + 8 || t.top > list.bottom - 8) return null;
+  const s = V.stage.getBoundingClientRect();
+  // the chat may be standing to the side while Back is under a finger
+  const chatX = new DOMMatrix(getComputedStyle($('#chat')).transform).m41, viewX = new DOMMatrix(getComputedStyle(V.el).transform).m41;
+  const dx = (t.left - chatX + t.width / 2) - (s.left - viewX + s.width / 2);
+  const dy = (t.top + t.height / 2) - (s.top + s.height / 2);
+  return `translate(${dx}px, ${dy}px) scale(${t.width / V.g.w})`;
+}
+
+function apply() { V.img.style.transform = `translate(${V.x}px, ${V.y}px) scale(${V.s})`; }
+function readNow() {
+  const m = new DOMMatrix(getComputedStyle(V.img).transform);
+  V.img.getAnimations().forEach((a) => a.cancel());
+  V.s = m.a; V.x = m.m41; V.y = m.m42; apply();
+}
+const bounds = (s) => ({ x: Math.max(0, (V.g.w * s - V.g.sw) / 2), y: Math.max(0, (V.g.h * s - V.g.sh) / 2) });
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const soft = (v, lim) => (Math.abs(v) <= lim ? v : less() ? Math.sign(v) * lim : Math.sign(v) * (lim + (Math.abs(v) - lim) * .35));
+function softScale(s) {
+  if (s > MAX) return less() ? MAX : MAX * (1 + GIVE * (1 - Math.exp(-(s - MAX) / (MAX * GIVE))));
+  if (s < 1) return less() ? 1 : 1 - GIVE * (1 - Math.exp(-(1 - s) / GIVE));
+  return s;
+}
+
+/* put the photo back inside its limits, keeping the point (mx,my) where it is */
+function settle(mx = 0, my = 0, kind = 'settle', done) {
+  let s = clamp(V.s, 1, MAX);
+  if (s < 1.05) s = 1;
+  const qx = (mx - V.x) / V.s, qy = (my - V.y) / V.s, b = bounds(s);
+  const x = clamp(mx - s * qx, -b.x, b.x), y = clamp(my - s * qy, -b.y, b.y);
+  goTo(s, x, y, 180, kind, done);
+}
+function goTo(s, x, y, ms, name, done) {
+  const same = Math.abs(s - V.s) < .001 && Math.abs(x - V.x) < .5 && Math.abs(y - V.y) < .5;
+  V.s = s; V.x = x; V.y = y;
+  if (V.corner !== (s > 1.01) && set.share !== 'b') renderCorner();
+  if (same) { apply(); done?.(); return; }
+  mStart(name);
+  const mine = V;
+  move(V.img, { transform: `translate(${x}px, ${y}px) scale(${s})` }, ms).then(() => { mStop(name); if (V === mine) done?.(); });
+}
+function renderCorner() {
+  const zoomed = V.s > 1.01, b = $('.hd .end .ib', V.el);
+  if (!b) return;
+  V.corner = zoomed;
+  b.innerHTML = icon(zoomed ? 'fullscreen_exit' : 'zoom_in');
+  b.setAttribute('aria-label', T(zoomed ? 'zoom_out' : 'zoom_in'));
+}
+/* a tap: 2.5x with the touched point staying put; a second tap: all of it again */
+function tapZoom(px, py) {
+  if (V.s > 1.01) { goTo(1, 0, 0, 180, 'tap'); note('e_tap', { s: '1' }); return; }
+  const s = 2.5, b = bounds(s);
+  const qx = (px - V.x) / V.s, qy = (py - V.y) / V.s;
+  goTo(s, clamp(px - s * qx, -b.x, b.x), clamp(py - s * qy, -b.y, b.y), 180, 'tap');
+  note('e_tap', { s: num('2.5') });
+}
+
+/* ---- leaving ---- */
+function finishClose() {
+  if (!V) return;
+  const v = V; V = null;
+  v.tile?.classList.remove('out');
+  v.el.remove();
+  $('#chat').inert = false;
+  $('#chat').getAnimations().forEach((a) => a.cancel()); $('#chat').style.transform = '';
+  $('#under').getAnimations().forEach((a) => a.cancel()); $('#under').style.opacity = 0;
+  if (v.pushed && history.state?.viewer) { ignorePop++; history.back(); }
+  $(`[data-photo="${v.i}"]`)?.focus({ preventScroll: true });
+  renderResults();
+}
+/* down and out, or back into the bubble */
+function closeViewer() {
+  if (!V || V.closing) return;
+  V.closing = true;
+  if (less()) { finishClose(); return; }
+  if (V.today) { slideAway(200); return; }
+  mStart('close');
+  stopAll(V.img, V.shade, V.hd, V.foot);
+  readNow(); V.el.classList.add('free');
+  const to = set.grow === 'on' ? tileTransform() : null;
+  let ms = 200;
+  let gone;
+  if (to) {
+    V.tile.classList.add('out');
+    gone = move(V.img, { transform: to }, ms);
+  } else if (set.grow === 'on') { // the bubble has scrolled away
+    ms = 120;
+    gone = move(V.img, { opacity: '0' }, ms);
+  } else {
+    move(V.img, { opacity: '0' }, ms);
+    gone = move(V.img, { transform: `translate(${V.x}px, ${V.y + 120}px) scale(${V.s})` }, ms);
+    V.img.animate([{ opacity: 1 }, { opacity: 0 }], { duration: ms });
+  }
+  [V.shade, V.hd, V.foot].forEach((b) => move(b, { opacity: '0' }, ms));
+  gone.then(() => { mStop('close'); finishClose(); });
+}
+/* the page leaves to the right, as every page does (R1) */
+function slideAway(ms) {
+  V.closing = true;
+  if (less() || !ms) { finishClose(); return; }
+  const w = phone.clientWidth, chat = $('#chat'), under = $('#under');
+  if (!chat.style.transform) chat.style.transform = 'translateX(-33%)';
+  move(chat, { transform: 'translateX(0px)' }, ms, 'var(--page)');
+  move(under, { opacity: '0' }, ms, 'var(--page)');
+  move(V.el, { transform: `translateX(${w}px)` }, ms, 'var(--page)').then(finishClose);
+}
+let ignorePop = 0;
+addEventListener('popstate', () => {
+  if (ignorePop) { ignorePop--; return; }
+  if (sheet) { closeSheet(); try { history.pushState({ viewer: 1 }, ''); } catch (e) {} return; }
+  if (V && !V.closing) { V.pushed = false; note('e_back_btn'); if (V.today) slideAway(200); else closeViewer(); }
+});
+
+/* ---- fingers ---- */
+function wireViewer() {
+  const el = V.el, mine = V;
+  // measured from the phone and the stage's place in the layout, never from the page that moves under the finger
+  const rel = (e) => { const r = phone.getBoundingClientRect(), s = mine.stage; return { x: e.clientX - r.left - s.offsetLeft - s.offsetWidth / 2, y: e.clientY - r.top - s.offsetTop - s.offsetHeight / 2 }; };
+  const two = () => { const [a, b] = [...mine.pointers.values()]; return { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; };
+  // today's page: a tap on the photo enlarges around the middle, and the browser scrolls it
+  if (mine.today) {
+    mine.stage.addEventListener('click', () => toggleToday());
+    return;
+  }
+
+  el.addEventListener('pointerdown', (e) => {
+    if (V !== mine || mine.closing) return;
+    if (e.target.closest('button:not(.hit)')) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (mine.pointers.size >= 2) return;
+    const at = rel(e);
+    mine.pointers.set(e.pointerId, at);
+    try { el.setPointerCapture(e.pointerId); } catch (err) {}
+    if (mine.pointers.size === 1) {
+      readNow();
+      // if the photo was still growing, the black arrives with it at once
+      [mine.shade, mine.hd, mine.foot].forEach((b) => { b.getAnimations().forEach((a) => a.cancel()); b.style.opacity = 1; });
+      mine.start = at; mine.t0 = performance.now(); mine.trail = [{ ...at, t: mine.t0 }];
+      mine.base = { x: mine.x, y: mine.y };
+      mine.mode = 'wait';
+    } else {
+      cancelSingle();
+      mine.mode = 'pinch';
+      const t = two();
+      readNow();
+      mine.pinch = { d: t.d, s: mine.s, qx: (t.x - mine.x) / mine.s, qy: (t.y - mine.y) / mine.s, mx: t.x, my: t.y };
+      mStart('pinch');
+    }
+  });
+
+  function cancelSingle() {
+    if (mine.mode === 'pull') { mine.el.classList.remove('free'); [mine.shade, mine.hd, mine.foot].forEach((b) => { b.style.opacity = 1; }); mine.x = mine.base.x; mine.y = mine.base.y; apply(); mStop('pull'); }
+    if (mine.mode === 'back') { mine.el.style.transform = ''; $('#chat').style.transform = ''; $('#under').style.opacity = 0; mStop('back'); }
+    if (mine.mode === 'pan') mStop('pan');
+  }
+
+  el.addEventListener('pointermove', (e) => {
+    if (V !== mine || !mine.pointers.has(e.pointerId)) return;
+    const at = rel(e);
+    mine.pointers.set(e.pointerId, at);
+    if (mine.mode === 'pinch') {
+      if (mine.pointers.size < 2) return;
+      const t = two(), P = mine.pinch;
+      mine.s = softScale(P.s * t.d / P.d);
+      mine.x = t.x - mine.s * P.qx; mine.y = t.y - mine.s * P.qy;
+      P.mx = t.x; P.my = t.y;
+      apply();
+      return;
+    }
+    const now = performance.now();
+    mine.trail.push({ ...at, t: now });
+    while (mine.trail.length > 2 && now - mine.trail[0].t > 100) mine.trail.shift();
+    const dx = at.x - mine.start.x, dy = at.y - mine.start.y;
+    if (mine.mode === 'wait') {
+      if (Math.hypot(dx, dy) < 10) return;
+      if (mine.s > 1.01) { mine.mode = 'pan'; mStart('pan'); }
+      else if (dy > 0 && dy > Math.abs(dx)) { mine.mode = 'pull'; mine.el.classList.add('free'); mStart('pull'); }
+      else if (dx > 0 && dx >= Math.abs(dy)) {
+        mine.mode = 'back';
+        if (!less()) { mStart('back'); }
+      } else mine.mode = 'dead';
+    }
+    if (mine.mode === 'pan') {
+      const b = bounds(mine.s);
+      mine.x = soft(mine.base.x + dx, b.x); mine.y = soft(mine.base.y + dy, b.y);
+      apply();
+    } else if (mine.mode === 'pull') {
+      if (less()) return; // nothing follows
+      mine.x = mine.base.x + dx; mine.y = mine.base.y + dy;
+      apply();
+      const o = 1 - clamp(dy / 300, 0, 1);
+      mine.shade.style.opacity = o; mine.hd.style.opacity = o; mine.foot.style.opacity = o;
+    } else if (mine.mode === 'back') {
+      if (less()) return;
+      const w = phone.clientWidth, x = Math.max(0, dx), q = x / w;
+      el.style.transform = `translateX(${x}px)`;
+      $('#chat').style.transform = `translateX(${(-w / 3) * (1 - q)}px)`;
+      $('#under').style.opacity = (set.theme === 'night' ? .7 : .2) * Math.min(1, (1 - q) * 3);
+    }
+  });
+
+  const end = (e, cancelled) => {
+    if (V !== mine || !mine.pointers.has(e.pointerId)) return;
+    const at = rel(e);
+    mine.pointers.delete(e.pointerId);
+    if (mine.mode === 'pinch') {
+      if (mine.pointers.size === 1) {
+        // one finger stays: it may move what is enlarged, it may never close or go back
+        const [rest] = mine.pointers.values();
+        mine.start = rest; mine.base = { x: mine.x, y: mine.y }; mine.trail = [{ ...rest, t: performance.now() }];
+        mine.mode = 'after';
+        mStop('pinch');
+        note('e_pinch', { s: num(clamp(mine.s, 1, MAX).toFixed(1)) });
+      }
+      return;
+    }
+    if (mine.pointers.size) return;
+    const mode = mine.mode; mine.mode = null;
+    const now = performance.now();
+    const dx = at.x - mine.start.x, dy = at.y - mine.start.y;
+    const first = mine.trail.find((s) => now - s.t <= 100);
+    const dt = first ? now - first.t : 0;
+    const vx = dt > 8 ? (at.x - first.x) / dt * 1000 : 0, vy = dt > 8 ? (at.y - first.y) / dt * 1000 : 0;
+    if (mode === 'wait') {
+      if (!cancelled && now - mine.t0 < 500 && now - mine.born > 330) tapZoom(at.x, at.y);
+      else settle();
+    } else if (mode === 'after' || mode === 'pan') {
+      if (mode === 'pan') mStop('pan');
+      settle(mine.pinch?.mx ?? 0, mine.pinch?.my ?? 0);
+      mine.pinch = null;
+    } else if (mode === 'pull') {
+      mStop('pull');
+      const close = !cancelled && dy > 0 && vy > -700 && (dy > 100 || vy > 700);
+      note(close ? 'e_pull_close' : 'e_pull_back', { d: Math.round(dy), v: Math.round(vy) });
+      if (close) { counts.closed++; closeViewer(); return; }
+      counts.returned++;
+      mine.el.classList.remove('free');
+      [mine.shade, mine.hd, mine.foot].forEach((b) => move(b, { opacity: '1' }, 180));
+      goTo(1, 0, 0, 180, 'ret');
+    } else if (mode === 'back') {
+      mStop('back');
+      const w = phone.clientWidth, x = Math.max(0, dx), vw = vx / w;
+      const go = !cancelled && vw > -1 && (x > w / 3 || vw > 1);
+      note(go ? 'e_back_gone' : 'e_back_stay');
+      if (go) slideAway(Math.max(80, 200 * (1 - x / w)));
+      else {
+        const ms = Math.max(120, 320 * x / w);
+        move(el, { transform: 'translateX(0px)' }, ms, 'var(--page)');
+        move($('#chat'), { transform: `translateX(${-w / 3}px)` }, ms, 'var(--page)');
+        move($('#under'), { opacity: String(set.theme === 'night' ? .7 : .2) }, ms, 'var(--page)').then(() => {
+          // put the chat back under the viewer as it was: a pull down must show it standing still
+          if (V !== mine || mine.mode === 'back' || mine.closing) return;
+          for (const n of [$('#chat'), $('#under')]) n.getAnimations().forEach((a) => a.cancel());
+          $('#chat').style.transform = ''; $('#under').style.opacity = 0;
+        });
+      }
+    } else if (mine.s !== 1) settle();
+  };
+  el.addEventListener('pointerup', (e) => end(e, false));
+  el.addEventListener('pointercancel', (e) => end(e, true));
+
+  // a trackpad pinch, or ctrl and the wheel, for a computer
+  let wheelTimer = 0;
+  mine.stage.addEventListener('wheel', (e) => {
+    if (!e.ctrlKey) return;
+    e.preventDefault();
+    const at = rel(e);
+    const qx = (at.x - mine.x) / mine.s, qy = (at.y - mine.y) / mine.s;
+    mine.s = clamp(mine.s * Math.exp(-e.deltaY / 100), 1, MAX);
+    mine.x = at.x - mine.s * qx; mine.y = at.y - mine.s * qy;
+    apply(); clearTimeout(wheelTimer);
+    wheelTimer = setTimeout(() => V === mine && settle(at.x, at.y), 150);
+  }, { passive: false });
+  // keyboard: Enter or Space on the photo is a tap in the middle
+  $('.hit', el).addEventListener('click', (e) => { if (e.detail === 0) tapZoom(0, 0); });
+}
+
+function toggleToday() {
+  const on = !V.stage.classList.contains('zoomed');
+  V.stage.classList.toggle('zoomed', on);
+  if (on) { V.stage.scrollLeft = (V.stage.scrollWidth - V.stage.clientWidth) / 2; V.stage.scrollTop = (V.stage.scrollHeight - V.stage.clientHeight) / 2; }
+  const b = $('.hd .end .ib', V.el);
+  b.innerHTML = icon(on ? 'fullscreen_exit' : 'zoom_in'); b.setAttribute('aria-label', T(on ? 'zoom_out' : 'zoom_in'));
+  note('e_tap', { s: on ? num('2.5') : '1' });
+}
+
+/* ---- the buttons ---- */
+function pressed(what) {
+  note('e_press', { whatKey: what });
+  if (taskOn) { counts[what]++; taskOn = false; renderChat(); renderResults(); }
+}
+function standIn(why) {
+  openSheet(T('stand_title'), `<p>${T('stand_body')}</p><p>${T(why)}</p>`);
+}
+async function share() {
+  const pic = fullOf(V.p);
+  const why = isSecureContext ? 'why_none' : 'why_insecure';
+  let file = null;
+  try { file = new File([pic.blob], 'sakina-foto.jpg', { type: 'image/jpeg' }); } catch (e) {}
+  if (file && navigator.share && navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); snack(T('shared_snack')); }
+    catch (e) { if (e.name !== 'AbortError') standIn(why); }
+  } else standIn(why);
+}
+function forwardSheet() {
+  const rows = [['saved_chat', 'cobalt', '', 'bookmark'], ['Оила', 'ochre', 'О'], ['Зарина Раҳимова', 'cobalt', 'З'], ['Бригада Химки', 'ochre', 'Б']];
+  openSheet(T('forward'), rows.map(([n, g, l, ic]) => `<button type="button" class="row" data-act="send-to" data-name="${W[n] ? T(n) : n}"><span class="av ${g}">${ic ? icon(ic) : l}</span>${W[n] ? T(n) : n}</button>`).join(''));
+}
+
+document.addEventListener('click', (e) => {
+  if (e.target.closest('.sheet-dark')) { closeSheet(); return; }
+  const tile = e.target.closest('[data-photo]');
+  if (tile) { openViewer(+tile.dataset.photo); return; }
+  const b = e.target.closest('[data-act]');
+  if (!b) return;
+  const act = b.dataset.act;
+  if (act === 'choose') $('#files').click();
+  else if (act === 'close-sheet') closeSheet();
+  else if (act === 'send-to') { const name = b.dataset.name; closeSheet(); snack(T('sent_snack', { name })); }
+  else if (V && !V.closing) {
+    if (performance.now() - V.born < 330 && act !== 'back') return; // a new page takes no taps yet
+    if (act === 'back') { note('e_back_btn'); if (V.today) slideAway(200); else closeViewer(); }
+    else if (act === 'zoom') { if (V.today) toggleToday(); else { readNow(); tapZoom(0, 0); } }
+    else if (act === 'save') { pressed('save'); snack(T('saved_snack')); }
+    else if (act === 'forward') { pressed('forward'); forwardSheet(); }
+    else if (act === 'share') { pressed('share'); share(); }
+  }
+});
+addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  if (sheet) closeSheet();
+  else if ($('#panel').classList.contains('open')) $('#panel').classList.remove('open');
+  else if (V && !V.closing) { note('e_back_btn'); if (V.today) slideAway(200); else closeViewer(); }
+});
+// an iPhone would otherwise enlarge the whole page under two fingers
+for (const n of ['gesturestart', 'gesturechange']) phone.addEventListener(n, (e) => e.preventDefault());
+
+$('#files').addEventListener('change', (e) => { const list = [...e.target.files]; e.target.value = ''; addFiles(list); });
+$('#choose').addEventListener('click', () => $('#files').click());
+$('#task').addEventListener('click', () => { taskOn = true; renderChat(); $('#panel').classList.remove('open'); $('#thread-wrap').scrollTop = 1e6; });
+$('#open-panel').addEventListener('click', () => { if (V) finishClose(); $('#panel').classList.add('open'); renderResults(); });
+$('#close-panel').addEventListener('click', () => $('#panel').classList.remove('open'));
+$('#lang').addEventListener('click', () => { lang = 1 - lang; render(); });
+document.querySelectorAll('.seg[data-set]').forEach((seg) => seg.addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-v]');
+  if (!b) return;
+  set[seg.dataset.set] = b.dataset.v;
+  render();
+}));
+
+function render() {
+  if (V) finishClose();
+  closeSheet(true);
+  document.documentElement.dataset.theme = set.theme;
+  document.documentElement.lang = lang ? 'tg' : 'ru';
+  phone.dataset.platform = set.platform;
+  phone.style.width = set.width + 'px'; phone.style.height = HEIGHT[set.width] + 'px';
+  document.querySelectorAll('[data-t]').forEach((el) => { el.textContent = T(el.dataset.t); });
+  $('#lang').textContent = lang ? 'Русский' : 'Тоҷикӣ';
+  document.querySelectorAll('.seg[data-set] button').forEach((b) => b.setAttribute('aria-pressed', String(set[b.closest('.seg').dataset.set] === b.dataset.v)));
+  $('#words').textContent = '';
+  renderChat(); renderChecklist(); renderResults();
+  $('#thread-wrap').scrollTop = 1e6;
+}
+let lastW = innerWidth, lastH = innerHeight;
+addEventListener('resize', () => {
+  if (innerWidth === lastW && Math.abs(innerHeight - lastH) < 1) return;
+  const turned = innerWidth !== lastW;
+  lastW = innerWidth; lastH = innerHeight;
+  if (V && !turned) { if (V.trial && !V.closing) { V.s = 1; V.x = 0; V.y = 0; layout(); apply(); } return; } // a browser bar came or went
+  if (V) finishClose();
+  renderChat();
+});
+render();
+})();
+</script>
+</body>
+</html>

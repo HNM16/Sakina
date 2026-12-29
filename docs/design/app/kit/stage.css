@@ -1,0 +1,55 @@
+/* The bench around the phone. Not part of the app's design. */
+html, body { margin: 0; height: 100%; }
+body { font-family: 'IBM Plex Sans', system-ui, sans-serif; background: #d9dde3; color: #14202f; }
+#stage { display: grid; grid-template-columns: minmax(0, 1fr) 360px; height: 100dvh; }
+#phone { position: relative; overflow: hidden; width: 390px; height: min(844px, calc(100dvh - 48px)); margin: auto; border-radius: 28px; isolation: isolate; }
+#gallery { overflow: auto; background: #fff; padding: 20px; font-size: 14px; }
+#gallery h2 { font-size: 14px; font-weight: 600; margin: 20px 0 6px; }
+#gallery .row { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+#gallery button { font: inherit; border: 0; background: #edf0f4; color: inherit; padding: 7px 11px; border-radius: 7px; cursor: pointer; text-align: start; }
+#gallery button:focus-visible { outline: 2px solid #127d87; outline-offset: 2px; }
+#gallery button[aria-pressed=true] { background: #14202f; color: #fff; }
+#gallery .scr { display: block; width: 100%; background: none; padding: 6px 8px; }
+#gallery .scr:hover { background: #edf0f4; }
+#gallery .scr small { display: block; color: #55637a; }
+.missing-screen { display: grid; place-items: center; height: 100%; font: 14px monospace; background: #402; color: #fff; }
+
+#phone > .page { position: absolute; inset: 0; }
+#phone .overlay { position: absolute; z-index: 30; }
+#phone .scrim { position: absolute; inset: 0; z-index: 25; }
+
+/* The browser keeps its own side-swipe to itself: a drag to the right is Sakina's Back (kit.js). */
+html, body, #phone { overscroll-behavior-x: none; }
+#phone, #phone > .page, #phone > .page .body, #phone > .hold { touch-action: pan-y pinch-zoom; }
+/* A sheet is pulled down by its head. */
+#phone > .overlay.kind-sheet .sheet-head { touch-action: none; }
+/* A page that has just arrived takes no taps, and neither does what a sheet has just uncovered: a second
+   tap presses nothing there. A veil takes them (runtime.js, hold). While the strip runs it lies over the
+   pages only, because the tab bar turns it. When nothing moves it is hidden: even clear, it would have the
+   browser draw what lies under it in other layers. */
+#phone > .hold { display: block; visibility: hidden; position: absolute; inset: 0; z-index: 60; }
+#phone[data-moving] > .hold { visibility: visible; }
+#phone[data-moving=strip] > .hold { z-index: 9; }
+
+/* A page that waits lies under the page in front, whichever was put in first (runtime.js, «a page that waits»). */
+#phone > .page.leaving.ready { z-index: -1; }
+
+/* On a phone, or when bare: the app and nothing else. */
+@media (max-width: 760px) { #stage { display: block; } #gallery { display: none; } #phone { width: 100vw; height: 100dvh; border-radius: 0; margin: 0; } }
+body.bare #stage { display: block; } body.bare #gallery { display: none; } body.bare #phone { width: 100vw; height: 100dvh; border-radius: 0; margin: 0; }
+
+/* The bundled file's own first page (start.js). Bench, in the app's colours. */
+.bench-start { position: absolute; inset: 0; z-index: 90; display: flex; flex-direction: column; justify-content: space-between; gap: 32px; overflow: auto; background: var(--ground); color: var(--ink); padding: calc(var(--inset-top) + 40px) var(--gutter) calc(var(--inset-bottom) + 24px); }
+.bench-start h1 { margin: 0 0 12px; outline: none; }
+.bench-start p { margin: 0; color: var(--ink-2); text-wrap: pretty; }
+.bench-start h2 { margin: 32px 0 8px; }
+.bench-look, .bench-go { display: grid; gap: 8px; }
+.bench-look { grid-template-columns: 1fr 1fr; }
+.bench-colors + .bench-look { margin-top: 12px; }
+.bench-colors { display: grid; }
+.bench-colors button { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 12px; margin: 0 -12px; border: 0; border-radius: var(--r-field, 12px); background: none; color: var(--ink); text-align: start; }
+.bench-colors button[aria-pressed=true] { background: var(--raised); font-weight: 600; }
+.bench-colors i { flex: none; width: 22px; height: 22px; border-radius: 50%; }
+.bench-here { padding: 8px var(--gutter) 32px; }
+.bench-here h2 { margin: 16px 0 8px; color: var(--ink-2); }
+.bench-go p { padding-top: 4px; }

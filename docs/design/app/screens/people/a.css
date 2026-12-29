@@ -1,0 +1,44 @@
+/* People and discovery, employee A. No colour, no type size. */
+.people-stack { display: flex; flex-direction: column; gap: 8px; }
+
+/* Three columns; two when large text would not fit three. */
+.people-media { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(calc(88px * var(--ts)), calc((100% - 8px) / 3)), 1fr)); gap: 4px; padding: 0 var(--gutter); }
+.people-media > .photo { width: 100%; }
+/* A third of a phone is too narrow for the arrow and the size side by side. */
+/* Too small for two chips: the size until it is downloaded, the length after. */
+.people-media > .photo:not(.here) > .chip.length { display: none; }
+#phone .people-media .chip.get { flex-direction: column; gap: 2px; max-width: calc(100% - 4px); padding: 4px 6px; white-space: nowrap; }
+
+/* What is known about a stranger, one thought: the lines sit close. */
+.people-facts { display: flex; flex-direction: column; gap: 4px; padding-bottom: 16px; }
+
+/* The list runs under the button here, so the foot is one tone up and shows where it ends. */
+#phone [data-screen="people/add"] > .foot { background: var(--bar); }
+#phone .people-foot > .people-said { color: var(--ink); }
+/* The crosses end where the name field above them ends; the touch area keeps its size. */
+[data-screen="people/create-group"] .row .ib { margin-right: -12px; }
+/* The line under a name may hold the hour there; at large text it takes a third line, not a cut. */
+[data-screen="people/new-chat"] .row-sub.two, [data-screen="people/room"] .row-sub.two { display: block; }
+/* The names here are people, as they are in every other list. */
+[data-screen="people/add"] .people-list .row-title { font-weight: 600; }
+
+.people-form { display: flex; flex-direction: column; gap: 20px; padding: 8px var(--gutter) 16px; }
+.people-name { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 12px; align-items: end; }
+#phone .people-blank { background: var(--raised); color: var(--mountain); }
+
+.people-invite { display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 8px var(--gutter) 16px; text-align: center; }
+.people-invite > p, .people-code { max-width: 300px; color: var(--ink-2); }
+#phone .people-linkline { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; max-width: 100%; padding: 4px 8px; border-radius: var(--r-control); text-align: center; }
+#phone .people-linkline:active { background: var(--raised); }
+.people-linkline > span { min-width: 0; }
+/* A short phone: the code gives up some width so the link stays in sight. */
+@media (max-height: 640px) { #phone .people-invite > .people-qr { width: 200px; } }
+/* the smallest phone: the row under the note must show above the button, or nobody scrolls to it */
+@media (max-height: 600px) { #phone .people-invite > .people-qr { width: 168px; } }
+
+/* The fifth name is cut in half: it shows there is more. */
+.people-pick { max-height: 244px; overflow-y: auto; overscroll-behavior: contain; margin: 12px -20px 0; }
+#phone .people-pick .row { padding-inline: 20px; }
+/* Large text on a short phone: keep two names in view and let the dialog scroll. */
+.people-pick:has(> :nth-child(3)) { min-height: calc(110px * var(--ts)); }
+@media (max-height: 639px) { .people-pick { max-height: max(188px, calc(110px * var(--ts))); } }

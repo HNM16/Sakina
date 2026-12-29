@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The downloaded files, and nothing else. The folder is the one
+     lib/src/media_service.dart writes to. -->
+<paths>
+    <cache-path name="media" path="media/"/>
+</paths>

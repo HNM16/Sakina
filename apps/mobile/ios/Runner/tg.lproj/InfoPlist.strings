@@ -1,0 +1,6 @@
+"CFBundleDisplayName" = "Сакина";
+"NSCameraUsageDescription" = "Барои акс гирифтан ва хондани QR-кодҳо.";
+"NSPhotoLibraryUsageDescription" = "Барои интихоби акс ё видео ва фиристодани он.";
+"NSPhotoLibraryAddUsageDescription" = "Барои нигоҳ доштани акс ва видео аз сӯҳбатҳо дар байни аксҳои шумо.";
+"NSMicrophoneUsageDescription" = "Барои сабти овоз, вақте ки худатон сабтро оғоз мекунед.";
+"NSAppleMusicUsageDescription" = "Барои интихоби мусиқӣ ва фиристодани он.";

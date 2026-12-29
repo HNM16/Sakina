@@ -1,0 +1,36 @@
+/* Android's own sizes, corners and springs. Owned by the Android manager: read it, use the
+   names, change nothing. No colour here. Why each number: docs/design/reports/android-audit.md */
+#phone[data-platform=android] {
+  /* Google's current sizes, over the kit's 56, 60, 14 and 22 */
+  --bar-h: 64px; --tabbar-h: 64px;
+  --r-control: 16px; --r-sheet: 28px;
+
+  /* A control says two things with its corner. Held down: it tightens. Switched on: it is round. */
+  --a-held: 8px;        /* controls up to 56 tall */
+  --a-held-big: 12px;   /* taller than 56: the keys of a call */
+  --a-on: 999px;
+
+  /* Google's standard spring (damping .9; stiffness 1400, 700, 300), cut off at the target so that
+     nothing ever passes its end: brand rule 3. Written as one curve, within 0.65 % of the way of the cut
+     spring: a single curve is what Safari, too, can run off the main thread. Colour and fading have no
+     weight: damping 1, and their curve is within 1.8 %. */
+  --a-fast: 150ms;      /* a small thing: a thumb, a tick, a corner */
+  --a-base: 210ms;      /* part of the screen */
+  --a-slow: 320ms;      /* the whole width: a page. A sheet has the voted times, 260 and 200, from kit.css */
+  --a-spring: cubic-bezier(.24, .142, .25, .998);
+  --a-fade: 130ms;      /* anything on a control */
+  --a-fade-slow: 190ms; /* a scrim, a bar's tone */
+  --a-ease: cubic-bezier(.3, .48, .15, .995);
+
+  --a-shape: var(--a-fast); /* a corner on its way; none on a slow phone, see below */
+}
+/* The narrowest phone and a turned one keep the height they had. Not asked of the height alone:
+   the keyboard makes a phone short, and the bar must not jump when it opens. */
+@media (max-width: 343px), (orientation: landscape) and (max-height: 480px) {
+  #phone[data-platform=android] { --bar-h: 56px; --tabbar-h: 60px; }
+}
+/* 3 GB of memory: the corner still changes, but in one step (0-base.js sets data-slow). */
+#phone[data-platform=android][data-slow] { --a-shape: 0ms; }
+@media (prefers-reduced-motion: reduce) {
+  #phone[data-platform=android] { --a-fast: 0ms; --a-base: 0ms; --a-slow: 0ms; --a-fade: 0ms; --a-fade-slow: 0ms; --a-shape: 0ms; }
+}

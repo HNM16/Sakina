@@ -1,0 +1,3 @@
+ALTER TABLE "devices" ADD COLUMN "handle" uuid DEFAULT gen_random_uuid() NOT NULL;--> statement-breakpoint
+CREATE INDEX "messages_file_idx" ON "messages" USING btree (("payload" ->> 'key')) WHERE "messages"."payload" ->> 'key' IS NOT NULL;--> statement-breakpoint
+CREATE INDEX "messages_thumb_idx" ON "messages" USING btree (("payload" ->> 'thumb_key')) WHERE "messages"."payload" ->> 'thumb_key' IS NOT NULL;

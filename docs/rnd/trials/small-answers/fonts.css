@@ -1,0 +1,5 @@
+/* Copied from docs/design/app/kit/fonts.css on 27 December 2026. The paths reach the fonts already in the repository. */
+@font-face { font-family: 'IBM Plex Sans'; font-weight: 400; src: url('../../../../apps/mobile/assets/fonts/IBMPlexSans-Regular.ttf'); }
+@font-face { font-family: 'IBM Plex Sans'; font-weight: 500; src: url('../../../../apps/mobile/assets/fonts/IBMPlexSans-Medium.ttf'); }
+@font-face { font-family: 'IBM Plex Sans'; font-weight: 600; src: url('../../../../apps/mobile/assets/fonts/IBMPlexSans-SemiBold.ttf'); }
+@font-face { font-family: 'IBM Plex Sans'; font-weight: 700; src: url('../../../../apps/mobile/assets/fonts/IBMPlexSans-Bold.ttf'); }

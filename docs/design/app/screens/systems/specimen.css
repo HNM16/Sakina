@@ -1,0 +1,22 @@
+/* Only for looking at the kit. Departments do not use these classes. */
+.spec-cap { padding: 6px var(--gutter); }
+.spec-pad { padding: 0 var(--gutter); }
+.spec-stack > * + * { margin-top: 8px; }
+.spec-swatches { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px 6px; padding: 0 var(--gutter); }
+.spec-sw { display: flex; align-items: center; gap: 5px; min-width: 0; }
+.spec-sw > i { flex: none; width: 20px; height: 20px; border-radius: 4px; box-shadow: 0 0 0 1px var(--mountain); }
+.spec-tones { margin-top: 10px; padding: 8px; background: var(--chat); }
+.spec-type { padding: 4px var(--gutter); }
+.spec-line { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; padding: 8px var(--gutter); }
+.spec-cell { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 48px; }
+.spec-state { padding: 6px 0 3px; }
+.spec-trio { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 8px; }
+.spec-trio > .btn:nth-child(3) { grid-column: 1 / -1; }
+#phone .spec-trio .btn { padding: 12px 8px; }
+.spec-trio + .btn { margin-top: 8px; }
+.spec-fab { position: relative; width: 56px; height: 56px; }
+#phone .spec-fab .fab { position: static; }
+.body.chat > .spec-thread { margin-top: 0; margin-bottom: auto; }
+.spec-composers > * { margin: 6px -8px 0; }
+#phone .spec-composers .composer { padding-bottom: 8px; }
+.spec-chatbox { background: var(--chat); padding: 8px 0; }

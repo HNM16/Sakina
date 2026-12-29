@@ -1,0 +1,107 @@
+/* iPhone: the call, photo and video, the camera. Pictures are content and run under the glass. */
+
+/* ---- the call: the person's own picture, softened, behind everything (50-pictures.js builds the layer) ---- */
+#phone[data-platform=ios] > .page[data-screen="people/call"] { isolation: isolate; }
+#phone[data-platform=ios] .call-back { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; background: var(--ground); }
+#phone[data-platform=ios] .call-back > .av { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 0; font-size: 0; }
+/* 140% of the box and centred: the blur's thin rim stays outside the phone. A letter has no picture: its tile's flat colour. */
+#phone[data-platform=ios] .call-back > .av > .av-photo { left: -20%; top: -20%; width: 140%; height: 140%; filter: blur(56px) saturate(1.3); }
+#phone[data-platform=ios] .call-back::after { content: ''; position: absolute; inset: 0; background: color-mix(in srgb, var(--ground) 70%, transparent); }
+#phone[data-platform=ios] > .page[data-screen="people/call"] .people-call-small { color: var(--ink); }
+
+/* The keys and the other buttons are glass. What is on, ends or answers stays solid. */
+#phone[data-platform=ios] > .page[data-screen="people/call"] .people-key { min-height: 76px; border-radius: 28px; }
+#phone[data-platform=ios] > .page[data-screen="people/call"] .people-key:not(.stop, .go, .lit),
+#phone[data-platform=ios] > .page[data-screen="people/call"] .people-foot .btn.plain { background: var(--glass-tint); -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter); box-shadow: var(--glass-rim), var(--glass-shadow); }
+
+/* Weak connection: a piece of glass beside Back, not a bar across the screen. */
+#phone[data-platform=ios] > .page[data-screen="people/call"] > .hd { background: none; }
+#phone[data-platform=ios] > .page[data-screen="people/call"] > .banner { align-self: center; min-height: 44px; margin: calc(var(--inset-top) + 6px) var(--glass-side) 6px 4px; padding: 6px 14px; border-radius: 20px; background: var(--glass-tint); -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter); box-shadow: var(--glass-rim), var(--glass-shadow); }
+@media (orientation: landscape) and (max-height: 480px) { #phone[data-platform=ios] > .page[data-screen="people/call"] > .banner { justify-self: center; margin: calc(var(--inset-top) + 6px) var(--glass-side) 0; } }
+
+/* ---- photo, video and camera: black in both themes, so their glass has no light version ---- */
+/* A little light in the tint: pure black glass on a black page is only a ring. The header is named too,
+   because a material variable set on it would otherwise win over the page's. */
+#phone[data-platform=ios] > .page[data-screen="conversations/viewer"],
+#phone[data-platform=ios] > .page[data-screen="conversations/viewer"] > .hd,
+#phone[data-platform=ios] .people-scan {
+  --glass-tint: color-mix(in srgb, color-mix(in srgb, var(--viewer) 88%, var(--on-viewer)) 66%, transparent);
+  --glass-fill: color-mix(in srgb, var(--on-viewer) 18%, transparent);
+  --glass-rim: inset 0 0 0 .5px color-mix(in srgb, var(--on-viewer) 18%, transparent);
+  --glass-quiet: color-mix(in srgb, var(--on-viewer) 90%, transparent);
+  --glass-shadow: 0 6px 20px color-mix(in srgb, var(--viewer) 40%, transparent);
+  --shade: color-mix(in srgb, var(--viewer) 70%, transparent); /* what the words lie on over a photo */
+}
+#phone[data-platform=ios][data-solid] > .page[data-screen="conversations/viewer"],
+#phone[data-platform=ios][data-solid] > .page[data-screen="conversations/viewer"] > .hd,
+#phone[data-platform=ios][data-solid] .people-scan { --glass-tint: var(--chip); --shade: var(--viewer); }
+
+/* The picture has the whole screen and is centred in it; the bars lie over it. */
+/* (the element and :has() are there to outweigh 11-float's rules for a body with a foot) */
+#phone[data-platform=ios] > .page[data-screen="conversations/viewer"] > main.body:has(~ .foot) { position: absolute; inset: 0; margin: 0; padding: 0; scroll-padding: 0; }
+#phone[data-platform=ios] > .page[data-screen="conversations/viewer"] > .foot { margin-top: auto; background: none; }
+#phone[data-platform=ios] > .page[data-screen="conversations/viewer"] > .hd { background: none; }
+/* 11-float's edge is the ground of the theme: here it is black, thickening to 70% and no blur. */
+#phone[data-platform=ios] > .page[data-screen="conversations/viewer"] > .hd::before { content: ''; position: absolute; z-index: -1; left: calc(-1 * var(--inset-left)); right: calc(-1 * var(--inset-right)); top: 0; bottom: -32px; pointer-events: none; opacity: 1; background: linear-gradient(var(--shade) calc(100% - 32px), transparent); -webkit-mask-image: none; mask-image: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+#phone[data-platform=ios] > .page[data-screen="conversations/viewer"] > .foot::after { content: ''; position: absolute; z-index: -1; left: calc(-1 * var(--inset-left)); right: calc(-1 * var(--inset-right)); top: -40px; bottom: 0; pointer-events: none; background: linear-gradient(transparent, var(--shade) 40px); -webkit-mask-image: none; mask-image: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+#phone[data-platform=ios] > .page[data-screen="conversations/viewer"] .conversations-stage:not(.zoomed) { padding: var(--clear-top, 0px) 0 var(--clear-bottom, 0px); }
+#phone[data-platform=ios] > .page[data-screen="conversations/viewer"] .conversations-stage:not(.zoomed) > .photo { width: var(--wide, 100%); padding: var(--in-top, 0px) 0 var(--in-bottom, 0px); }
+#phone[data-platform=ios] > .page[data-screen="conversations/viewer"] .conversations-stage:not(.zoomed) > .photo > .chip.length { top: calc(8px + var(--in-top, 0px) + var(--in-soft, 0px)); }
+#phone[data-platform=ios] > .page[data-screen="conversations/viewer"] .conversations-stage:not(.zoomed) > .photo > .chip.sample { bottom: calc(8px + var(--in-bottom, 0px) + var(--in-soft, 0px)); }
+/* The stage scrolls, so the browser would take a sideways finger for itself and Back would never hear of it.
+   Not zoomed, it may only go up and down, as the page around it. */
+#phone[data-platform=ios] > .page[data-screen="conversations/viewer"] :is(.conversations-stage:not(.zoomed), .conversations-caption) { touch-action: pan-y pinch-zoom; }
+/* A zoomed photo is moved from under the bars too: only what can be pressed takes the finger. */
+#phone[data-platform=ios] > .page[data-screen="conversations/viewer"] > :is(.hd, .foot) { pointer-events: none; }
+#phone[data-platform=ios] > .page[data-screen="conversations/viewer"] :is(.hd .ib, .conversations-player, .conversations-two > .btn, .conversations-caption) { pointer-events: auto; }
+#phone[data-platform=ios] > .page[data-screen="conversations/viewer"] .conversations-viewer-foot { padding: 12px var(--glass-side); }
+#phone[data-platform=ios] > .page[data-screen="conversations/viewer"] .conversations-caption { max-height: 9em; overflow-y: auto; padding-inline: 4px; } /* a long caption does not take the photo */
+
+/* «Сохранить», «Переслать» and the camera's button (their height and corner are 31-controls'). */
+#phone[data-platform=ios] > .page[data-screen="conversations/viewer"] .conversations-two { gap: var(--glass-gap); }
+#phone[data-platform=ios] > .page[data-screen="conversations/viewer"] .conversations-two > .btn,
+#phone[data-platform=ios] .people-scan-foot .btn { color: var(--on-viewer); background: var(--glass-tint); -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter); box-shadow: var(--glass-rim), var(--glass-shadow); }
+/* The player's line and button: one piece of the same glass. On it, only fills. */
+#phone[data-platform=ios] > .page[data-screen="conversations/viewer"] .conversations-player { margin-bottom: 12px; min-height: 50px; padding: 1px 8px 1px 1px; border-radius: 25px; background: var(--glass-tint); -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter); box-shadow: var(--glass-rim), var(--glass-shadow); }
+#phone[data-platform=ios] > .page[data-screen="conversations/viewer"] .conversations-player > .track { background: color-mix(in srgb, var(--on-viewer) 30%, transparent); }
+#phone[data-platform=ios] > .page[data-screen="conversations/viewer"] .conversations-player .ib:active::before { background: var(--glass-fill); }
+
+/* The camera: the cross is a circle of 44, 16 from the side, and the button stands as far in. The words
+   between stand on the page's solid black, not on glass. */
+#phone[data-platform=ios] .people-scan > * { position: relative; z-index: 3; }
+#phone[data-platform=ios] .people-scan-middle { background: var(--viewer); }
+#phone[data-platform=ios] .people-scan-top { padding-inline: calc(var(--glass-side) - 2px); }
+#phone[data-platform=ios] .people-scan-foot { padding-inline: var(--glass-side); }
+#phone[data-platform=ios] .people-scan-top .ib::before { inset: 2px; background: var(--glass-tint); -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter); box-shadow: var(--glass-rim); }
+#phone[data-platform=ios] .people-scan-top .ib { transition: transform var(--lift) var(--settle); }
+#phone[data-platform=ios] .people-scan-top .ib:active::before { background: var(--glass-tint); box-shadow: inset 0 0 0 40px var(--glass-fill), var(--glass-rim); }
+#phone[data-platform=ios] .people-scan-top .ib:active { transform: scale(1.06); transition-duration: var(--press); }
+
+/* ---- held: a tone at once and, for the keys, a little growth with no overshoot (31-controls does the buttons') ---- */
+#phone[data-platform=ios] > .page[data-screen="people/call"] .people-key { transition: transform var(--lift) var(--settle), box-shadow var(--lift) var(--settle); }
+#phone[data-platform=ios] > .page[data-screen="people/call"] .people-key:active { transform: scale(1.02); transition-duration: var(--press); }
+#phone[data-platform=ios] > .page[data-screen="people/call"] :is(.people-key, .people-foot .btn):active,
+#phone[data-platform=ios] > .page[data-screen="conversations/viewer"] .conversations-two > .btn:active,
+#phone[data-platform=ios] .people-scan-foot .btn:active { box-shadow: inset 0 0 0 100vmax var(--glass-fill), var(--glass-rim), var(--glass-shadow); }
+#phone[data-platform=ios] > .page[data-screen="conversations/viewer"] .conversations-two > .btn:active,
+#phone[data-platform=ios] .people-scan-foot .btn:active { background: var(--glass-tint); color: var(--on-viewer); }
+#phone[data-platform=ios] > .page[data-screen="people/call"] .people-key:not(.stop, .go, .lit):active,
+#phone[data-platform=ios] > .page[data-screen="people/call"] .people-foot .btn.plain:active { background: var(--glass-tint); }
+@media (prefers-reduced-motion: reduce) {
+  #phone[data-platform=ios] > .page[data-screen="people/call"] .people-key, #phone[data-platform=ios] .people-scan-top .ib { transition: none; }
+  #phone[data-platform=ios][data-theme] > .page[data-screen="people/call"] .people-key:active, #phone[data-platform=ios][data-theme] .people-scan-top .ib:active { transform: none; }
+}
+
+/* ---- less transparency, more contrast: a plain ground and solid pieces ---- */
+@media (prefers-reduced-transparency: reduce) {
+  #phone[data-platform=ios][data-theme] .call-back { display: none; }
+  #phone[data-platform=ios][data-theme] > .page[data-screen="conversations/viewer"],
+  #phone[data-platform=ios][data-theme] > .page[data-screen="conversations/viewer"] > .hd,
+  #phone[data-platform=ios][data-theme] .people-scan { --glass-tint: var(--chip); --shade: var(--viewer); }
+}
+@media (prefers-contrast: more) {
+  #phone[data-platform=ios][data-theme] .call-back { display: none; }
+  #phone[data-platform=ios][data-theme] > .page[data-screen="conversations/viewer"],
+  #phone[data-platform=ios][data-theme] > .page[data-screen="conversations/viewer"] > .hd,
+  #phone[data-platform=ios][data-theme] .people-scan { --glass-tint: var(--viewer); --glass-quiet: var(--on-viewer); --glass-rim: inset 0 0 0 1px var(--on-viewer); --shade: var(--viewer); }
+}

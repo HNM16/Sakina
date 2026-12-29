@@ -1,0 +1,136 @@
+/* Android: what a finger presses or sets. A corner says two things only: held is tight, on is round.
+   Controls rest at 16 (--r-control), tighten under the finger and are round when switched on.
+   Sizes and springs: 0-base.css. Colour from kit/tokens.css only. controls.js does the rest.
+   Bars, the composer, bubbles, menus and the snack are other files'. */
+
+/* ---- buttons: 16, held 8 -------------------------------------------------- */
+#phone[data-platform=android] .btn:not(:where(.snack *)) { transition: border-radius var(--a-shape) var(--a-spring), background-color var(--a-fade) var(--a-ease); }
+#phone[data-platform=android] .btn:is(:active, .is-pressed):not(:disabled, .busy, :where(.snack *)) { border-radius: var(--a-held); transition: border-radius var(--a-shape) var(--a-spring); }
+
+/* The one main action at the foot of a page or of a sheet is taller. Beside another, .fit, plain: 48. */
+#phone[data-platform=android] :is(.page > .foot, .sheet-actions) .btn.filled:not(.fit, .people-pair > *, .conversations-two > *) { min-height: 56px; }
+/* the keyboard is up on a small phone */
+@media (max-height: 400px) {
+  #phone[data-platform=android] :is(.page > .foot, .sheet-actions) .btn.filled:not(.fit, .people-pair > *, .conversations-two > *) { min-height: 48px; }
+}
+
+/* a button that looks like a field: the way to find people on the first screen */
+#phone[data-platform=android] .arrival-find > button { transition: border-radius var(--a-shape) var(--a-spring), background-color var(--a-fade) var(--a-ease); }
+#phone[data-platform=android] .arrival-find > button:is(:active, .is-pressed):not(:disabled) { --ink-2: var(--a-ink-2-held); background: var(--pressed); border-radius: var(--a-held); transition: border-radius var(--a-shape) var(--a-spring); }
+
+/* ---- what opened a page or a sheet (controls.js) --------------------------- */
+#phone[data-platform=android] .a-at-once, #phone[data-platform=android] .a-at-once::before { transition: none !important; }
+
+/* ---- pairs: the held one takes 12 px from its neighbour -------------------- */
+/* controls.js writes data-a-held on the pair, only when no word would move. */
+#phone[data-platform=android] :is(.people-pair, .conversations-two) > .btn { transition: border-radius var(--a-shape) var(--a-spring), background-color var(--a-fade) var(--a-ease), margin var(--a-fast) var(--a-spring), flex-basis var(--a-fast) var(--a-spring); }
+#phone[data-platform=android] :is(.people-pair, .conversations-two) > .btn:is(:active, .is-pressed):not(:disabled, .busy) { transition: border-radius var(--a-shape) var(--a-spring), margin var(--a-fast) var(--a-spring), flex-basis var(--a-fast) var(--a-spring); }
+/* in a grid the margin changes the width, once the button is stretched rather than told 100% */
+#phone[data-platform=android] .people-pair > .btn { width: auto; justify-self: stretch; }
+#phone[data-platform=android] :is(.people-pair, .people-keys)[data-a-held=first] > :first-child { margin-right: -12px; }
+#phone[data-platform=android] :is(.people-pair, .people-keys)[data-a-held=first] > :nth-child(2) { margin-left: 12px; }
+#phone[data-platform=android] :is(.people-pair, .people-keys)[data-a-held=second] > :first-child { margin-right: 12px; }
+#phone[data-platform=android] :is(.people-pair, .people-keys)[data-a-held=second] > :nth-child(2) { margin-left: -12px; }
+/* in a wrapping line the starting width does */
+#phone[data-platform=android] .conversations-two[data-a-held=first] > .btn:first-child,
+#phone[data-platform=android] .conversations-two[data-a-held=second] > .btn:last-child { flex-basis: calc(140px * var(--ts) + 12px); }
+#phone[data-platform=android] .conversations-two[data-a-held=first] > .btn:last-child,
+#phone[data-platform=android] .conversations-two[data-a-held=second] > .btn:first-child { flex-basis: calc(140px * var(--ts) - 12px); }
+/* While controls.js tries the widths they jump. The corner is already on its way (:active comes before the script) and goes on. */
+#phone[data-platform=android] [data-a-try] > * { transition: border-radius var(--a-shape) var(--a-spring) !important; }
+
+/* ---- icon button: a 40 px tone that starts round and tightens -------------- */
+#phone[data-platform=android] .ib:not(:where(.composer *, .bubble *))::before { transition: background-color var(--a-fade) var(--a-ease), border-radius var(--a-shape) var(--a-spring); }
+#phone[data-platform=android] .ib:is(:active, .is-pressed):not(:disabled, [aria-disabled=true], [aria-busy=true]):not(.composer *, .bubble *)::before { background: var(--pressed); border-radius: var(--a-held); transition: border-radius var(--a-shape) var(--a-spring); }
+/* over a photo or a camera: --chip alone is nearly the black around it */
+#phone[data-platform=android] :is([data-screen="conversations/viewer"], .people-scan) .ib:is(:active, .is-pressed):not(:disabled)::before { background: color-mix(in srgb, var(--chip) 78%, var(--on-chip)); }
+
+/* The photo's focus ring is inside it, where the picture covers an outline: drawn on top, white with black within, so
+   that it shows on any photo. */
+#phone[data-platform=android] .conversations-stage > .photo:focus-visible::after { content: ''; position: absolute; inset: 0; box-shadow: inset 0 0 0 2px var(--on-viewer), inset 0 0 0 4px var(--viewer); pointer-events: none; }
+
+/* ---- rows: tone at once, no corner; a row is not an object ----------------- */
+/* On --pressed quiet words stay over 4.5:1 and the saffron pin over 3:1. Mixed here: a name cannot be mixed from itself. */
+#phone[data-platform=android] { --a-ink-2-held: color-mix(in srgb, var(--ink-2) 65%, var(--ink)); --a-saffron-held: color-mix(in srgb, var(--saffron) 70%, var(--ink)); }
+#phone[data-platform=android] :is(.row:not(.settling), .row-main, a.hd-who, .you-me, .people-linkline) { transition: background-color var(--a-fade) var(--a-ease); }
+#phone[data-platform=android] :is(a.row, button.row, label.row, .row.act-row):active:not([aria-disabled=true], [aria-busy=true]),
+#phone[data-platform=android] .row.is-pressed,
+#phone[data-platform=android] :is(.row-main, a.hd-who, a.you-me, .people-linkline):is(:active, .is-pressed),
+#phone[data-platform=android] .you-me:has(> .you-cover:is(:active, .is-pressed)) { --ink-2: var(--a-ink-2-held); --saffron: var(--a-saffron-held); background: var(--pressed); transition: none; }
+/* a line of words that is a link by itself: choosing a user name, on the profile */
+#phone[data-platform=android] .you-nudge { margin-inline: -8px; padding-inline: 8px; border-radius: var(--r-control); transition: border-radius var(--a-shape) var(--a-spring); }
+#phone[data-platform=android] .you-nudge:focus-visible { outline-offset: 0; }
+#phone[data-platform=android] .you-nudge:is(:active, .is-pressed) { background: var(--pressed); border-radius: var(--a-held); }
+/* A row being dragged stays apart from what it uncovers, which is --pressed. */
+#phone[data-platform=android] .swipe:is(.moving, .open) > .row:is(:active, .is-pressed) { background: var(--raised); }
+
+/* ---- switch: 52 x 32; the thumb is 16 off, 24 on, 28 under the finger ------ */
+/* The thumb is drawn once, 28 and in the off place, and is made smaller and moved by transform alone. */
+#phone[data-platform=android] input.switch { transition: background-color var(--a-fade) var(--a-ease), box-shadow var(--a-fade) var(--a-ease); }
+#phone[data-platform=android] input.switch::before,
+#phone[data-platform=android] input.switch:checked::before { top: 2px; left: 2px; width: 28px; height: 28px; }
+#phone[data-platform=android] input.switch::before { transform: translateX(0px) scale(calc(16 / 28)); transition: transform var(--a-fast) var(--a-spring), background-color var(--a-fade) var(--a-ease); }
+#phone[data-platform=android] input.switch:checked::before { transform: translateX(20px) scale(calc(24 / 28)); }
+#phone[data-platform=android] input.switch:is(:active, .is-pressed):not(:disabled)::before,
+#phone[data-platform=android] .row:is(:active, .is-pressed):not([aria-disabled=true]) input.switch:not(:disabled)::before { transform: translateX(0px) scale(1); }
+#phone[data-platform=android] input.switch:checked:is(:active, .is-pressed):not(:disabled)::before,
+#phone[data-platform=android] .row:is(:active, .is-pressed):not([aria-disabled=true]) input.switch:checked:not(:disabled)::before { transform: translateX(20px) scale(1); }
+/* On has a tick, so it is not told by brightness alone. */
+#phone[data-platform=android] input.switch::after { content: ''; position: absolute; box-sizing: content-box; top: 8.5px; left: 12.5px; width: 5px; height: 10px; border: solid var(--accent); border-width: 0 2px 2px 0; opacity: 0; transform: translateX(0px) rotate(45deg) scale(.6); pointer-events: none; transition: transform var(--a-fast) var(--a-spring), opacity var(--a-fade) var(--a-ease); }
+#phone[data-platform=android] input.switch:checked::after { opacity: 1; transform: translateX(20px) rotate(45deg) scale(1); }
+#phone[data-platform=android] input.switch:disabled:checked::after { border-color: var(--raised); }
+
+/* ---- radio: a ring on every row, a dot in the chosen one ------------------- */
+#phone[data-platform=android] .mark-box > input.radio + .icon { display: none; } /* the kit's lone tick */
+#phone[data-platform=android] input.radio { position: relative; border-radius: 50%; } /* clear: page, sheet or dialog shows through */
+#phone[data-platform=android] input.radio::before { content: ''; position: absolute; box-sizing: border-box; inset: 2px; border: 2px solid var(--switch-off); border-radius: 50%; transition: border-color var(--a-fade) var(--a-ease); }
+#phone[data-platform=android] input.radio::after { content: ''; position: absolute; top: 7px; left: 7px; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); transform: scale(0); transition: transform var(--a-fast) var(--a-spring); }
+#phone[data-platform=android] input.radio:checked::before { border-color: var(--accent); }
+#phone[data-platform=android] input.radio:checked::after { transform: none; }
+#phone[data-platform=android] input.radio:disabled::before { border-color: color-mix(in srgb, var(--ink-off) 55%, transparent); }
+#phone[data-platform=android] input.radio:disabled::after { background: color-mix(in srgb, var(--ink-off) 55%, transparent); }
+
+/* ---- checkbox: the tick grows in ------------------------------------------- */
+#phone[data-platform=android] input.check { transition: background-color var(--a-fade) var(--a-ease), box-shadow var(--a-fade) var(--a-ease); }
+#phone[data-platform=android] input.check:checked { box-shadow: inset 0 0 0 2px var(--accent); }
+#phone[data-platform=android] .mark-box > input.check + .icon { opacity: 0; transform: scale(.6); transition: opacity var(--a-fade) var(--a-ease), transform var(--a-fade) var(--a-ease), visibility 0s var(--a-fade); }
+#phone[data-platform=android] .mark-box > input.check:checked + .icon { opacity: 1; transform: none; transition: opacity var(--a-fade) var(--a-ease), transform var(--a-fade) var(--a-ease); }
+
+/* ---- call keys: 20, held 12, round when lit -------------------------------- */
+/* The two colours change at once: faded together, the word is grey on grey half way. */
+#phone[data-platform=android] .people-key { border-radius: 20px; transition: border-radius var(--a-shape) var(--a-spring), margin var(--a-fast) var(--a-spring); }
+#phone[data-platform=android] .people-key.lit { border-radius: 38px; }
+#phone[data-platform=android] .people-key:is(:active, .is-pressed):not(:disabled) { border-radius: var(--a-held-big); }
+#phone[data-platform=android] .people-key.stop:is(:active, .is-pressed) { transform: none; background: color-mix(in srgb, var(--loss) 82%, var(--ink)); } /* the corner and the tone answer, not a shrink */
+
+/* ---- text size: a thick track under the real slider ------------------------ */
+/* The track is a picture (controls.js). The input lies on it, unseen but whole: finger, keys, focus, spoken value. */
+#phone[data-platform=android] .you-size:has(> .a-track) { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; }
+#phone[data-platform=android] .you-size:has(> .a-track) > .ib:first-child { grid-area: 1 / 1; }
+#phone[data-platform=android] .you-size:has(> .a-track) > .ib:last-child { grid-area: 1 / 3; }
+#phone[data-platform=android] .you-size > .a-track { grid-area: 1 / 2; position: relative; height: 16px; margin: 0 8px; pointer-events: none; }
+#phone[data-platform=android] .you-size > .a-track + .you-range { grid-area: 1 / 2; position: relative; width: 100%; }
+#phone[data-platform=android] .you-size > .a-track + .you-range:focus-visible { outline-offset: -2px; border-radius: var(--r-control); } /* the handle at either end stays inside it */
+/* The unseen thumb is 32 wide, so that its middle runs exactly where the drawn handle does. */
+#phone[data-platform=android] .you-size > .a-track + .you-range::-webkit-slider-runnable-track { height: 44px; border-radius: 0; background: transparent; }
+#phone[data-platform=android] .you-size > .a-track + .you-range::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 32px; height: 44px; margin-top: 0; border-radius: 0; background: transparent; }
+#phone[data-platform=android] .you-size > .a-track + .you-range::-moz-range-track { height: 44px; background: transparent; }
+#phone[data-platform=android] .you-size > .a-track + .you-range::-moz-range-thumb { width: 32px; height: 44px; border: 0; border-radius: 0; background: transparent; }
+/* --a-p is how far, 0 to 1. The handle's middle: 8 + (width - 16) * --a-p; 6 px of nothing on each side of it. */
+#phone[data-platform=android] .a-track > i { position: absolute; top: 0; bottom: 0; }
+#phone[data-platform=android] .a-track > .a-fill { left: 0; width: calc((100% - 16px) * var(--a-p)); border-radius: 8px 2px 2px 8px; background: var(--ink); transition: width var(--a-fast) var(--a-spring); }
+#phone[data-platform=android] .a-track > .a-rest { left: calc((100% - 16px) * var(--a-p) + 16px); right: 0; border-radius: 2px 8px 8px 2px; background: var(--pressed); transition: left var(--a-fast) var(--a-spring); }
+#phone[data-platform=android] .a-track > .a-stop { top: 6px; bottom: 6px; left: calc((100% - 16px) * var(--a-at) + 6px); width: 4px; border-radius: 50%; background: var(--ink-2); }
+#phone[data-platform=android] .a-track > .a-handle { top: -14px; bottom: -14px; left: calc((100% - 16px) * var(--a-p) + 6px); width: 4px; border-radius: 999px; background: var(--ink); transition: left var(--a-fast) var(--a-spring); }
+
+/* ---- field: the ring fades in, at the size it has -------------------------- */
+#phone[data-platform=android] .field > .field-box { transition: box-shadow var(--a-fade) var(--a-ease); }
+#phone[data-platform=android] .field:not(.error) > .field-box:not(:focus-within, .is-focus) { box-shadow: inset 0 0 0 2px transparent; }
+#phone[data-platform=android] .field > .field-box[data-a-still] { transition: none; } /* a repaint does not fade it in again */
+
+/* ---- more contrast asked for: what is off gets an edge --------------------- */
+@media (prefers-contrast: more) {
+  #phone[data-platform=android] input.switch:not(:checked, :disabled) { box-shadow: inset 0 0 0 2px var(--ink); }
+  #phone[data-platform=android] input.radio:not(:checked, :disabled)::before { border-color: var(--ink); }
+  #phone[data-platform=android] input.check:not(:checked, :disabled) { box-shadow: inset 0 0 0 2px var(--ink); }
+}

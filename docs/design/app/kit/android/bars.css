@@ -1,0 +1,54 @@
+/* Android: the frame of every screen. The tab bar, the new-message button and the app bars.
+   Sizes, corners and springs are 0-base.css's; bars.js moves the pill and tells a scrolled bar. */
+
+/* ---- tab bar: docked, square, --tabbar-h high ------------------------------
+   An icon cell 56 by 32, 4, the label: 6 above and below at 64, 4 at 60. The resting pill is drawn
+   from aria-current alone, so that a copy of the bar looks the same. */
+#phone[data-platform=android] .tabbar > button { gap: 4px; }
+#phone[data-platform=android] .tabbar .tab-ic {
+  display: grid; place-items: center; width: 56px; height: 32px; padding: 0;
+  border-radius: var(--a-held); /* seen only while the tone of a let-go finger fades */
+  transition: background-color var(--a-fade) var(--a-ease);
+}
+/* On is round. No fade on this one: the travelling pill hands over to it in one frame. */
+#phone[data-platform=android] .tabbar > button[aria-current=page] .tab-ic { background: var(--pressed); border-radius: var(--a-on); transition: border-radius var(--a-shape) var(--a-spring); }
+/* Held is tight, at once. */
+#phone[data-platform=android] .tabbar > button:active .tab-ic { background: var(--pressed); border-radius: var(--a-held); }
+#phone[data-platform=android] .tabbar > button:not([aria-current]):active .tab-ic { transition: none; }
+
+/* The number, ringed in the tone it lies on. A wide one (999+) moves left, only as far as it must to stay
+   in its own tab: from 30 in the cell to the tab's edge is half a tab (an eighth of the phone) less 2,
+   and the ring and a hair take 3 of that. */
+#phone[data-platform=android] .tabbar .tab-ic > .badge { top: -2px; left: 30px; width: max-content; padding-inline: 4px; box-shadow: none; outline: 2px solid var(--bar); translate: min(0px, calc(50cqw / var(--tab-n, 4) - 5px - 100%)); }
+#phone[data-platform=android] .tabbar > button:not([aria-current]) .tab-ic > .badge { transition: outline-color var(--a-fade) var(--a-ease); }
+#phone[data-platform=android] .tabbar > button:is([aria-current=page], :active) .tab-ic > .badge { outline-color: var(--pressed); transition: none; }
+
+/* The pill on its way along the strip (bars.js): in the tab it goes to, under everything on the bar. Its box is as
+   wide as a tab, so that one tab of the way is 100% of it and nothing has to be measured. The resting one waits. */
+#phone[data-platform=android] .tabbar .a-pill { --a-tab: calc((100cqw - var(--inset-left) - var(--inset-right)) / var(--tab-n, 4)); position: absolute; z-index: -1; top: 0; left: calc(50% - var(--a-tab) / 2); width: var(--a-tab); height: 32px; pointer-events: none; }
+#phone[data-platform=android] .tabbar .a-pill::before { content: ''; position: absolute; top: 0; bottom: 0; left: calc(50% - 28px); width: 56px; border-radius: var(--a-on); background: var(--pressed); }
+/* a number's ring in the pill's tone, over its own, which is the bar's meanwhile */
+#phone[data-platform=android] .tabbar .badge > .a-ring { position: absolute; inset: -2px; border: 2px solid var(--pressed); border-radius: var(--a-on); opacity: 0; pointer-events: none; }
+#phone[data-platform=android] .tabbar[data-a-travel] > button[aria-current]:not(:active) .tab-ic { background: transparent; outline-color: transparent; }
+#phone[data-platform=android] .tabbar[data-a-travel] > button[aria-current]:not(:active) .tab-ic > .badge { outline-color: var(--bar); }
+
+/* ---- new message: 56, corner 16, held 8 ---------------------------------- */
+#phone[data-platform=android] .fab { width: 56px; height: 56px; border-radius: var(--r-control); box-shadow: none; transition: border-radius var(--a-shape) var(--a-spring), background-color var(--a-fade) var(--a-ease); }
+#phone[data-platform=android] .fab:is(:active, .is-pressed) { border-radius: var(--a-held); background: var(--accent-pressed); transition: border-radius var(--a-shape) var(--a-spring); }
+
+/* ---- app bars ------------------------------------------------------------
+   --bar-h high; the kit's large header says 64 itself, also where the others are 56. */
+#phone[data-platform=android] .hd.large { min-height: calc(var(--bar-h) + var(--inset-top)); }
+/* Something is under the bar: it takes the bars' tone, and a search field fixed below it goes with it. */
+#phone[data-platform=android] .page[data-a-scrolled] > :is(.hd, .hd + .people-find) { background: var(--bar); }
+#phone[data-platform=android] .page[data-a-scrolled] > .hd + .people-find .field-box { background: var(--field-bar); }
+/* data-a-fade: it changed under a finger. A page that arrives scrolled is toned from its first frame. */
+#phone[data-platform=android] .page[data-a-fade] > :is(.hd, .hd + .people-find),
+#phone[data-platform=android] .page[data-a-fade] > .hd + .people-find .field-box { transition: background-color var(--a-fade-slow) var(--a-ease); }
+#phone[data-platform=android][data-slow] .page[data-a-fade] > :is(.hd, .hd + .people-find),
+#phone[data-platform=android][data-slow] .page[data-a-fade] > .hd + .people-find .field-box { transition: none; }
+
+@media (prefers-contrast: more) {
+  #phone[data-platform=android] .tabbar > button[aria-current=page] .tab-ic,
+  #phone[data-platform=android] .tabbar .a-pill::before { outline: 2px solid var(--ink); outline-offset: -2px; }
+}

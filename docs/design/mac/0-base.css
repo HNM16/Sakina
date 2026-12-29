@@ -1,0 +1,155 @@
+/* The Mac design: the material, the sizes for a pointer, the window and what lies over it.
+   Owned by the frame package. No colour is written here: kit/tokens.css and kit/palettes.css only,
+   glass is mixed from them. Every selector starts with #phone, or the kit's own rules win. */
+html, body { margin: 0; height: 100%; }
+body { overflow: hidden; }
+#phone.mac { position: fixed; inset: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; overflow: hidden; cursor: default; font-size: 13px; line-height: 1.2308;
+  --gutter: 12px; --r-bubble: 16px; --r-tail: 5px; --r-control: 8px; --r-sheet: 16px;
+  --win-r: 20px;     /* read in the press for macOS 27, not given by Apple */
+  --mac-bar-h: max(52px, calc(14px + 36px * var(--ts))); }
+
+/* ---- type: Apple's sizes for the Mac, our letters. Message text is one step larger (14).
+   Never under 11 px, also with the text set small. ---- */
+#phone.mac .t-large { font-size: calc(22px * var(--ts)); line-height: 1.2727; }
+#phone.mac .t-code { font-size: calc(22px * var(--ts)); }
+#phone.mac .t-title { font-size: calc(15px * var(--ts)); line-height: 1.3333; }
+#phone.mac .t-row { font-size: calc(13px * var(--ts)); line-height: 1.2308; }
+#phone.mac .t-body { font-size: calc(13px * var(--ts)); line-height: 1.2308; }
+#phone.mac .mac-thread .t-body, #phone.mac .mac-compose .t-body { font-size: calc(14px * var(--ts)); line-height: 1.4286; }
+#phone.mac .t-label { font-size: max(11px, calc(12px * var(--ts))); line-height: 1.3333; }
+#phone.mac .t-sub { font-size: max(11px, calc(12px * var(--ts))); line-height: 1.3333; }
+#phone.mac :is(.t-num, .stamp.t-num, .stamp.ghost) { font-size: max(11px, calc(11px * var(--ts))); line-height: 1.2727; }
+
+/* ---- Liquid Glass --------------------------------------------------------------
+   What passes under it is blurred, its colour is lifted, and its range of light is pressed together
+   (contrast, brightness), so that words stay readable over white and over black. Then a tint.
+   Four looks: clear and tinted are the two ends of the slider in macOS 27, regular is where it
+   starts, solid is Reduce Transparency. Glass never lies on glass: what stands on it takes
+   --on-glass-hover, a tone, and no filter of its own. */
+#phone.mac[data-theme=night] { --g-dim: 46%; --g-sat: 1.7; --g-blur: 30px; --g-light: contrast(.5) brightness(.5); --g-tint: 60%; --g-edge: color-mix(in srgb, var(--ink) 16%, transparent); --g-shine: color-mix(in srgb, var(--ink) 26%, transparent); --g-rim: color-mix(in srgb, var(--viewer) 60%, transparent); }
+#phone.mac[data-theme=day] { --g-dim: 26%; --g-sat: 1.45; --g-blur: 30px; --g-light: contrast(.5) brightness(1.65); --g-tint: 68%; --g-edge: color-mix(in srgb, var(--ink) 10%, transparent); --g-shine: color-mix(in srgb, var(--on-viewer) 90%, transparent); --g-rim: color-mix(in srgb, var(--ink) 16%, transparent); }
+#phone.mac[data-theme=night][data-glass=clear] { --g-blur: 14px; --g-light: contrast(.5) brightness(.5); --g-tint: 40%; }
+#phone.mac[data-theme=day][data-glass=clear] { --g-sat: 1.25; --g-blur: 14px; --g-light: contrast(.5) brightness(1.8); --g-tint: 48%; }
+#phone.mac[data-glass=tinted] { --g-tint: 90%; }
+#phone .mac-glass { --glass-tone: var(--bar); --ink-2: color-mix(in srgb, var(--ink) var(--g-ink-2, 84%), var(--bar)); --mountain: var(--ink-2);
+  --hover: color-mix(in srgb, var(--ink) 9%, transparent); --down: color-mix(in srgb, var(--ink) 15%, transparent); --picked: color-mix(in srgb, var(--ink) 12%, transparent);
+  background: color-mix(in srgb, var(--glass-tone) var(--g-tint), transparent); -webkit-backdrop-filter: blur(calc(var(--g-blur) * var(--g-wide, 1))) saturate(var(--g-sat)) var(--g-light); backdrop-filter: blur(calc(var(--g-blur) * var(--g-wide, 1))) saturate(var(--g-sat)) var(--g-light); }
+#phone.mac[data-glass=clear] .mac-glass { --g-ink-2: 94%; }
+/* the two tall panes take the desktop's colour, not its shapes */
+#phone :is(.mac-side, .mac-inspector) { --g-wide: 2.2; }
+/* more to read, and red words among them: a denser glass */
+#phone :is(.mac-menu, .mac-popover) { --glass-tone: var(--menu); --g-tint: 76%; }
+#phone.mac[data-glass=clear] :is(.mac-menu, .mac-popover) { --g-tint: 74%; } #phone.mac[data-glass=tinted] :is(.mac-menu, .mac-popover) { --g-tint: 92%; }
+#phone.mac { --g-ring: color-mix(in srgb, var(--accent) 50%, var(--ink)); --hover: color-mix(in srgb, var(--ink) 7%, transparent); --down: color-mix(in srgb, var(--ink) 13%, transparent); --picked: color-mix(in srgb, var(--ink) 11%, transparent); }
+/* Solid: asked for in the bench, by the Mac itself, or because another app is in front. */
+#phone.mac[data-glass=solid] .mac-glass, #phone .mac-window.inactive .mac-glass { background: var(--glass-tone); -webkit-backdrop-filter: none; backdrop-filter: none; }
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) { #phone.mac .mac-glass { background: var(--glass-tone); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+@media (prefers-contrast: more) { #phone.mac { --g-edge: var(--ink-2); --g-rim: var(--ink-2); --g-shine: var(--ink-2); } #phone.mac .mac-glass { --ink-2: var(--ink); } }
+
+/* ---- the screen --------------------------------------------------------------- */
+#phone .mac-desk { position: relative; overflow: hidden; min-height: 0; }
+#phone .mac-wall, #phone .mac-wall > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+#phone.mac:not([data-desk=lake]) .mac-wall > svg { display: none; }
+#phone.mac[data-desk=light] .mac-wall { background: var(--on-viewer); }
+#phone.mac[data-desk=dark] .mac-wall { background: var(--viewer); }
+#phone .mac-menubar { position: absolute; z-index: 5; inset: 0 0 auto; height: 24px; }
+#phone .mac-over { position: absolute; z-index: 60; inset: 0; pointer-events: none; }
+#phone .mac-over > * { pointer-events: auto; }
+#phone.mac.bare .mac-bench { display: none; }
+
+/* ---- a window ------------------------------------------------------------------ */
+/* No opacity, filter or clip-path on a window or on anything that holds glass: each of them cuts the
+   glass off from what is behind it. Move it with transform. */
+#phone .mac-window { position: absolute; display: flex; border-radius: var(--win-r); overflow: hidden; outline: none; box-shadow: 0 0 0 .5px var(--g-rim), 0 18px 50px color-mix(in srgb, var(--viewer) 38%, transparent), 0 4px 14px color-mix(in srgb, var(--viewer) 22%, transparent); }
+#phone .mac-window.inactive { box-shadow: 0 0 0 .5px var(--g-rim), 0 8px 24px color-mix(in srgb, var(--viewer) 22%, transparent); }
+#phone .mac-window::after { content: ''; position: absolute; z-index: 40; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: inset 0 0 0 .5px var(--g-edge), inset 0 1px 0 var(--g-shine); }
+#phone .mac-window.inactive::after { box-shadow: inset 0 0 0 .5px var(--g-edge); }
+/* at night a small window lies on a chat of the same black, and its shadow does not show there: the edge has to */
+#phone.mac[data-theme=night] .mac-window:not([data-window=main])::after { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 26%, transparent); }
+#phone .mac-window-body { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--ground); }
+#phone .mac-lights { position: absolute; z-index: 30; top: 20px; left: 20px; display: flex; gap: 8px; }
+#phone .mac-light { position: relative; width: 12px; height: 12px; border-radius: 50%; box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--viewer) 24%, transparent); }
+#phone .mac-light::before { content: ''; position: absolute; inset: -4px; }
+#phone .mac-light.close { background: var(--pic-red); } #phone .mac-light.minimize { background: var(--pic-4); } #phone .mac-light.zoom { background: var(--pic-leaf); }
+#phone .mac-window.inactive .mac-light, #phone .mac-light:disabled { background: var(--switch-off); opacity: .6; }
+
+/* the main window: sidebar, chat, details */
+#phone .mac-side { position: relative; flex: none; width: var(--side-w, 280px); min-width: 0; overflow: hidden; box-shadow: inset -1px 0 0 var(--g-edge); }
+/* what is in a pane keeps its width while the pane opens and closes, so no line of it wraps again */
+#phone .mac-pane { position: absolute; inset: 0 0 0 auto; width: var(--side-w, 280px); display: flex; flex-direction: column; } #phone .mac-inspector > .mac-pane { inset: 0 auto 0 0; width: 280px; }
+#phone .mac-talk { position: relative; flex: 1; min-width: 0; background: var(--chat); }
+/* the corner stays when the sidebar goes; the chat's bar makes room for it */
+#phone .mac-lead { position: absolute; z-index: 30; top: 0; left: 0; display: flex; align-items: center; gap: 2px; height: var(--mac-bar-h); padding-left: 84px; }
+#phone .mac-window.no-sidebar .mac-toolbar { padding-left: 124px; } #phone .mac-window.narrow .mac-toolbar { padding-left: 116px; }
+#phone .mac-lead > .mac-lights { top: calc(var(--mac-bar-h) / 2 - 6px); } /* in the middle of the bar at every text size */
+/* in one column the line under the name may break in two: with large text the bar makes room for it */
+#phone.mac[data-large] .mac-window.narrow { --mac-bar-h: calc(8px + 48px * var(--ts)); }
+#phone .mac-thread { position: absolute; inset: 0; }
+#phone .mac-toolbar { position: absolute; z-index: 10; inset: 0 0 auto; height: var(--mac-bar-h); display: flex; align-items: center; box-shadow: inset 0 -.5px 0 var(--g-edge); }
+#phone .mac-compose { position: absolute; z-index: 10; inset: auto 0 0; }
+#phone .mac-inspector { position: relative; flex: none; width: 0; overflow: hidden; visibility: hidden; box-shadow: inset 1px 0 0 var(--g-edge); }
+#phone .mac-window.has-inspector .mac-inspector { width: 280px; visibility: visible; }
+#phone .mac-window.no-sidebar .mac-side { width: 0; visibility: hidden; }
+#phone .mac-window.narrow .mac-side, #phone .mac-window.narrow .mac-side > .mac-pane { width: 100%; box-shadow: none; }
+/* in one column the details cover the chat, and the chat's bar stays for closing them */
+#phone .mac-window.narrow.has-inspector .mac-inspector { position: absolute; z-index: 9; inset: var(--mac-bar-h) 0 0; width: auto; } #phone .mac-window.narrow .mac-inspector > .mac-pane { width: 100%; } #phone .mac-window.narrow.has-inspector .mac-compose { display: none; }
+#phone .mac-window.narrow[data-column=chat] .mac-side, #phone .mac-window.narrow[data-column=list] :is(.mac-talk, .mac-inspector) { display: none; }
+
+/* ---- pieces ---------------------------------------------------------------------- */
+#phone .mac-ib { flex: none; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 8px; color: var(--ink-2); transition: background-color var(--quick); }
+#phone .mac-ib.small { width: 24px; height: 24px; border-radius: 7px; }
+#phone .mac-ib:hover { background: var(--hover); color: var(--ink); } #phone .mac-ib:active { background: var(--down); transition: none; }
+#phone .mac-ib[aria-pressed=true] { background: var(--picked); color: var(--ink); }
+#phone .mac-ib:disabled { background: none; color: var(--ink-off); }
+
+#phone .mac-menu { position: absolute; min-width: 180px; max-width: 340px; max-height: calc(100% - 36px); overflow-y: auto; padding: 5px; border-radius: 13px; outline: none; box-shadow: 0 0 0 .5px var(--g-rim), inset 0 1px 0 var(--g-shine), inset 0 0 0 .5px var(--g-edge), var(--shadow-menu); }
+#phone .mac-menu-item { display: flex; align-items: center; width: 100%; min-height: 24px; padding: 3px 12px 3px 4px; border-radius: 8px; text-align: start; outline: none; }
+#phone .mac-menu-item > .tick { flex: none; width: 20px; display: grid; place-items: center; } #phone .mac-menu-item > .label { flex: 1; white-space: nowrap; }
+#phone .mac-menu-item > .keys { flex: none; padding-left: 28px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+#phone .mac-menu-item:focus { background: var(--accent); color: var(--on-accent); } #phone .mac-menu-item:focus > .keys { color: inherit; }
+#phone .mac-menu-item.danger { color: color-mix(in srgb, var(--loss-ink) 84%, var(--ink)); } #phone .mac-menu-item.danger:focus { background: var(--accent); color: var(--on-accent); }
+#phone .mac-menu-item[aria-disabled=true] { color: var(--ink-off); }
+#phone .mac-menu-line { height: 1px; margin: 5px 12px; background: var(--g-edge); }
+
+#phone .mac-popover { position: absolute; max-height: calc(100% - 44px); display: flex; flex-direction: column; overflow: hidden; border-radius: 16px; outline: none; box-shadow: 0 0 0 .5px var(--g-rim), inset 0 1px 0 var(--g-shine), inset 0 0 0 .5px var(--g-edge), var(--shadow-menu); }
+#phone .mac-sheet-layer { position: absolute; z-index: 35; inset: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; padding: 24px; background: color-mix(in srgb, var(--viewer) var(--g-dim), transparent); } /* never wider or taller than a narrow window */
+#phone .mac-sheet { max-width: 100%; max-height: 100%; overflow-y: auto; padding: 20px; border-radius: 16px; background: var(--paper); outline: none; box-shadow: var(--shadow-menu); }
+#phone .mac-sheet-body { margin-top: 8px; color: var(--ink-2); line-height: 1.3846; }
+#phone .mac-sheet-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+#phone .mac-say { position: absolute; z-index: 20; left: 50%; bottom: 72px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 48px); display: flex; align-items: center; gap: 12px; min-height: 32px; padding: 0 14px; border-radius: 16px; background: var(--snack); color: var(--on-snack); box-shadow: 0 0 0 2px var(--chat); } /* a gap round it: over my own bubble of the same black it would read as a message */
+#phone .mac-say > button { padding: 6px; margin-inline: -6px; border-radius: 10px; color: var(--snack-action); } #phone .mac-say > button:focus-visible { outline-color: var(--snack-action); outline-offset: -2px; } /* the line is dark by day too: ink would not be seen on it */
+
+/* ---- the kit's own parts, at a pointer's size ------------------------------------- */
+#phone.mac .icon { flex: none; }
+#phone.mac .btn { width: auto; min-width: 72px; min-height: 28px; padding: 5px 14px; border-radius: 8px; }
+#phone.mac .btn.big { min-height: 36px; padding: 9px 20px; border-radius: 18px; }
+#phone.mac .btn.plain:hover, #phone.mac .btn.danger:hover { background: var(--btn-pressed); } #phone.mac .btn.filled:hover { background: var(--accent-pressed); }
+#phone.mac .field-box { min-height: 28px; padding: 0 9px; border-radius: 8px; background: var(--field); }
+#phone.mac .field:not(.error) .field-box:focus-within { box-shadow: inset 0 0 0 2px var(--g-ring); }
+#phone.mac .field-box input { height: calc(12px + 16px * var(--ts)); }
+#phone.mac .field.search .field-box { min-height: 28px; padding: 0 0 0 8px; gap: 5px; border-radius: 14px; } #phone.mac .field.search input { height: calc(12px + 16px * var(--ts)); padding-right: 10px; }
+#phone.mac .field.search .icon { width: 16px; height: 16px; }
+#phone.mac .ib { width: 28px; height: 28px; border-radius: 8px; } #phone.mac .ib::before { inset: 0; border-radius: 8px; } #phone.mac .ib:hover::before { background: var(--hover); } #phone.mac .ib > .icon { width: 18px; height: 18px; }
+#phone.mac .row { min-height: 32px; padding: 6px var(--gutter); gap: 10px; }
+#phone.mac .row.chat { min-height: 60px; padding: 8px; } #phone.mac .row.chat > .row-lead .av { --av-d: 40px; }
+#phone.mac .row.chat .row-sub { font-size: calc(13px * var(--ts)); line-height: 1.2308; } #phone.mac .row-bottom, #phone.mac .row.chat .row-bottom { min-height: 18px; }
+#phone.mac .badge { min-width: 18px; min-height: 18px; padding: 0 5px; }
+#phone.mac input.switch { width: 38px; height: 22px; } #phone.mac input.switch::before, #phone.mac input.switch:checked::before { top: 2px; left: 2px; width: 18px; height: 18px; } #phone.mac input.switch:checked::before { left: 18px; }
+#phone.mac .mark-box, #phone.mac .mark-box > input { width: 16px; height: 16px; } #phone.mac .mark-box > .icon { width: 14px; height: 14px; } #phone.mac input.check { border-radius: 5px; box-shadow: inset 0 0 0 1.5px var(--switch-off); } #phone.mac input.check:checked { box-shadow: none; }
+#phone.mac .bubble { padding: 6px 11px; } #phone.mac .bubble > .stamp { right: 11px; bottom: calc(6px + 1.5px * var(--ts)); } #phone.mac .bubble.media { padding: 4px; width: 288px; } #phone.mac .photo { width: 280px; border-radius: 12px; } #phone.mac .bubble.audio { padding: 6px; }
+#phone.mac .msg-col { max-width: min(72%, 480px); } #phone.mac .msg-pic { width: 28px; } #phone.mac .msg-pic > .av { --av-d: 28px; }
+#phone.mac .ctl { width: 36px; height: 36px; border-radius: 10px; } #phone.mac .quote { border-radius: 10px; }
+#phone.mac :is(.mac-thread, .mac-sheet, [data-text]) { cursor: auto; -webkit-user-select: text; user-select: text; } #phone.mac { -webkit-user-select: none; user-select: none; }
+#phone.mac :is(input, textarea) { -webkit-user-select: text; user-select: text; }
+
+/* ---- movement: no springs; nothing here runs for ever ------------------------------ */
+@media (prefers-reduced-motion: no-preference) {
+  #phone .mac-window.opening { animation: mac-open var(--base) var(--settle) both; } @keyframes mac-open { from { transform: scale(.97); } }
+  #phone .mac-popover { animation: mac-drop .16s var(--settle) both; transform-origin: top; } @keyframes mac-drop { from { transform: scale(.96); } }
+  #phone .mac-sheet { animation: mac-sheet var(--base) var(--settle) both; } @keyframes mac-sheet { from { transform: translateY(-12px) scale(.98); opacity: 0; } }
+  #phone .mac-sheet-layer { animation: mac-fade var(--quick) linear both; } @keyframes mac-fade { from { background: transparent; } }
+  /* only where the part is not drawn again at once: M.put({ sidebar: false }, 'lead', 'toolbar') */
+  #phone .mac-window:not(.opening, .sizing, .still, .narrow) :is(.mac-side, .mac-inspector) { transition: width var(--travel) var(--settle), visibility 0s; }
+  #phone .mac-window.no-sidebar:not(.narrow) .mac-side, #phone .mac-window:not(.has-inspector, .narrow) .mac-inspector { transition-delay: 0s, var(--travel); }
+}
+@media (prefers-reduced-motion: reduce) { #phone.mac :is(.mac-ib) { transition: none; } }

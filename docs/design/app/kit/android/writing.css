@@ -1,0 +1,81 @@
+/* Android: the place you write, the voice message and the two swipes. A corner says two things: held is
+   tight, on is round; recording is on, and so is playing. Names and times: 0-base.css. What moves only
+   after something a person did is in writing.js, because the chat draws its composer and bubbles anew. */
+
+/* ---- composer ------------------------------------------------------------ */
+/* 48 and corner 16, one line or five. The row keeps the field's height while the field is away, so nothing
+   jumps under a held mic in the largest text either. */
+#phone[data-platform=android] .composer-row { min-height: calc(22px * var(--ts) + 26px); }
+#phone[data-platform=android] .composer .field-box { min-height: 48px; border-radius: var(--r-control); }
+#phone[data-platform=android] .composer textarea { height: calc(22px * var(--ts) + 26px); min-height: calc(22px * var(--ts) + 26px); max-height: calc(110px * var(--ts) + 26px); padding-block: 13px; }
+#phone[data-platform=android] .composer :is(.ib, .send) { width: 48px; height: 48px; }
+#phone[data-platform=android] .composer .ib::before { inset: 4px; }
+#phone[data-platform=android] .composer :is(.rec, .textbtn) { min-height: calc(22px * var(--ts) + 26px); }
+/* a word on two lines in the largest text stays within the row, so starting to record moves nothing */
+#phone[data-platform=android] .composer .textbtn { line-height: 1.2; }
+#phone[data-platform=android] .composer-note { display: grid; align-content: center; min-height: 48px; }
+#phone[data-platform=android] .composer-reply > .quote { border-radius: var(--r-control); }
+
+#phone[data-platform=android] .composer :is(.send, .textbtn) { transition: border-radius var(--a-shape) var(--a-spring); }
+#phone[data-platform=android] .composer :is(.send:not(:disabled), .textbtn):is(:active, .is-pressed) { border-radius: var(--a-held); }
+/* as the icon buttons beside it: --raised is, by day, nearly the bar itself */
+#phone[data-platform=android] .composer .textbtn:is(:active, .is-pressed) { background: var(--pressed); }
+/* the icon buttons answer as the ones in controls.css do, which leaves the composer to this file. Not the
+   mic: under a finger it records, which is on, not held. */
+#phone[data-platform=android] .composer .ib::before { transition: background-color var(--a-fade) var(--a-ease), border-radius var(--a-shape) var(--a-spring); }
+#phone[data-platform=android] .composer .ib:is(:active, .is-pressed):not([data-act=record])::before { background: var(--pressed); border-radius: var(--a-held); transition: border-radius var(--a-shape) var(--a-spring); }
+
+/* ---- holding the mic ------------------------------------------------------ */
+/* It records, so it is on: round, and grown to 64 so that its edge shows round the thumb. By transform
+   alone, so the row does not move. It goes back faster than it came. */
+#phone[data-platform=android] .composer [data-act=record] { transition: transform var(--a-fast) var(--a-spring), background-color var(--a-fade) var(--a-ease), color var(--a-fade) var(--a-ease); }
+#phone[data-platform=android] .composer .ib.conversations-held { z-index: 1; border-radius: var(--a-on); transform: scale(1.3334); transition: transform var(--a-base) var(--a-spring), background-color var(--a-fade) var(--a-ease), color var(--a-fade) var(--a-ease); }
+/* what it grows over on the left is left empty, and two lines of the hint in the largest text fit the row */
+#phone[data-platform=android] .composer .conversations-slide { padding-inline-end: 8px; line-height: 1.25; }
+
+/* ---- play and file buttons ------------------------------------------------ */
+/* 12 inside a bubble of 18 with 6 to spare, so the two curves run together. Playing is on: round. */
+#phone[data-platform=android] .ctl { border-radius: 12px; }
+#phone[data-platform=android] button.ctl { transition: border-radius var(--a-shape) var(--a-spring); }
+#phone[data-platform=android] .voice[data-o*='"state":"playing"'] > .ctl { border-radius: 50%; }
+#phone[data-platform=android] button.ctl:active,
+#phone[data-platform=android] .voice[data-o] > button.ctl:active { border-radius: var(--a-held); }
+/* Held, a step towards the words of its own bubble. The kit's --raised is that bubble's own tone at night, and
+   its --pressed is the tone of the icon in a message of yours. */
+#phone[data-platform=android] button.ctl:active { background: color-mix(in srgb, var(--theirs-in) 82%, var(--ink)); }
+#phone[data-platform=android] .mine button.ctl:active { background: color-mix(in srgb, var(--mine-in) 82%, var(--mine-ink)); }
+/* the recording that waits is heard from the composer, where every button is 48 */
+#phone[data-platform=android] .conversations-stopped .ctl { width: 48px; height: 48px; }
+#phone[data-platform=android] .conversations-stopped > .voice { min-width: calc(64px + 44px * var(--ts)); }
+/* «Удалить» in the largest text stays one word on the narrowest phone */
+@media (max-width: 343px) { #phone[data-platform=android] .conversations-stopped > .textbtn { padding-inline: 6px; } }
+
+/* ---- a message of yours ---------------------------------------------------- */
+/* In it --ink is the ink of the bubble. The focus ring lies outside, on the chat, and takes the page's; held, the
+   time and the ticks take a step towards the words, because the darker tone leaves them under 4.5 to 1. */
+#phone[data-platform=android] { --a-page-ink: var(--ink); --a-mine-ink-2-held: color-mix(in srgb, var(--mine-ink-2) 25%, var(--mine-ink)); }
+#phone[data-platform=android] .bubble.mine:focus-visible { outline-color: var(--a-page-ink); }
+#phone[data-platform=android] .bubble.mine:active { --mine-ink-2: var(--a-mine-ink-2-held); }
+/* «Повторить»: the kit's --raised is, by day, the chat's own tone */
+#phone[data-platform=android] .retry { transition: border-radius var(--a-shape) var(--a-spring); }
+#phone[data-platform=android] .retry:is(:active, .is-pressed) { background: var(--pressed); border-radius: var(--a-held); }
+
+/* ---- jump to the newest, and the chip on a photo -------------------------- */
+#phone[data-platform=android] .conversations-down { border-radius: var(--r-control); transition: border-radius var(--a-shape) var(--a-spring); }
+#phone[data-platform=android] .conversations-down:is(:active, .is-pressed) { border-radius: var(--a-held); }
+#phone[data-platform=android] .photo > .chip.get { transition: border-radius var(--a-shape) var(--a-spring); }
+/* its focus ring lies on the chip, not on a photo that may be as light as the ring */
+#phone[data-platform=android] .photo > button.chip.get:focus-visible { outline-color: var(--on-chip); outline-offset: -4px; }
+#phone[data-platform=android] button.photo:active > .chip.get,
+#phone[data-platform=android] .photo > button.chip.get:active { border-radius: var(--a-held); }
+
+/* ---- the two swipes ------------------------------------------------------- */
+/* Let go, the message or the row comes home. Not longer than 150 ms: kit.js takes .settling off at 200. */
+#phone[data-platform=android] :is(.swipe > .row, .msg).settling { transition: transform var(--a-fast) var(--a-spring); }
+/* Far enough: what letting go will do grows, and goes back when the finger does. */
+#phone[data-platform=android] .reply-cue { transition: transform var(--a-fast) var(--a-spring), background-color var(--a-fade) var(--a-ease), color var(--a-fade) var(--a-ease); }
+#phone[data-platform=android] .reply-cue.armed { transform: scale(1.25); }
+#phone[data-platform=android] .swipe-action > .icon { transform-origin: 50% 100%; transition: transform var(--a-fast) var(--a-spring); }
+#phone[data-platform=android] .swipe[data-a-armed] > .swipe-action > .icon { transform: scale(1.25); }
+/* opened and then pressed, it answers as a plain button does */
+#phone[data-platform=android] .swipe-action:active { background: var(--btn-pressed); }

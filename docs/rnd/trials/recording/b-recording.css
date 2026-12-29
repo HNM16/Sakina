@@ -1,0 +1,21 @@
+/* Snapshot of the recording rules in docs/design/app/screens/conversations/b.css, 27 December 2026. */
+/* holding the mic */
+:is(#phone,.ph) .composer [data-act=record] { touch-action: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+/* the shape of the send button it stands in for */
+:is(#phone,.ph) .composer .ib.conversations-held { border-radius: var(--r-control); background: var(--accent); color: var(--on-accent); }
+:is(#phone,.ph) .composer .ib.conversations-held::before { background: none; }
+.composer .rec.conversations-rec { flex: none; }
+.conversations-slide { flex: 1; min-width: 0; overflow: hidden; align-self: center; text-align: center; }
+.conversations-slide > span { display: block; }
+
+
+/* a recording that was walked away from: it can be heard before it goes */
+:is(#phone,.ph) .conversations-stopped { align-items: center; }
+/* in the largest text the word takes two lines, and the length stays whole */
+:is(#phone,.ph) .conversations-stopped > .voice { flex: 1; width: auto; min-width: calc(60px + 44px * var(--ts)); }
+:is(#phone,.ph) .conversations-stopped .meta { white-space: nowrap; }
+:is(#phone,.ph) .conversations-stopped > .voice > .voice-body { padding-right: 0; }
+:is(#phone,.ph) .conversations-stopped .ctl { background: var(--field-bar); }
+:is(#phone,.ph) .conversations-stopped > .textbtn { flex: 0 1 auto; line-height: 1.25; }
+:is(#phone,.ph) .conversations-stopped > .send { margin-bottom: 0; }
+

@@ -1,0 +1,21 @@
+/* You and settings, employee B. From docs/design/reports/you-brief.md, section 6. The top four .you-* rules are in a.css. */
+.you-sum { padding: 8px var(--gutter) 0; }
+.you-sum > p { margin-top: 4px; }
+.you-sum > .t-large { margin-top: 0; font-variant-numeric: tabular-nums; }
+.you-sum > .t-sub { color: var(--ink-2); }
+.you-of { color: var(--ink-2); font-weight: 400; white-space: nowrap; }
+.you-bill { margin: 16px 0 0; padding: 0 var(--gutter); }
+.you-bill > div { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 12px; padding: 5px 0; }
+.you-bill dd { margin: 0; font-variant-numeric: tabular-nums; }
+.you-ask { padding: 24px var(--gutter) 0; }
+.you-price > .group { margin-top: 4px; }
+.you-price .row-text { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; column-gap: 12px; }
+.you-price .row-title { flex: 1 1 auto; }
+.you-price .row-sub { flex: none; margin-left: auto; color: var(--ink); font-size: calc(16px * var(--ts)); font-variant-numeric: tabular-nums; }
+.you-about { display: flex; align-items: center; gap: 16px; padding: 8px var(--gutter); }
+.you-about .t-sub { color: var(--ink-2); }
+.you-qa { padding: 24px var(--gutter) 0; }
+.you-qa > p { margin-top: 4px; }
+.you-price .row[aria-disabled=true] .row-sub { color: var(--ink-off); }
+.you-num { display: inline-block; } /* so the light band crosses the number only */
+.you-end { height: 24px; }

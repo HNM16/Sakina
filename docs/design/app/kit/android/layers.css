@@ -1,0 +1,30 @@
+/* Android: what lies over the page. Sheet, dialog, popup menu, snack.
+   How they come and go is the shared kit's (kit.css, "movement"; docs/MOTION.md): a sheet 260 ms in and 200 out,
+   and nothing added to the menu, the question or the undo bar. The copy of a leaving sheet is in #phone > .away,
+   so a sheet's look is written with a space, never with >. */
+#phone[data-platform=android] { --sheet-in-curve: var(--a-spring); --sheet-out-curve: var(--a-spring); }
+
+/* ---- sheet: a handle that says the head can be pulled -----------------------
+   32 by 4, 8 from the top, part of the head, so that pulling it is pulling the head. The head is 8 taller,
+   which leaves at least 8 between the handle and the first line of a title. */
+#phone[data-platform=android] .overlay.kind-sheet .sheet-head { position: relative; min-height: 64px; padding-top: 12px; }
+#phone[data-platform=android] .overlay.kind-sheet .sheet-head::before { content: ''; position: absolute; top: 8px; left: calc(50% - 16px); width: 32px; height: 4px; border-radius: 2px; background: var(--switch-off); }
+
+/* ---- dialog --------------------------------------------------------------- */
+#phone[data-platform=android] .overlay.kind-dialog { border-radius: var(--r-sheet); }
+
+/* A leaving sheet's copy only goes down. A word that breathes in it (signing a phone out) never ends, and the kit,
+   which waits for every movement in the copy, would leave it over the page for good. */
+#phone[data-platform=android] > .away .overlay * { animation: none; }
+
+/* ---- undo bar: its button answers like every other. The kit's --menu-pressed is, by day, the tone of its word;
+   held, the word is the bar's own ink, because a coloured one falls under 4.5 to 1 on the lighter tone. */
+#phone[data-platform=android] .snack button { transition: border-radius var(--a-shape) var(--a-spring); }
+#phone[data-platform=android] .snack button:active { border-radius: var(--a-held); background: color-mix(in srgb, var(--snack) 82%, var(--on-snack)); color: var(--on-snack); }
+
+/* ---- more contrast: an edge. The layer itself never has a focus ring (kit.css); what is in it keeps its own.
+   Inside a sheet, which ends at the phone's edges; outside a dialog and a menu, whose own content would cover it. */
+@media (prefers-contrast: more) {
+  #phone[data-platform=android] :is(.overlay, .menu) { outline: 2px solid var(--ink); outline-offset: 0; }
+  #phone[data-platform=android] .overlay.kind-sheet { outline-offset: -2px; }
+}

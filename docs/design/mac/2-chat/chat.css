@@ -1,0 +1,131 @@
+/* The Mac's chat: the bar, the messages, the field. Colour only from kit/tokens.css. */
+
+/* ---- the bar ------------------------------------------------------------- */
+#phone .mac-toolbar { padding-inline: 12px; gap: 4px; transition: background-color .16s linear, -webkit-backdrop-filter .16s linear, backdrop-filter .16s linear; }
+#phone .mac-toolbar.m2-bare { background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+#phone .m2-who { display: flex; align-items: center; gap: 10px; flex: 0 1 auto; min-width: 0; margin-left: -4px; min-height: 40px; padding: 0 8px 0 4px; border-radius: var(--r-control); text-align: start; }
+#phone .m2-who:hover { background: var(--hover); } #phone .m2-who:active { background: var(--down); --ink-2: var(--ink); }
+#phone .m2-who > .av { --av-d: 32px; }
+#phone .m2-names { display: block; min-width: 0; }
+#phone .m2-names > span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#phone .m2-name { font-weight: 600; }
+/* In a narrow window the second line breaks in two rather than lose their clock. */
+#phone .m2-names > .m2-sub { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: min(calc(16px * var(--ts)), calc((var(--mac-bar-h) - 16px * var(--ts)) / 2)); }
+#phone .m2-tools { display: flex; gap: 4px; margin-left: auto; }
+/* The narrowest window: the picture and the name open the details too, and Back closes them, so their
+   button gives its 32 px to the name and to their clock. */
+#phone .mac-window.slim .m2-tools > [data-do=toggle-details] { display: none; }
+#phone .m2-here { display: flex; flex: 1; justify-content: flex-end; align-items: center; min-width: 0; }
+
+/* ---- the messages -------------------------------------------------------- */
+#phone .m2-scroll { position: absolute; inset: 0; overflow: hidden auto; overscroll-behavior: contain; scroll-padding: calc(var(--mac-bar-h) + 12px) 0 calc(var(--m2-foot, 36px) + 24px); scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--ink) 28%, transparent) transparent; }
+#phone .m2-col { position: relative; display: flex; flex-direction: column; justify-content: flex-end; max-width: 760px; min-height: 100%; margin-inline: auto; padding: calc(var(--mac-bar-h) + 12px) 16px calc(var(--m2-foot, 36px) + 24px); }
+#phone .m2-col > * { flex: none; }
+/* while a message rises, what is still below the end adds nothing to scroll to */
+#phone .m2-col { overflow-y: clip; }
+/* a «waits for the network» line that stands already: the message comes up from behind it, as from behind the field */
+#phone .m2-col.m2-behind > .m2-note { position: relative; z-index: 1; align-self: stretch; max-width: none; background: var(--chat); }
+#phone .m2-col.m2-behind > .m2-note::after { content: ''; position: absolute; inset: calc(100% - 1px) 0 auto; height: 100vh; background: var(--chat); }
+#phone .m2-col > .msg { touch-action: auto; }
+#phone .m2-col :is(.stamp, .day, .unread-line, .m2-note, .msg-pic) { -webkit-user-select: none; user-select: none; }
+#phone .bubble::selection, #phone .bubble ::selection { background: color-mix(in srgb, var(--ink-2) 45%, transparent); }
+#phone.mac .bubble:active.theirs { background: var(--theirs); }
+#phone.mac .bubble:active.mine { background: var(--mine); }
+/* the ring is outside the bubble, on the chat: it takes the chat's ink, not the bubble's */
+#phone .m2-col .bubble:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#phone .m2-col .bubble.m2-marked { box-shadow: 0 0 0 6px var(--picked); }
+#phone .m2-col .quote[data-act] { cursor: pointer; }
+#phone.mac .m2-col .retry { min-height: 24px; }
+#phone.mac .m2-col .retry:hover { background: var(--hover); }
+#phone .m2-col .bubble > .tob > i { background: var(--ink); } /* the band is seen on either side */
+#phone .m2-shot { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+#phone .m2-tag { flex: none; padding: 0 4px; border-radius: 4px; background: var(--chip); color: var(--on-chip); font-size: max(11px, calc(11px * var(--ts))); line-height: 1.4545; }
+#phone .m2-note { align-self: flex-end; max-width: 80%; margin-top: 4px; padding-right: 4px; text-align: end; }
+#phone .m2-col.m2-empty { justify-content: center; }
+#phone .m2-new { display: flex; flex-direction: column; align-items: center; gap: 4px; max-width: 320px; margin-inline: auto; text-align: center; }
+#phone .m2-none { position: absolute; top: 50%; left: 50%; width: min(320px, 100% - 32px); transform: translate(-50%, -50%); text-align: center; }
+
+#phone .m2-acts { position: absolute; z-index: 3; display: flex; gap: 2px; opacity: 0; transition: opacity var(--quick) linear; -webkit-user-select: none; user-select: none; }
+#phone .m2-acts.on { opacity: 1; }
+#phone .m2-acts > button { width: 24px; height: 24px; display: grid; place-items: center; border-radius: 7px; background: var(--theirs); color: var(--ink); }
+#phone .m2-acts > button:hover { background: var(--theirs-in); } #phone .m2-acts > button:active { background: var(--pressed); }
+#phone .m2-swipe { position: absolute; top: 50%; width: 24px; height: 24px; margin-top: -12px; display: grid; place-items: center; border-radius: 50%; color: var(--ink-2); }
+#phone .m2-swipe.on { background: var(--theirs); color: var(--ink); }
+
+#phone .m2-down { position: absolute; z-index: 6; right: max(16px, (100% - 728px) / 2); bottom: calc(var(--m2-foot, 36px) + 24px); width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; background: var(--raised); color: var(--ink); box-shadow: 0 0 0 .5px var(--g-edge), var(--shadow-menu); }
+#phone .m2-down:hover { background: var(--pressed); }
+/* these float over the messages, so their ring stays on themselves */
+#phone .m2-down:focus-visible { outline-offset: -4px; } #phone .m2-acts > button:focus-visible { outline-offset: -2px; }
+#phone .mac-talk > .mac-say { bottom: calc(var(--m2-foot, 36px) + 24px); }
+
+/* ---- the field ----------------------------------------------------------- */
+#phone .mac-compose { padding: 0 16px 12px; pointer-events: none; }
+#phone .m2-capsule { pointer-events: auto; min-height: 36px; padding: 4px; border-radius: 18px; box-shadow: 0 0 0 .5px var(--g-rim), inset 0 1px 0 var(--g-shine), inset 0 0 0 .5px var(--g-edge), var(--shadow-menu); }
+/* The ring of the field is drawn round the whole capsule, on its own glass: outside it would lie on whatever
+   passes, and a black ring over my own black message is not seen. */
+#phone .m2-capsule:has(.m2-area:focus-visible) { outline: 2px solid var(--g-ring); outline-offset: -2px; }
+#phone .m2-row { display: flex; align-items: flex-end; gap: 2px; }
+#phone .m2-row > .mac-ib, #phone .m2-end, #phone .m2-end .mac-ib { border-radius: 50%; }
+#phone .m2-row > .mac-ib, #phone .m2-end { margin-bottom: calc(10px * var(--ts) - 10px); }
+#phone .m2-area { flex: 1; min-width: 0; height: calc(20px * var(--ts) + 8px); max-height: calc(160px * var(--ts)); resize: none; border: 0; outline: 0; background: none; padding: 4px 6px; overflow-y: auto; scrollbar-width: thin; }
+#phone .m2-area::placeholder { color: var(--ink-2); }
+#phone .m2-end { flex: none; display: grid; width: 28px; height: 28px; }
+/* one or the other, with no change-over: the directors' vote on R3 */
+#phone .m2-end > * { grid-area: 1 / 1; }
+#phone .m2-end > [data-act=send], #phone .m2-end.full > .mac-ib { visibility: hidden; }
+#phone .m2-end.full > [data-act=send] { visibility: visible; }
+#phone .m2-send { flex: none; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; background: var(--accent); color: var(--on-accent); }
+#phone .m2-send:hover { background: var(--accent-pressed); }
+#phone .m2-send:disabled { background: var(--hover); color: var(--ink-off); }
+#phone .m2-left { padding: 2px 10px 4px; }
+#phone .m2-loss { color: color-mix(in srgb, var(--loss-ink) 84%, var(--ink)); }
+#phone .m2-closed { display: flex; min-height: 28px; align-items: center; justify-content: center; padding: 0 12px; text-align: center; }
+#phone .m2-capsule > .btn { display: flex; margin-inline: auto; }
+
+#phone .m2-quote { display: flex; align-items: center; gap: 4px; min-height: 40px; margin-bottom: 4px; padding-right: 2px; }
+#phone .m2-quote > .quote { flex: 1; min-width: 0; padding: 4px 10px; border-radius: 14px; background: var(--hover); }
+#phone .m2-files { max-height: 184px; overflow-y: auto; margin-bottom: 4px; }
+#phone .m2-file { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 3px 2px 3px 4px; }
+#phone .m2-thumb { flex: none; width: 36px; height: 36px; display: grid; place-items: center; overflow: hidden; border-radius: 8px; background: var(--hover); }
+#phone .m2-thumb > img { width: 100%; height: 100%; object-fit: cover; }
+#phone .m2-file-text { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; }
+#phone .m2-file-name { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#phone .m2-choice { display: flex; flex-wrap: wrap; gap: 2px 4px; margin-left: -6px; }
+#phone .m2-choice > button { min-height: 20px; padding: 2px 6px; border-radius: 6px; color: var(--ink-2); }
+#phone .m2-choice > button:hover { background: var(--hover); }
+#phone .m2-choice > button[aria-checked=true] { background: var(--picked); color: var(--ink); font-weight: 500; }
+
+#phone .m2-rec { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-height: 28px; padding-left: 10px; }
+#phone .m2-rec-acts { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+#phone .m2-rec-acts > .btn { white-space: nowrap; }
+#phone .m2-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--loss); }
+#phone .m2-time { font-variant-numeric: tabular-nums; white-space: nowrap; }
+#phone .m2-wave { flex: 1 1 64px; min-width: 0; max-width: 240px; height: 20px; fill: var(--ink-2); }
+
+/* ---- files held over the chat -------------------------------------------- */
+#phone .m2-drop { position: absolute; z-index: 15; inset: 12px; display: grid; place-items: center; padding: 24px; border-radius: 16px; background: color-mix(in srgb, var(--ground) 92%, transparent); box-shadow: inset 0 0 0 2px var(--accent); text-align: center; }
+#phone .mac-window.no-sidebar .m2-drop, #phone .mac-window.narrow .m2-drop { top: var(--mac-bar-h); }
+
+/* ---- in the sheets -------------------------------------------------------- */
+#phone .m2-check { display: flex; align-items: center; gap: 8px; min-height: 24px; margin-top: 12px; }
+#phone .mac-sheet.m2-forward { display: flex; flex-direction: column; height: 440px; overflow: hidden; }
+#phone .m2-forward > .m2-find { flex: none; margin-top: 12px; }
+#phone .m2-picks { flex: 1; min-height: 0; overflow-y: auto; margin: 8px -8px 0; padding: 0 2px; }
+#phone .m2-pick { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 4px 6px; border-radius: var(--r-control); }
+#phone .m2-pick > .av { --av-d: 32px; }
+#phone .m2-pick:hover { background: var(--hover); }
+#phone .m2-pick:has(input:focus-visible) { outline: 2px solid var(--ink); outline-offset: -2px; }
+#phone .m2-pick-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#phone .m2-forward > .mac-sheet-actions { flex: none; margin-top: 12px; }
+#phone.mac .mac-sheet-actions .btn:disabled { background: var(--btn); color: var(--ink-off); }
+
+@media (prefers-reduced-motion: no-preference) {
+  #phone .m2-col > .msg > .msg-col.m2-back { transition: transform var(--base) var(--settle); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #phone .mac-toolbar, #phone .m2-acts { transition: none; }
+}
+@media (prefers-contrast: more) {
+  #phone .m2-capsule:has(.m2-area:focus-visible) { outline-color: var(--ink); }
+  #phone .m2-acts > button, #phone .m2-down { box-shadow: 0 0 0 1px var(--ink-2); }
+}

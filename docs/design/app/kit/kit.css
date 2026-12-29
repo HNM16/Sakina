@@ -1,0 +1,568 @@
+/* Sakina kit. No colour is written here: tokens.css only. */
+
+/* ---- base ---------------------------------------------------------------- */
+:where(#phone) { background: var(--ground); color: var(--ink); font-family: 'IBM Plex Sans', system-ui, sans-serif; line-height: 1.375; overflow-wrap: anywhere; -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+:where(#phone *) { box-sizing: border-box; }
+:where(#phone) :where(h1, h2, h3, p, figure) { margin: 0; font: inherit; }
+:where(#phone) :where(button) { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; text-align: inherit; cursor: pointer; }
+:where(#phone) :where(a) { color: inherit; text-decoration: none; }
+:where(#phone) :where(input, textarea) { font: inherit; color: inherit; margin: 0; caret-color: var(--accent); }
+:where(#phone) :where(svg) { display: block; flex: none; }
+#phone [hidden] { display: none !important; }
+:where(#phone) :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+/* A page, sheet or dialog takes focus so the keyboard starts inside it. It is not a control: no ring round it. */
+#phone > .page:focus, #phone .overlay:focus { outline: none; }
+#phone > .hold { display: none; } /* the veil over a movement (runtime.js, stage.css): only where the phone's pages move */
+#phone ::placeholder { color: var(--ink-2); opacity: 1; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* ---- type: five sizes, three weights ------------------------------------- */
+/* The name beside the mark. It is drawn, so it goes by the width of the phone and not by the size of the text. */
+.t-name { font-size: calc(var(--mark, 65px) * 1.03); line-height: 1; font-weight: 700; white-space: nowrap; }
+.t-large { font-size: calc(28px * var(--ts)); line-height: 1.2857; font-weight: 600; }
+.t-code  { font-size: calc(28px * var(--ts)); line-height: 1.2857; font-weight: 500; font-variant-numeric: tabular-nums; letter-spacing: .08em; }
+.t-title { font-size: calc(20px * var(--ts)); line-height: 1.3; font-weight: 600; }
+.t-row   { font-size: calc(16px * var(--ts)); line-height: 1.375; font-weight: 600; }
+.t-body  { font-size: calc(16px * var(--ts)); line-height: 1.375; font-weight: 400; hyphens: auto; hyphenate-limit-chars: 14 5 5; }
+.t-label { font-size: calc(14px * var(--ts)); line-height: 1.4286; font-weight: 600; }
+.t-sub   { font-size: calc(14px * var(--ts)); line-height: 1.4286; font-weight: 400; }
+.t-num   { font-size: calc(12px * var(--ts)); line-height: 1.3333; font-weight: 500; font-variant-numeric: tabular-nums; }
+.t-tab   { font-size: calc(12px * min(var(--ts), 1.2)); line-height: 1.3333; font-weight: 500; }
+/* Bars hold a title between buttons: they grow less than reading text, so a word is never split. */
+.hd .t-large { font-size: calc(28px * min(var(--ts), 1.2)); }
+.hd .t-title { font-size: calc(20px * min(var(--ts), 1.25)); }
+.hd .t-row { font-size: calc(16px * min(var(--ts), 1.25)); }
+.hd .t-sub { font-size: calc(14px * min(var(--ts), 1.25)); }
+/* A centred iOS title has less room between its buttons: it grows less still, so no word is broken. */
+.hd.centred .t-title { font-size: calc(20px * min(var(--ts), 1.1)); }
+.one { display: block; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.two { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; min-width: 0; }
+.ink { color: var(--ink); }
+.ink-2 { color: var(--ink-2); }
+.mountain { color: var(--mountain); }
+.loss-ink { color: var(--loss-ink); }
+.accent-ink { color: var(--accent-ink); }
+.loss { color: var(--loss); }
+.accent { color: var(--accent); }
+.saffron { color: var(--saffron); }
+.icon { display: block; flex: none; }
+
+/* ---- page, header, tab bar, fab ------------------------------------------ */
+#phone > .page { display: flex; flex-direction: column; background: var(--ground); }
+#phone > .page.has-tabbar { bottom: calc(var(--tabbar-h) + var(--inset-bottom)); }
+.page > .body { flex: 1 1 0; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; }
+#phone > .page:not(.has-tabbar) > .body:last-child { padding-bottom: var(--inset-bottom); }
+#phone > .page > .body.has-fab { padding-bottom: 88px; }
+.page > .body.chat { display: flex; flex-direction: column; background: var(--chat); }
+.body.chat > .thread { flex: none; margin-top: auto; padding: 8px; }
+.page[data-ground=chat] { background: var(--chat); }
+.page[data-ground=chat] > .hd { background: var(--bar); }
+.page > .foot { flex: none; }
+.page[data-ground=chat] > .foot { background: var(--bar); }
+#phone > .page:not(.has-tabbar) > .foot:not(:has(.composer)) { padding-bottom: var(--inset-bottom); }
+
+.hd { flex: none; display: flex; align-items: center; gap: 4px; min-height: calc(var(--bar-h) + var(--inset-top)); padding: var(--inset-top) 4px 0; }
+.hd-title { flex: 1; min-width: 0; padding: 4px 0; }
+.hd > .hd-title:first-child { padding-left: calc(var(--gutter) - 4px); }
+.hd-sub { display: block; color: var(--ink-2); }
+.hd-actions { display: flex; align-items: center; justify-content: flex-end; }
+.hd.large { min-height: calc(64px + var(--inset-top)); }
+.hd.large .hd-title { padding-left: calc(var(--gutter) - 4px); }
+.hd.centred { display: grid; grid-template-columns: 1fr auto 1fr; }
+.hd.centred > .hd-side { display: flex; align-items: center; min-width: 48px; }
+.hd.centred > .hd-side.end { justify-content: flex-end; }
+.hd.centred > .hd-title { text-align: center; padding-left: 0; }
+.hd-who { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 48px; border-radius: var(--r-control); }
+.hd-who > .hd-names { min-width: 0; flex: 1; }
+.hd:has(> .hd-who) { gap: 0; }
+.hd-who { padding: 4px 0; }
+.hd-who .hd-sub { line-height: 1.3; }
+a.hd-who:active { background: var(--raised); }
+
+.tabbar { position: absolute; z-index: 10; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(var(--tab-n, 4), minmax(0, 1fr)); height: calc(var(--tabbar-h) + var(--inset-bottom)); padding-bottom: var(--inset-bottom); background: var(--bar); }
+.tabbar > button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 0; text-align: center; color: var(--ink-2); }
+.tabbar > button[aria-current=page] { color: var(--ink); }
+.tabbar > button[aria-current=page] .t-tab { font-weight: 600; }
+.tabbar > button:focus-visible { outline-offset: -2px; }
+.tab-ic { position: relative; display: block; padding: 2px 12px; border-radius: var(--r-control); }
+.tabbar > button:active .tab-ic { background: var(--raised); }
+.tab-ic > .badge { position: absolute; top: -3px; left: 28px; box-shadow: 0 0 0 2px var(--bar); }
+.tab-ic > .badge.t-num { font-size: calc(12px * min(var(--ts), 1.2)); }
+
+.fab { position: absolute; z-index: 8; right: 16px; bottom: 16px; width: 56px; height: 56px; display: grid; place-items: center; border-radius: var(--r-control); transition: background-color var(--quick); }
+#phone .fab { background: var(--accent); color: var(--on-accent); }
+#phone > .page:not(.has-tabbar) > .fab { bottom: calc(16px + var(--inset-bottom)); }
+#phone .fab:active, #phone .fab.is-pressed { background: var(--accent-pressed); transition: none; }
+
+/* A turned phone: nothing lies under the notch or the rounded side. */
+#phone > .page, #phone .overlay.kind-sheet, #phone > .tabbar { padding-left: var(--inset-left); padding-right: var(--inset-right); }
+#phone > .page > .fab { right: calc(16px + var(--inset-right)); }
+#phone > .page[data-ground=chat] { background: var(--bar); } /* the side strips are the bars' tone */
+
+/* ---- icon button --------------------------------------------------------- */
+.ib { position: relative; isolation: isolate; flex: none; width: 48px; height: 48px; display: grid; place-items: center; border-radius: 50%; }
+.ib::before { content: ''; position: absolute; z-index: -1; inset: 4px; border-radius: 50%; transition: background-color var(--quick); }
+.ib:active::before, .ib.is-pressed::before { background: var(--raised); transition: none; }
+.ib.ink { color: var(--ink); }
+.ib.mountain { color: var(--mountain); }
+.ib.ink-2 { color: var(--ink-2); }
+
+/* ---- avatar, badge ------------------------------------------------------- */
+/* --av is what avatar() was asked for; --av-d is what a row may set over it */
+.av { flex: none; display: grid; place-items: center; width: var(--av-d, var(--av)); height: var(--av-d, var(--av)); font-size: calc(var(--av-d, var(--av)) * .42); border-radius: 50%; font-weight: 500; line-height: 1; overflow: hidden; }
+.row.chat > .row-lead .av, .row.chat > .row-main > .row-lead .av { --av-d: 52px; }
+.av.room { border-radius: var(--r-room); }
+.av { position: relative; }
+.av > .av-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.av.saved { background: var(--raised); color: var(--ink); }
+.av.gone { background: var(--raised); color: var(--mountain); }
+.av.cobalt { background: var(--glaze-cobalt); color: var(--glaze-cobalt-ink); }
+.av.firuza { background: var(--glaze-firuza); color: var(--glaze-firuza-ink); }
+.av.ochre { background: var(--glaze-ochre); color: var(--glaze-ochre-ink); }
+.av.pomegranate { background: var(--glaze-pomegranate); color: var(--glaze-pomegranate-ink); }
+.av.pistachio { background: var(--glaze-pistachio); color: var(--glaze-pistachio-ink); }
+.av.clay { background: var(--glaze-clay); color: var(--glaze-clay-ink); }
+.identity { display: flex; align-items: center; gap: 16px; padding: 8px var(--gutter) 16px; }
+.identity h1 { overflow-wrap: break-word; }
+.identity > .names { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.identity .sub { color: var(--ink-2); }
+.badge { display: inline-flex; flex: none; align-items: center; justify-content: center; min-width: max(20px, calc(16px * var(--ts))); min-height: max(20px, calc(16px * var(--ts))); padding: 0 6px; border-radius: 999px; background: var(--badge, var(--accent)); color: var(--on-badge, var(--on-accent)); }
+.badge.t-num { font-weight: 600; }
+.badge.muted { background: var(--badge-quiet); color: var(--on-badge-quiet); }
+
+/* ---- rows and sections --------------------------------------------------- */
+.row { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 8px var(--gutter); text-align: start; transition: background-color var(--quick); }
+.row.has-lead { min-height: 56px; }
+.row.has-lead.has-sub { min-height: 64px; }
+.row.chat { min-height: 72px; padding-top: 10px; padding-bottom: 10px; }
+a.row:active, button.row:active, label.row:active, .row.act-row:active, .row.is-pressed { background: var(--raised); transition: none; }
+.row[aria-disabled=true]:active { background: none; }
+a.row:focus-visible, button.row:focus-visible, .row-main:focus-visible, .row.is-focus { outline: 2px solid var(--ink); outline-offset: -2px; }
+.row-lead { flex: none; display: flex; justify-content: center; color: var(--mountain); }
+.row-lead > .icon { margin: 0 2px; }
+.row-text { flex: 1; min-width: 0; display: block; }
+.row-top { display: flex; align-items: baseline; gap: 8px; }
+.row-name { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; }
+.row-title { min-width: 0; }
+.row-name > .icon { color: var(--mountain); }
+.row-meta { flex: none; color: var(--ink-2); }
+.row-bottom { display: flex; align-items: center; gap: 8px; min-height: 20px; }
+.row-pre { display: flex; flex: 1; min-width: 0; align-items: flex-start; gap: 4px; }
+.row-pre > .icon { margin-top: calc(10px * var(--ts) - 8px); }
+.row.chat .row-pre > .icon { margin-top: calc(11px * var(--ts) - 8px); }
+.row.chat .row-bottom { min-height: 22px; }
+/* A settings value drops under its title when the two no longer fit side by side. */
+.row:not(.has-lead) .row-top { flex-wrap: wrap; row-gap: 0; }
+.row:not(.has-lead) .row-name { flex: 1 1 auto; }
+.row-title { overflow-wrap: break-word; }
+/* first level of settings: the icon alone, no tile or circle */
+.row.has-icon, .row.split.has-icon > .row-main { gap: 16px; }
+.row-icon { flex: none; display: flex; color: var(--mountain); }
+.row-sub { display: block; flex: 1; min-width: 0; color: var(--ink-2); }
+.row.unread .row-sub, .row-sub .who { color: var(--ink); }
+.row-sub.two { display: -webkit-box; } /* row({wrap:true}): a second line instead of a cut */
+.row-trail { flex: none; display: flex; align-items: center; gap: 6px; }
+.row-top > .row-trail { align-self: center; }
+.row.one-line .row-top { align-items: center; }
+.row.danger .row-title { color: var(--loss-ink); }
+.row + .row.danger { margin-top: 8px; } /* a shaking finger aims at the row above and misses the red one */
+.row.danger .row-lead, .row.danger .row-icon { color: var(--loss); }
+.row[aria-disabled=true] .row-title, .row[aria-disabled=true] .row-lead, .row[aria-disabled=true] .row-icon { color: var(--ink-off); }
+.row-chevron { color: var(--mountain); }
+.row.split { padding: 0 var(--gutter) 0 0; gap: 8px; }
+.row.split > .row-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; align-self: stretch; padding: 8px 0 8px var(--gutter); }
+.row.split > .row-main:active { background: var(--raised); }
+.pin { color: var(--saffron); }
+
+/* Large text, from 1.3 (R13): kit.js marks #phone[data-large]. The picture stays, the row grows. */
+/* A name takes a second line instead of a cut. Calls and Explore already let it run as long as it is. */
+#phone[data-large] .row.has-lead .row-title.one:not(:where([data-screen="people/calls"] *, [data-screen="people/explore"] *)) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }
+#phone[data-large] .row.has-lead .row-name { align-items: flex-start; } /* the crossed bell stays by the first line */
+#phone[data-large] .row.has-lead .row-name > .icon { margin-top: calc(11px * var(--ts) - 8px); }
+/* A chat row: the name has the whole width, and the time goes down to the message, before the pin and the number.
+   Not in Calls and Explore: they never cut a name, and there the time would only push the words onto more lines. */
+#phone[data-large] .row.chat:not([data-screen="people/calls"] *, [data-screen="people/explore"] *) .row-text { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; }
+#phone[data-large] .row.chat:not([data-screen="people/calls"] *, [data-screen="people/explore"] *) :is(.row-top, .row-bottom) { display: contents; }
+#phone[data-large] .row.chat:not([data-screen="people/calls"] *, [data-screen="people/explore"] *) .row-name { flex-basis: 100%; }
+#phone[data-large] .row.chat:not([data-screen="people/calls"] *, [data-screen="people/explore"] *) .row-pre { flex: 1 1 0; }
+#phone[data-large] .row.chat:not([data-screen="people/calls"] *, [data-screen="people/explore"] *) .row-meta { order: 1; }
+#phone[data-large] .row.chat:not([data-screen="people/calls"] *, [data-screen="people/explore"] *) .row-trail { order: 2; }
+/* Fewer than two words would show: the message takes a second line. The first runs the whole width; the time,
+   the pin and the number stand at the end of the second, and kit.js measures the room they need: --end.
+   The two lines are counted on .row-pre and the room is kept in .row-sub inside it: on an iPhone a float right
+   inside the box that counts lines does not float, and leaves two empty lines above the words. */
+#phone[data-large] .row.chat .row-more .row-pre { position: relative; flex-basis: 100%; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; min-height: calc(44px * var(--ts)); overflow: hidden; }
+#phone[data-large] .row.chat .row-more .row-pre > .icon { position: absolute; top: 0; left: 0; }
+#phone[data-large] .row.chat .row-more .row-pre > .icon + .row-sub { margin-left: 20px; } /* not padding: an iPhone would put the dots over the time */
+#phone[data-large] .row.chat .row-more .row-sub { white-space: normal; overflow: visible; }
+#phone[data-large] .row.chat .row-more .row-sub::before { content: ''; float: right; width: var(--end); height: calc(44px * var(--ts)); shape-outside: inset(calc(22px * var(--ts)) 0 0 0); }
+#phone[data-large] .row.chat .row-more :is(.row-meta, .row-trail) { display: flex; align-items: center; height: calc(22px * var(--ts)); margin-top: calc(-22px * var(--ts)); }
+#phone[data-large] .row.chat .row-more .row-meta { margin-left: auto; }
+
+/* one action behind a row, and the gestures that reach it */
+.swipe { position: relative; overflow: hidden; }
+.swipe > .row, .msg { touch-action: pan-y pinch-zoom; }
+:where(.swipe > .row) { background: var(--ground); } /* no weight, so pressed still shows */
+.swipe > .row { -webkit-user-drag: none; }
+.swipe.open, .swipe.moving { background: var(--pressed); }
+#phone .swipe-action { position: absolute; top: 0; bottom: 0; right: 0; width: 88px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 4px; text-align: center; color: var(--ink); visibility: hidden; }
+#phone .swipe.open > .swipe-action, #phone .swipe.moving > .swipe-action { visibility: visible; }
+#phone .swipe-action:focus-visible { outline-offset: -2px; }
+.swipe.open > .row { transform: translateX(-88px); }
+.swipe > .row.settling, .msg.settling { transition: transform var(--base) var(--settle); }
+.swipe.moving, .msg.moving { -webkit-user-select: none; user-select: none; }
+.msg { position: relative; }
+#phone .reply-cue { position: absolute; left: calc(100% + 8px); top: calc(50% - 16px); width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; background: var(--theirs); color: var(--mountain); pointer-events: none; }
+#phone .reply-cue.armed { color: var(--ink); background: var(--pressed); }
+
+.group { margin-top: 24px; }
+.group > .group-title { padding: 0 var(--gutter); margin-bottom: 8px; color: var(--ink-2); }
+.group > .group-foot { padding: 8px var(--gutter) 0; color: var(--ink-2); }
+
+/* switch, radio, check: the row is the control */
+label.row { cursor: pointer; }
+label.row[aria-disabled=true] { cursor: default; }
+:where(#phone) input.switch, :where(#phone) input.radio, :where(#phone) input.check { -webkit-appearance: none; appearance: none; flex: none; margin: 0; cursor: pointer; }
+#phone input.switch { position: relative; width: 52px; height: 32px; border-radius: 999px; background: var(--switch-off); transition: background-color var(--quick); }
+#phone input.switch::before { content: ''; position: absolute; top: 8px; left: 8px; width: 16px; height: 16px; border-radius: 50%; background: var(--ground); transition: left var(--quick), top var(--quick), width var(--quick), height var(--quick); }
+#phone input.switch:checked { background: var(--accent); }
+#phone input.switch:checked::before { top: 4px; left: 24px; width: 24px; height: 24px; background: var(--on-accent); }
+#phone[data-platform=ios] input.switch::before { top: 2px; left: 2px; width: 28px; height: 28px; }
+#phone[data-platform=ios] input.switch:checked::before { left: 22px; }
+#phone input.switch:disabled { background: var(--raised); }
+#phone input.switch:disabled::before { background: var(--ink-off); }
+.mark-box { position: relative; flex: none; width: 24px; height: 24px; }
+.mark-box > input { display: block; width: 24px; height: 24px; }
+.mark-box > .icon { position: absolute; inset: 0; margin: auto; pointer-events: none; visibility: hidden; }
+.mark-box > input:checked + .icon { visibility: visible; }
+.mark-box > .radio + .icon { color: var(--accent-ink); }
+#phone input.radio { background: none; border-radius: 6px; }
+#phone input.check { border-radius: 6px; background: none; box-shadow: inset 0 0 0 2px var(--switch-off); }
+#phone input.check:checked { background: var(--accent); box-shadow: none; }
+.mark-box > .check + .icon { color: var(--on-accent); }
+label.row:has(input.radio:checked) .row-title { font-weight: 600; }
+label.row:has(input.radio:focus-visible) { outline: 2px solid var(--ink); outline-offset: -2px; }
+.row[aria-disabled=true] input { cursor: default; }
+
+/* ---- skeleton ------------------------------------------------------------ */
+.skeleton { animation: nafas var(--breath) ease-in-out infinite alternate; }
+.sk { display: block; background: var(--pressed); border-radius: 4px; }
+.sk-row { display: flex; align-items: center; gap: 12px; min-height: 72px; padding: 10px var(--gutter); }
+.sk-row.person { min-height: 64px; padding-top: 8px; padding-bottom: 8px; }
+.sk-row > .sk.round { width: 52px; height: 52px; border-radius: 50%; flex: none; }
+.sk-row.person > .sk.round { width: 48px; height: 48px; }
+.sk-row > span:last-child { flex: 1; }
+.sk.a { height: 12px; }
+.sk.b { height: 10px; margin-top: 10px; }
+.sk-bubble { display: flex; padding: 0 8px; margin-top: 10px; }
+.sk-bubble.mine { justify-content: flex-end; }
+.sk-bubble > .sk { border-radius: var(--r-bubble) var(--r-bubble) var(--r-bubble) var(--r-tail); background: var(--theirs); }
+.sk-bubble.mine > .sk { border-radius: var(--r-bubble) var(--r-bubble) var(--r-tail) var(--r-bubble); }
+@keyframes nafas { from { opacity: .55; } to { opacity: 1; } }
+@keyframes nafas-words { from { opacity: .74; } to { opacity: 1; } }
+
+/* ---- fields -------------------------------------------------------------- */
+.field { display: block; }
+.field > .field-label { display: block; margin-bottom: 4px; color: var(--ink-2); }
+.field-box { display: flex; align-items: center; gap: 4px; min-height: 52px; padding: 0 14px; border-radius: var(--r-control); background: var(--field); }
+.composer .field-box { background: var(--field-bar); }
+.field-box:focus-within, .field-box.is-focus { box-shadow: inset 0 0 0 2px var(--accent); }
+.field.error .field-box { box-shadow: inset 0 0 0 2px var(--loss); }
+#phone .field-box :is(input, textarea) { flex: 1; min-width: 0; width: 100%; border: 0; outline: 0; background: none; padding: 0; }
+#phone .field-box input { height: max(52px, calc(40px * var(--ts))); }
+.field-prefix { color: var(--ink-2); flex: none; }
+.field-hint, .field-error { display: block; margin-top: 4px; }
+.field-hint { color: var(--ink-2); }
+.field-error { color: var(--loss-ink); }
+.field.search .field-box { min-height: 48px; padding: 0 0 0 14px; gap: 8px; }
+.field.search .field-box > .icon { color: var(--mountain); }
+#phone .field.search input { height: 48px; padding-right: 14px; }
+#phone .field.search input::-webkit-search-cancel-button { -webkit-appearance: none; }
+#phone .field.area .field-box { align-items: stretch; }
+#phone .field.area textarea { resize: none; padding: 14px 0; line-height: calc(22px * var(--ts)); height: calc(66px * var(--ts) + 28px); min-height: calc(66px * var(--ts) + 28px); max-height: calc(132px * var(--ts) + 28px); }
+#phone .field input.t-code { font-size: calc(28px * var(--ts)); font-weight: 500; letter-spacing: .08em; font-variant-numeric: tabular-nums; }
+/* the phone's own blue does not belong here */
+#phone :is(input, textarea)::selection { background: color-mix(in srgb, var(--accent) 40%, transparent); }
+#phone .field input:disabled, #phone .field textarea:disabled { color: var(--ink-off); -webkit-text-fill-color: var(--ink-off); }
+#phone .field input:disabled::placeholder { color: var(--ink-off); }
+
+/* ---- button -------------------------------------------------------------- */
+.btn { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 48px; min-width: 64px; padding: 12px 20px; border-radius: var(--r-control); transition: background-color var(--quick); }
+#phone .btn { text-align: center; }
+#phone .btn.fit { display: inline-flex; width: auto; max-width: 100%; }
+#phone .btn.filled { background: var(--accent); color: var(--on-accent); }
+#phone .btn.plain { background: var(--btn); color: var(--ink); }
+#phone .btn.danger { background: var(--btn); color: var(--loss-ink); }
+#phone .btn.filled:active, #phone .btn.filled.is-pressed { background: var(--accent-pressed); transition: none; }
+#phone .btn.plain:active, #phone .btn.danger:active, #phone .btn.plain.is-pressed, #phone .btn.danger.is-pressed { background: var(--btn-pressed); transition: none; }
+#phone .btn:disabled { background: var(--raised); color: var(--ink-off); cursor: default; }
+#phone .btn.busy { cursor: default; }
+#phone .btn.filled.busy:active { background: var(--accent); }
+#phone .btn.plain.busy:active, #phone .btn.danger.busy:active { background: var(--btn); }
+.btn.is-focus, .ib.is-focus { outline: 2px solid var(--ink); outline-offset: 2px; }
+.btn.busy > span { animation: nafas-words var(--breath) ease-in-out infinite alternate; }
+
+/* ---- bubbles ------------------------------------------------------------- */
+.msg { display: flex; align-items: flex-end; gap: 8px; margin-top: 10px; }
+.msg.mid, .msg.last { margin-top: 2px; }
+.msg.mine { justify-content: flex-end; }
+.msg:first-child { margin-top: 0; }
+.msg-pic { flex: none; width: 32px; }
+.msg-col { display: flex; flex-direction: column; align-items: flex-start; max-width: 82%; min-width: 0; }
+.msg.mine .msg-col { align-items: flex-end; }
+@media (max-width: 374px) { #phone .msg-col { max-width: 86%; } }
+.bubble { position: relative; max-width: 100%; min-width: 0; padding: 7px 12px; border-radius: var(--r-bubble); transition: background-color var(--quick); }
+.bubble.theirs { background: var(--theirs); border-bottom-left-radius: var(--r-tail); }
+/* Everything written on it takes the ink made for it. */
+.bubble.mine { --ink: var(--mine-ink); --ink-2: var(--mine-ink-2); color: var(--mine-ink); background: var(--mine); border-bottom-right-radius: var(--r-tail); }
+.bubble.theirs:active { background: var(--theirs-in); transition: none; }
+.bubble.mine:active { background: var(--mine-in); transition: none; }
+/* Asked only of a bubble that is held: asked of every one, it is asked again whenever anything in it changes. */
+.bubble.theirs:active:has(button:active, a:active) { background: var(--theirs); }
+.bubble.mine:active:has(button:active, a:active) { background: var(--mine); }
+.bubble.media { width: 268px; padding: 4px; }
+.bubble.audio { width: calc(232px + 36px * var(--ts)); padding: 6px; } /* wider as text grows, so a file name is not split */
+.author { display: block; }
+.bubble .t-body { hyphens: manual; }
+.media > .author, .audio > .author { padding: 3px 8px 3px; }
+.audio > .author { padding: 1px 6px 4px; }
+.bubble .text { white-space: pre-wrap; }
+.media > .text { padding: 4px 8px 3px; }
+.audio > .text { padding: 6px 6px 1px; }
+.stamp { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
+/* 1.5px: Plex sits 5px off the floor of a 22px line and 3.5px off a 16px one, so this puts the time on the text's own baseline */
+.bubble > .stamp { position: absolute; right: 12px; bottom: calc(7px + 1.5px * var(--ts)); }
+.stamp { color: var(--theirs-ink-2); }
+.mine .stamp { color: var(--mine-ink-2); }
+.stamp.ghost { visibility: hidden; padding-left: 8px; vertical-align: bottom; }
+.stamp.t-num, .stamp.ghost { font-size: calc(12px * var(--ts)); line-height: 1.3333; font-weight: 500; font-variant-numeric: tabular-nums; }
+.pending { animation: nafas-words var(--breath) ease-in-out infinite alternate; }
+.stamp-line { display: flex; justify-content: flex-end; padding: 3px 8px 2px; }
+#phone .retry { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; align-content: center; column-gap: .3em; min-height: 44px; padding: 0 4px; text-align: end; border-radius: var(--r-control); }
+.retry > b { font-weight: 600; }
+.retry:active { background: var(--pressed); } /* --raised is, by day, the chat's own tone */
+
+.quote { display: block; min-width: 0; padding: 5px 8px 6px; border-radius: 14px; text-align: start; }
+.quote-body { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.quote-body > span { flex: 1 1 0; min-width: 0; }
+.quote .author, .quote-body { min-width: 0; }
+.quote { background: var(--theirs-in); }
+.mine .quote, .quote.mine { background: var(--mine-in); }
+a.quote:active { background: var(--pressed); }
+/* inset 4 all round, like a photo; its words start on the same line as the bubble's own */
+.bubble > .quote { margin: -3px -8px 5px; }
+.bubble.media > .quote { margin: 0 0 4px; }
+.bubble.audio > .quote { margin: -2px -2px 6px; }
+.bubble > .author + .quote { margin-top: 2px; }
+.bubble:has(> .quote) { min-width: 160px; }
+
+.photo { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; width: 260px; max-width: 100%; overflow: hidden; border-radius: 14px; background: var(--theirs-in); color: var(--ink); }
+#phone button.photo { text-align: center; }
+.mine .photo { background: var(--mine-in); }
+.photo > svg.art { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* the size stays readable while it loads: only the icon breathes */
+.photo.loading > .icon, .photo.loading > .get > .icon, .photo.uploading:not(.offline) > .get > .icon:first-child, .ctl.loading > .icon { animation: nafas var(--breath) ease-in-out infinite alternate; }
+/* the corner on the sender's side is tight inside as well as out */
+.theirs.media > .photo:last-child { border-bottom-left-radius: 4px; }
+.mine.media > .photo:last-child { border-bottom-right-radius: 4px; }
+.photo-size { font-weight: 500; }
+.photo.t-row { font-weight: 500; }
+/* The one blur in the app: a photo's own tiny preview is content, not a surface. */
+.photo.preview > svg.art { filter: blur(14px); transform: scale(1.25); }
+.photo > .chip.get { position: relative; bottom: auto; display: inline-flex; align-items: center; gap: 6px; max-width: calc(100% - 16px); padding: 6px 12px 6px 10px; border-radius: var(--r-control); }
+.photo > .chip { position: absolute; bottom: 8px; padding: 2px 6px; border-radius: 6px; background: var(--chip); color: var(--on-chip); }
+.photo > .chip.sample { left: 8px; }
+.photo > .chip.time { right: 8px; display: inline-flex; align-items: center; gap: 3px; }
+.photo > .chip.time .stamp { color: var(--on-chip); }
+.photo-alt { padding: 0 12px; color: var(--ink-2); text-align: center; }
+/* a video: play mark and length in the corner, a play circle once it is on the phone */
+.photo > .chip.length { top: 8px; bottom: auto; left: 8px; display: inline-flex; align-items: center; gap: 3px; }
+.photo > .play { position: relative; width: 52px; height: 52px; display: grid; place-items: center; border-radius: 50%; background: var(--chip); color: var(--on-chip); }
+/* going out: the chip alone stops it, so it is a full finger tall */
+#phone .photo > button.chip.get { min-height: 44px; color: var(--on-chip); }
+
+.voice, .file { display: flex; align-items: center; gap: 10px; width: calc(220px + 36px * var(--ts)); max-width: 100%; }
+.ctl { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border-radius: var(--r-control); background: var(--theirs-in); color: var(--ink); }
+.mine .ctl { background: var(--mine-in); }
+/* Held, a step towards the words of its own bubble: --raised is that bubble's own tone at night, and --pressed
+   is the tone of the icon in a message of yours. */
+#phone button.ctl:active { background: color-mix(in srgb, var(--theirs-in) 82%, var(--ink)); }
+#phone .mine button.ctl:active { background: color-mix(in srgb, var(--mine-in) 82%, var(--mine-ink)); }
+.voice-body, .file-body { flex: 1; min-width: 0; display: block; padding-right: 6px; }
+.track { display: block; height: 4px; margin: 10px 0 8px; border-radius: 2px; overflow: hidden; background: var(--theirs-track); }
+.mine .track { background: var(--mine-track); }
+.track > i { display: block; height: 100%; background: var(--ink); }
+/* measured bars: the same bars twice, the played ones clipped to how far it has got */
+.voice .track.wave { position: relative; width: 158px; max-width: 100%; height: 20px; margin: 2px 0 4px; border-radius: 0; background: none; fill: var(--theirs-track); }
+.mine .voice .track.wave { fill: var(--mine-track); }
+.voice .track.wave > i { position: absolute; top: 0; left: 0; height: 20px; overflow: hidden; background: none; fill: var(--ink); }
+.meta { display: flex; flex-wrap: wrap; align-items: center; column-gap: 6px; color: var(--theirs-ink-2); }
+.mine .meta { color: var(--mine-ink-2); }
+.meta > .stamp { margin-left: auto; }
+.dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+.file-name.t-body { font-weight: 500; }
+/* one line, cut in the middle: .fn-head shrinks behind an ellipsis, .fn-tail holds the extension */
+.fn { display: flex; min-width: 0; white-space: pre; }
+.quote-body > .fn { flex: 1 1 0; }
+.fn > .fn-head { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.fn > .fn-tail { flex: none; }
+/* In a file message there is room for a second line, so nothing is cut there. Quotes and rows keep the middle cut. */
+.file-name { display: block; overflow-wrap: anywhere; }
+.file-ext { white-space: nowrap; }
+
+.day, .unread-line, .system { display: block; text-align: center; }
+.day { margin: 16px 0 8px; color: var(--ink-2); }
+.thread > .day:first-child { margin-top: 0; }
+.unread-line { margin: 20px 0 8px; color: var(--accent-ink); }
+.system { max-width: 280px; margin: 10px auto 0; color: var(--ink-2); }
+.system.has-mark { display: flex; align-items: center; justify-content: center; gap: 6px; }
+.system.has-mark > span { min-width: 0; }
+.system.has-action { min-height: 48px; margin-top: 6px; }
+.day + .msg, .unread-line + .msg { margin-top: 0; }
+
+/* ---- composer ------------------------------------------------------------ */
+.composer { display: block; background: var(--bar); padding: 8px 8px calc(8px + var(--inset-bottom)); }
+.composer-row { display: flex; align-items: flex-end; gap: 4px; }
+.composer .ib { width: 44px; height: 44px; }
+.composer .ib::before { inset: 2px; }
+.composer .field-box { flex: 1; min-width: 0; min-height: 44px; padding: 0 14px; }
+#phone .composer textarea { display: block; height: calc(22px * var(--ts) + 22px); min-height: calc(22px * var(--ts) + 22px); max-height: calc(110px * var(--ts) + 22px); resize: none; padding: 11px 0; line-height: calc(22px * var(--ts)); overflow-y: auto; }
+/* buttons stay level with one line of text as it grows */
+.composer-row > .ib, .composer-row > .field-box > .ib, #phone .composer-row > .send { margin-bottom: calc(11px * var(--ts) - 11px); }
+/* Android: the paperclip lives in the field. The ring is for the writing, not for the clip. */
+#phone[data-platform=android] .composer .field-box { align-items: flex-end; padding-right: 0; }
+#phone .composer .field-box:focus-within:not(:has(textarea:focus)) { box-shadow: none; }
+#phone .composer .send { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border-radius: var(--r-control); background: var(--accent); color: var(--on-accent); }
+#phone .composer .send:active { background: var(--accent-pressed); }
+.composer-reply { display: flex; align-items: center; gap: 4px; margin: 0 0 6px; }
+#phone[data-platform=ios] .composer-reply { margin-left: 48px; }
+.composer-reply > .quote { flex: 1; padding-inline: 14px; background: var(--raised); }
+/* The clock keeps its width; a long cancel word wraps instead. */
+.composer .rec { flex: 1 0 auto; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 8px; white-space: nowrap; }
+.composer .rec + .textbtn { line-height: 1.25; text-align: end; }
+.composer .rec-mic { display: block; animation: nafas var(--breath) ease-in-out infinite alternate; }
+#phone .composer .textbtn { min-width: 48px; min-height: 44px; padding: 0 12px; border-radius: var(--r-control); }
+#phone .composer .textbtn:active { background: var(--pressed); }
+.composer-note { display: block; min-height: 44px; padding: 12px var(--gutter); text-align: center; color: var(--ink-2); }
+
+/* ---- movement: pages and sheets ------------------------------------------- */
+/* What it means is in docs/MOTION.md. runtime.js reads these when something moves, so a platform tunes them
+   by name in its own folder. Reduced motion does not need them: there nothing moves. */
+#phone {
+  --page-time: .32s; --page-curve: cubic-bezier(.2, .75, .2, 1); /* a page opens, or Back by a button */
+  --page-go: .2s; --page-go-least: .08s;      /* let go far enough: for a whole width, and never less than */
+  --page-home: .32s; --page-home-least: .12s; /* let go too early: the same, back to its place */
+  --page-shift: .3333;                        /* how far the page beneath stands aside, in widths */
+  --page-dim: .7;                             /* the dark on it while it is covered. Black on black has no other edge */
+  --sheet-in: var(--travel); --sheet-in-curve: var(--settle);
+  --sheet-out: .2s; --sheet-out-least: .08s; --sheet-out-curve: var(--settle);
+}
+#phone[data-theme=day] { --page-dim: .2; }
+#phone > .page[data-turn], #phone > .tabbar[data-turn] { will-change: transform; }
+#phone > .shade { position: absolute; inset: 0; z-index: 21; background: var(--viewer); will-change: opacity; }
+#phone > .page[data-turn=over] { z-index: 22; }
+#phone > .tabbar:is([data-turn=over], [data-turn=still]) { z-index: 23; }
+
+/* A sheet that is leaving is a copy in here (runtime.js, sheetLeaves). Rules for a sheet are written with a
+   space, #phone .overlay, and not with >, so that they hold for the copy as well. */
+#phone > .away { position: absolute; inset: 0; z-index: 30; }
+.away > .overlay.kind-sheet { animation: sheet-down var(--sheet-out) var(--sheet-out-curve) both; }
+.away > .scrim { animation: dark-out var(--sheet-out) var(--sheet-out-curve) both; }
+#phone > .scrim.enter:has(+ .overlay.kind-sheet) { animation: dark-in var(--sheet-in) var(--sheet-in-curve) both; }
+@keyframes sheet-up { from { transform: translateY(100%); } }
+@keyframes sheet-down { from { transform: translateY(var(--from-y, 0)); } to { transform: translateY(calc(100% + 32px)); } } /* and its shadow */
+@keyframes dark-in { from { opacity: var(--from-dark, 0); } }
+@keyframes dark-out { from { opacity: var(--from-dark, 1); } to { opacity: 0; } }
+
+/* ---- over the page ------------------------------------------------------- */
+#phone .scrim { background: var(--scrim); }
+#phone .overlay { display: flex; flex-direction: column; color: var(--ink); background: var(--paper); }
+#phone .overlay.kind-sheet { left: 0; right: 0; bottom: 0; max-height: 88%; border-radius: var(--r-sheet) var(--r-sheet) 0 0; box-shadow: var(--shadow-sheet); padding-bottom: var(--inset-bottom); }
+.sheet-head { flex: none; display: flex; align-items: center; gap: 8px; min-height: 56px; padding: 4px 4px 0 var(--gutter); }
+.sheet-head > h2 { flex: 1; min-width: 0; padding-block: 8px; } /* two lines keep their air */
+.sheet-body { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 8px; }
+.sheet-actions { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 8px var(--gutter) 16px; }
+.overlay .row { flex: none; }
+.overlay .field-box { background: var(--field); }
+#phone .overlay.kind-dialog { inset: 0; margin: auto; width: min(312px, 100% - 48px); height: fit-content; max-height: calc(100% - 48px); overflow-y: auto; padding: 24px 20px 16px; border-radius: var(--r-control); box-shadow: var(--shadow-menu); }
+.dialog-body { margin-top: 8px; }
+/* The buttons stay in view and the words scroll above them: large text, a short or a turned phone. */
+.dialog-actions { position: sticky; bottom: -16px; display: flex; flex-direction: column; gap: 8px; margin: 16px 0 -16px; padding: 8px 0 16px; background: var(--paper); }
+#phone > .overlay.kind-dialog.enter { animation: fade-in var(--quick) ease-out both; }
+#phone > .overlay.kind-sheet.enter { animation: sheet-up var(--sheet-in) var(--sheet-in-curve) both; }
+@keyframes fade-in { from { opacity: 0; } }
+
+.menu-layer { position: absolute; inset: 0; z-index: 40; }
+.menu { min-width: 220px; max-width: 280px; width: max-content; padding: 6px 0; border-radius: var(--r-control); background: var(--menu); color: var(--ink); box-shadow: var(--shadow-menu); }
+.menu-layer > .menu { position: absolute; max-height: calc(100% - 16px); overflow-y: auto; }
+#phone .menu-item { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 8px 16px; text-align: start; transition: background-color var(--quick); }
+#phone .menu-item:active { background: var(--menu-pressed); transition: none; }
+#phone .menu-item:focus-visible { outline-offset: -2px; }
+#phone .menu-item.danger { color: var(--loss-ink); }
+.menu-item.danger { margin-top: 8px; }
+
+.snack-host { position: absolute; z-index: 45; left: calc(12px + var(--inset-left)); right: calc(12px + var(--inset-right)); bottom: 12px; }
+/* The room a live snack takes, so that it lies on no button. Above a foot it is part of the foot, so
+   what hangs over the foot rises with it; with no foot the body ends sooner. Gone with the host. */
+#phone[data-snack=under] > .page:not(.leaving) > .foot::before { content: ''; display: block; height: var(--snack-room, 0px); }
+#phone[data-snack=under] > .page[data-ground=chat]:not(.leaving) > .foot::before { background: var(--chat); }
+#phone[data-snack=under] > .page:not(.leaving) > .body:not(:has(~ .foot)) { margin-bottom: var(--snack-room, 0px); }
+#phone[data-snack=under] > .page:not(.leaving):not(.has-tabbar) > .body:not(:has(~ .foot)) { margin-bottom: calc(var(--snack-room, 0px) + var(--inset-bottom)); }
+#phone[data-snack=under] > .page:not(.leaving) > .fab { bottom: calc(16px + var(--snack-room, 0px)); }
+#phone[data-snack=under] > .page:not(.leaving):not(.has-tabbar) > .fab { bottom: calc(16px + var(--snack-room, 0px) + var(--inset-bottom)); }
+.snack { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; min-height: 48px; padding: 0 4px 0 16px; border-radius: var(--r-control); background: var(--snack); color: var(--on-snack); }
+.snack > .snack-text { flex: 1 1 9em; min-width: 0; padding: 12px 0; } /* short of room, the button goes under */
+.snack:not(:has(button)) { padding-right: 16px; }
+#phone .snack button { flex: none; max-width: 100%; margin-left: auto; min-height: 48px; min-width: 48px; padding: 4px 12px; border-radius: var(--r-control); color: var(--snack-action); text-align: center; }
+#phone .snack button:active { background: var(--menu-pressed); }
+#phone .snack button:focus-visible { outline-color: var(--snack-action); outline-offset: -4px; } /* it is dark by day too */
+
+/* ---- waiting, nothing, offline ------------------------------------------- */
+.empty { padding: 40px var(--gutter) 24px; }
+.empty > p { max-width: 300px; margin-top: 8px; color: var(--ink-2); }
+.empty > .empty-action { margin-top: 24px; }
+.banner { flex: none; display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 8px var(--gutter); background: var(--raised); color: var(--ink); }
+.banner > span { flex: 1; min-width: 0; }
+.banner > .icon { color: var(--ink); }
+#phone .banner button { min-height: 44px; min-width: 48px; margin: -8px -8px -8px 0; padding: 0 8px; border-radius: var(--r-control); text-align: center; }
+#phone .banner button:active { background: var(--pressed); }
+.sakina-mark { display: block; color: var(--accent); clip-path: inset(0 round 22%); }
+#phone[data-theme=day] .mark-night, #phone[data-theme=night] .mark-day { display: none; }
+.working { display: flex; flex-direction: column; align-items: center; gap: 16px; text-align: center; padding: 16px; color: var(--ink-2); }
+/* black runs down, white comes after it, and once they have changed places the mark stands */
+.working .mark-ink { animation: charkh var(--turn) infinite; }
+@keyframes charkh {
+  0% { transform: translateY(0); animation-timing-function: var(--pour); } 31.67%, 50% { transform: translateY(100px); }
+  50% { animation-timing-function: var(--pour); } 81.67%, 100% { transform: translateY(200px); }
+}
+
+/* ToB: one flat band, once, when something became true */
+.tob { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; pointer-events: none; z-index: 2; }
+.tob > i { position: absolute; top: 0; bottom: 0; left: 0; width: 22%; background: var(--accent); opacity: .4; animation: tob var(--light) linear both; }
+@keyframes tob { from { transform: translateX(-272.73%) skewX(-45deg); } to { transform: translateX(636.36%) skewX(-45deg); } } /* from -60% to 140% of the bubble, in widths of the band */
+
+/* ---- reduced motion ------------------------------------------------------ */
+@media (prefers-reduced-motion: reduce) {
+  .skeleton { animation: none; opacity: .7; }
+  .btn.busy > span, .pending, .photo.loading > .icon, .photo.loading > .get > .icon, .photo.uploading > .get > .icon:first-child, .ctl.loading > .icon, .composer .rec-mic, .working .mark-ink { animation: none; }
+  .tob { display: none; }
+  #phone > .overlay.enter, #phone > .scrim.enter { animation: none !important; }
+  #phone input.switch, #phone input.switch::before, .row, .msg, .ib::before, .btn, .fab, .bubble, .menu-item { transition: none !important; }
+}
+/* ---- a tablet ------------------------------------------------------------ */
+/* One column, 600 wide, in the middle. Asked of the phone's own width, not the window's: on a desktop the
+   prototype draws a 390px phone inside a wide page. */
+#phone { container: phone / size; }
+@container phone (min-width: 640px) and (min-height: 600px) {
+  #phone > .page, #phone > .tabbar { --gutter: max(16px, calc((100cqw - 600px) / 2)); }
+  /* the header's title and buttons stand on the same column as the rows */
+  #phone > .page > .hd { padding-inline: calc(var(--gutter) - 12px); }
+  #phone > .page > .hd > .hd-title:first-child, #phone > .page > .hd.large .hd-title { padding-left: 12px; }
+  #phone .body.chat > .thread, #phone .composer { padding-inline: calc(var(--gutter) - 8px); }
+  #phone > .page > .fab { right: max(16px, calc((100cqw - 600px) / 2)); }
+  #phone .overlay { --gutter: 16px; }
+  #phone .overlay.kind-sheet { width: 600px; margin-inline: auto; }
+}
+
+/* a sheet is paper, not ground */
+:where(.overlay .swipe > .row) { background: var(--paper); }

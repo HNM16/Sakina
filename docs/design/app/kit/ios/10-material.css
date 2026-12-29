@@ -1,0 +1,29 @@
+/* iPhone: what glass is made of. Every value is mixed from tokens.css; nothing here names a colour.
+   The percentages are measured (look.mjs --glass): below them words fail over white or over black. */
+#phone[data-platform=ios] {
+  --glass-tint: color-mix(in srgb, var(--menu) 80%, transparent);   /* bars, bar buttons, composer */
+  --glass-thick: color-mix(in srgb, var(--menu) 92%, transparent);  /* menus */
+  --glass-sheet: color-mix(in srgb, var(--paper) 88%, transparent); /* sheets, dialogs */
+  --glass-filter: blur(18px) saturate(1.8);
+  --glass-filter-thick: blur(30px) saturate(1.8);
+  --glass-quiet: color-mix(in srgb, var(--ink) 84%, transparent);   /* the faintest words small glass may carry; --ink-2 is too faint there */
+  --glass-fill: color-mix(in srgb, var(--ink) 10%, transparent);    /* on glass: the chosen tab, a pressed button, a cross, a field */
+  --glass-rim: inset 0 0 0 .5px color-mix(in srgb, var(--ink) 16%, transparent), inset 0 1px 0 color-mix(in srgb, var(--ink) 14%, transparent);
+  --glass-shadow: 0 6px 20px color-mix(in srgb, var(--viewer) 40%, transparent);
+  --glass-edge: 92%; --glass-edge-filter: blur(12px);               /* how thick the ground gets under a bar's own words */
+  --glass-ring: color-mix(in srgb, var(--accent) 50%, var(--ink));  /* round a field that is written in: the accent alone falls to 1.8:1 on glass over black */
+  --glass-side: 16px; --glass-gap: 8px; --glass-r: 22px;            /* from the screen's side, between two pieces, 44px tall pieces */
+  --press: .12s; --lift: .26s; --glide: cubic-bezier(.32, .08, .12, 1);
+}
+#phone[data-platform=ios][data-theme=day] {
+  --glass-tint: color-mix(in srgb, var(--menu) 70%, transparent);
+  --glass-thick: color-mix(in srgb, var(--menu) 86%, transparent);
+  --glass-fill: color-mix(in srgb, var(--ink) 8%, transparent);
+  --glass-rim: inset 0 0 0 .5px color-mix(in srgb, var(--ink) 10%, transparent), inset 0 1px 0 var(--paper);
+  --glass-shadow: 0 6px 20px color-mix(in srgb, var(--viewer) 14%, transparent), 0 1px 3px color-mix(in srgb, var(--viewer) 8%, transparent);
+}
+/* Solid, drawn with the same care. data-solid is for trying it, and for a phone that keeps its setting to itself. */
+#phone[data-platform=ios][data-theme][data-solid] { --glass-tint: var(--menu); --glass-thick: var(--menu); --glass-sheet: var(--paper); --glass-filter: none; --glass-filter-thick: none; --glass-edge: 100%; --glass-edge-filter: none; }
+@media (prefers-reduced-transparency: reduce) { #phone[data-platform=ios][data-theme] { --glass-tint: var(--menu); --glass-thick: var(--menu); --glass-sheet: var(--paper); --glass-filter: none; --glass-filter-thick: none; --glass-edge: 100%; --glass-edge-filter: none; } }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { #phone[data-platform=ios][data-theme] { --glass-tint: var(--menu); --glass-thick: var(--menu); --glass-sheet: var(--paper); --glass-edge: 100%; --glass-edge-filter: none; } }
+@media (prefers-contrast: more) { #phone[data-platform=ios][data-theme] { --glass-tint: var(--ground); --glass-thick: var(--ground); --glass-sheet: var(--ground); --glass-filter: none; --glass-filter-thick: none; --glass-quiet: var(--ink); --glass-rim: inset 0 0 0 1px var(--ink); --glass-edge: 100%; --glass-edge-filter: none; } }

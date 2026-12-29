@@ -1,0 +1,4 @@
+/* Shared by A and B. Rows and messages that can be held (V.hold) must not start the phone's own selection.
+   By the name of the screen and not by a class that the script would add: added after the page is there, it had
+   every row and every message styled a second time. */
+:is([data-screen='conversations/list'], [data-screen='conversations/archive']) .row, [data-screen='conversations/chat'] .msg { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }

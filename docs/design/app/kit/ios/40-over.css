@@ -1,0 +1,92 @@
+/* iPhone: what opens over the page. Menus out of what was pressed, sheets, dialogs. 40-over.js says which sheet
+   is a menu, where it stands and how tall a sheet is; how things look is all here.
+   Rules for a sheet are written with a space, not with >, so that the copy of a leaving sheet keeps them. */
+
+#phone[data-platform=ios] .scrim { background: color-mix(in srgb, var(--viewer) 48%, transparent); }
+#phone[data-platform=ios][data-theme=day] .scrim { background: color-mix(in srgb, var(--viewer) 26%, transparent); }
+
+/* ---- sheets ---------------------------------------------------------------- */
+/* Placed by left, right and bottom only: kit.js pulls a sheet down with transform. */
+#phone[data-platform=ios] .overlay.kind-sheet { left: 8px; right: 8px; bottom: 8px; border-radius: 34px; padding-bottom: 8px; background: var(--glass-sheet); -webkit-backdrop-filter: var(--glass-filter-thick); backdrop-filter: var(--glass-filter-thick); box-shadow: var(--glass-rim), var(--glass-shadow); }
+#phone[data-platform=ios] .overlay.kind-sheet::before { content: ''; position: absolute; top: 6px; left: calc(50% - 18px); width: 36px; height: 5px; border-radius: 3px; background: color-mix(in srgb, var(--ink) 28%, transparent); }
+#phone[data-platform=ios] .overlay.kind-sheet .sheet-head { padding: 11px 12px 0 var(--gutter); } /* on one line with the rows under it */
+#phone[data-platform=ios] .overlay.kind-sheet .sheet-head > .ib { width: 44px; height: 44px; }
+#phone[data-platform=ios] .overlay.kind-sheet .sheet-head > .ib::before { inset: 7px; background: var(--glass-fill); }
+#phone[data-platform=ios] .overlay.kind-sheet .sheet-head > .ib:active::before { background: color-mix(in srgb, var(--ink) 18%, transparent); }
+#phone[data-platform=ios] .overlay.kind-sheet .sheet-head > .ib > .icon { width: 20px; height: 20px; }
+/* on glass there are only fills */
+#phone[data-platform=ios] .overlay.kind-sheet :is(a.row, button.row, label.row):active { background: var(--glass-fill); }
+/* Too tall to float: it meets the edges, and at that height it is paper. */
+#phone[data-platform=ios] .overlay.kind-sheet[data-tall] { left: 0; right: 0; bottom: 0; border-radius: 34px 34px 0 0; padding-bottom: var(--inset-bottom); background: var(--paper); -webkit-backdrop-filter: none; backdrop-filter: none; }
+#phone[data-platform=ios] .overlay .field:not(.error) .field-box:is(:focus-within, .is-focus) { box-shadow: inset 0 0 0 2px var(--glass-ring); }
+#phone[data-platform=ios] .overlay .field.search .field-box { min-height: 44px; border-radius: 22px; }
+#phone[data-platform=ios] .overlay .field.search .field-box input { height: max(44px, calc(40px * var(--ts))); }
+
+/* ---- dialogs --------------------------------------------------------------- */
+#phone[data-platform=ios] .overlay.kind-dialog { border-radius: 30px; background: var(--glass-sheet); -webkit-backdrop-filter: var(--glass-filter-thick); backdrop-filter: var(--glass-filter-thick); box-shadow: var(--glass-rim), var(--glass-shadow); }
+#phone[data-platform=ios] .overlay.kind-dialog .dialog-actions { background: none; }
+#phone[data-platform=ios] .overlay.kind-dialog .btn:not(.filled, :disabled) { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+#phone[data-platform=ios] .overlay.kind-dialog .btn:not(.filled, :disabled):is(:active, .is-pressed) { background: color-mix(in srgb, var(--ink) 14%, transparent); }
+/* Words scroll above the buttons here (large text, a turned phone), so both need a solid ground. */
+#phone[data-platform=ios] .overlay.kind-dialog[data-tall] { background: var(--paper); -webkit-backdrop-filter: none; backdrop-filter: none; }
+#phone[data-platform=ios] .overlay.kind-dialog[data-tall] .dialog-actions { background: var(--paper); }
+
+/* ---- a sheet that is a menu here ------------------------------------------- */
+#phone[data-platform=ios] .overlay.kind-sheet[data-menu] { left: var(--x); top: var(--y); right: auto; bottom: auto; width: var(--w, 250px); max-height: var(--max, none); margin: 0; padding: 6px; border-radius: 26px; background: var(--glass-thick); transform-origin: var(--ox) var(--oy); }
+#phone[data-platform=ios] .overlay.kind-sheet[data-menu]::before { content: none; }
+#phone[data-platform=ios] .overlay[data-menu] .sheet-body { padding: 0; border-radius: 20px; }
+/* The title names the menu for a screen reader and is not seen. The cross is seen when the keyboard is on it,
+   beside the last row, which is the shortest. */
+#phone[data-platform=ios] .overlay[data-menu] .sheet-head { position: absolute; z-index: 1; bottom: 6px; left: 6px; right: 6px; justify-content: flex-end; min-height: 0; padding: 0; pointer-events: none; }
+#phone[data-platform=ios] .overlay[data-menu] .sheet-head > h2 { opacity: 0; }
+#phone[data-platform=ios] .overlay[data-menu] .sheet-head > .ib { opacity: 0; }
+#phone[data-platform=ios] .overlay[data-menu] .sheet-head > .ib:focus-visible { opacity: 1; pointer-events: auto; outline-offset: -2px; }
+#phone[data-platform=ios] .overlay[data-menu] .sheet-head > .ib:focus-visible::before { inset: 2px; background: var(--menu); }
+#phone[data-platform=ios] .overlay[data-menu] .row { min-height: 44px; gap: 12px; padding: 6px 14px; border-radius: 20px; }
+#phone[data-platform=ios] .overlay[data-menu] .row .row-icon { color: var(--ink); }
+#phone[data-platform=ios] .overlay[data-menu] .row.danger .row-icon { color: var(--loss-ink); } /* the word's red: the darker one is near 3 : 1 on glass */
+#phone[data-platform=ios] .overlay[data-menu] .row-chevron { display: none; } /* a menu of things to do has no «further» arrow */
+#phone[data-platform=ios] .overlay[data-menu] .conversations-said { padding: 8px 14px 6px; }
+#phone[data-platform=ios] .overlay[data-menu] .ink-2 { color: var(--glass-quiet); }
+/* The message itself is lifted above the menu, so its words are not shown twice; a screen reader hears them here. */
+#phone[data-platform=ios] .overlay[data-lifts] .conversations-said > :first-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+/* ---- what was pressed, lifted over the dark -------------------------------- */
+#phone[data-platform=ios] .lifted { position: absolute; z-index: 26; overflow: hidden; pointer-events: none; box-shadow: var(--glass-shadow); }
+#phone[data-platform=ios] .lifted.is-row { background: var(--ground); box-shadow: var(--glass-rim), var(--glass-shadow); } /* at night its ground is as dark as the dark around it: the rim says where it ends */
+#phone[data-platform=ios] .lifted > .msg, #phone[data-platform=ios] .lifted-cut > .msg { display: block; margin: 0; }
+#phone[data-platform=ios] .lifted .msg-col { display: block; max-width: none; }
+#phone[data-platform=ios] .lifted .bubble { max-width: none; margin: 0; transition: none; }
+#phone[data-platform=ios] .lifted > .row, #phone[data-platform=ios] .lifted-cut > .row { position: absolute; top: 0; margin: 0; background: none; transition: none; }
+/* While it is on its way (40-over.js): a second box that cuts, and the shadow as a piece of its own, or neither
+   could move by transform alone. */
+#phone[data-platform=ios] .lifted.morphing { box-shadow: none; background: none; }
+#phone[data-platform=ios] .lifted-cut { position: relative; overflow: hidden; }
+#phone[data-platform=ios] .lifted.is-row > .lifted-cut { background: var(--ground); }
+#phone[data-platform=ios] .lifted-shade { position: absolute; z-index: 26; pointer-events: none; transform-origin: 0 0; box-shadow: var(--glass-shadow); }
+#phone[data-platform=ios] .lifted-shade.is-row { box-shadow: var(--glass-rim), var(--glass-shadow); }
+/* its place stays, empty. Clear and not `hidden`, which could not take the focus back when the menu closes */
+#phone[data-platform=ios] [data-lifted-from]:not(.row), #phone[data-platform=ios] [data-lifted-from].row > * { opacity: 0; }
+
+/* ---- the kit's own menu (only in the specimen) ----------------------------- */
+/* Nothing is darkened behind it, so it is thicker: its red word has to be read over a white page too. */
+#phone[data-platform=ios] .menu { padding: 6px; border-radius: 26px; background: color-mix(in srgb, var(--menu) 60%, var(--glass-thick)); -webkit-backdrop-filter: var(--glass-filter-thick); backdrop-filter: var(--glass-filter-thick); box-shadow: var(--glass-rim), var(--glass-shadow); }
+#phone[data-platform=ios] .menu-item { min-height: 44px; padding: 8px 14px; border-radius: 20px; }
+#phone[data-platform=ios] .menu-item:active { background: var(--glass-fill); }
+
+/* ---- how they come --------------------------------------------------------- */
+/* A sheet rises and its dark comes as the shared kit has it. */
+#phone[data-platform=ios] > .scrim.enter:has(+ .overlay.kind-dialog), #phone[data-platform=ios] > .scrim.enter:has(+ .overlay[data-menu]) { animation: dark-in .2s var(--settle) both; }
+#phone[data-platform=ios] > .overlay.kind-dialog.enter { animation: ios-dialog-in .2s var(--settle) both; }
+#phone[data-platform=ios] > .overlay.kind-sheet[data-menu].enter { animation: ios-menu-in var(--lift) var(--settle) both; }
+/* and a menu goes back into its corner, where a sheet would have gone down */
+#phone[data-platform=ios] .away > .overlay.kind-sheet[data-menu] { animation: ios-menu-out .18s var(--settle) both; }
+@keyframes ios-dialog-in { from { opacity: 0; transform: scale(.96); } }
+@keyframes ios-menu-in { from { transform: scale(.3); } from { opacity: 0; } 40% { opacity: 1; } }
+@keyframes ios-menu-out { 40% { opacity: 1; } to { transform: scale(.3); opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  #phone[data-platform=ios] > .overlay.enter { animation: fade-in .12s ease-out both !important; }
+  #phone[data-platform=ios] > .scrim.enter { animation: dark-in .12s ease-out both !important; }
+  #phone[data-platform=ios] > .lifted.enter { animation: fade-in .12s ease-out both; }
+}

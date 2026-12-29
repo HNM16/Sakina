@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Written by tools/android/make-icons.mjs. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="96dp"
+    android:height="96dp"
+    android:viewportWidth="96"
+    android:viewportHeight="96">
+    <path
+        android:pathData="M6,66.06 L6,24.48 A18.48,18.48 0 0 1 24.48,6 L71.52,6 A18.48,18.48 0 0 1 90,24.48 L90,29.94 L40.02,29.94 A9.03,9.03 0 0 0 40.02,48 L55.98,48 A9.03,9.03 0 0 1 55.98,66.06 Z"
+        android:fillColor="@color/sakina_mark"/>
+    <path
+        android:pathData="M24.48,6 L71.52,6 A18.48,18.48 0 0 1 90,24.48 L90,71.52 A18.48,18.48 0 0 1 71.52,90 L24.48,90 A18.48,18.48 0 0 1 6,71.52 L6,24.48 A18.48,18.48 0 0 1 24.48,6 Z M24.48,10.2 A14.28,14.28 0 0 0 10.2,24.48 L10.2,71.52 A14.28,14.28 0 0 0 24.48,85.8 L71.52,85.8 A14.28,14.28 0 0 0 85.8,71.52 L85.8,24.48 A14.28,14.28 0 0 0 71.52,10.2 Z"
+        android:fillColor="@color/sakina_mark"/>
+</vector>
